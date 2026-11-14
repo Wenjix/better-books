@@ -40,6 +40,15 @@ function isScreenPointer(e: ScenePointerEvent): boolean {
   return e.pointerType.startsWith("screen-");
 }
 
+/** On a desktop, the mouse pointer turns into a hand over anything that can be pinched. */
+let hoveredTargets = 0;
+function countHover(change: 1 | -1): void {
+  hoveredTargets = Math.max(0, hoveredTargets + change);
+  if (typeof document !== "undefined") {
+    document.body.style.cursor = hoveredTargets > 0 ? "pointer" : "";
+  }
+}
+
 function isShown(object: Object3D): boolean {
   for (let o: Object3D | null = object; o; o = o.parent) {
     if (!o.visible) return false;
@@ -79,6 +88,7 @@ export class PinchTarget {
       this.pending = null;
       if (this.hoverCount > 0) {
         this.hoverCount = 0;
+        countHover(-1);
         this.onHover?.(false);
       }
     }
@@ -105,14 +115,20 @@ export class PinchTarget {
   private handleEnter = (): void => {
     if (!this.live()) return;
     this.hoverCount += 1;
-    if (this.hoverCount === 1) this.onHover?.(true);
+    if (this.hoverCount === 1) {
+      countHover(1);
+      this.onHover?.(true);
+    }
   };
 
   private handleLeave = (e: ScenePointerEvent): void => {
     if (this.pending?.pointerId === e.pointerId) this.pending = null;
     if (this.hoverCount === 0) return;
     this.hoverCount -= 1;
-    if (this.hoverCount === 0) this.onHover?.(false);
+    if (this.hoverCount === 0) {
+      countHover(-1);
+      this.onHover?.(false);
+    }
   };
 
   private handleDown = (e: ScenePointerEvent): void => {

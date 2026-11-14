@@ -2,7 +2,7 @@ import "./dev/simulatorCompat.js";
 import { SessionMode, World } from "@iwsdk/core";
 import { Color } from "three";
 import { DESKTOP } from "./config.js";
-import { addTestTarget } from "./dev/testTarget.js";
+import { Experience, ExperienceSystem } from "./experience/experience.js";
 import { DesktopLookSystem } from "./platform/desktopLook.js";
 import { setupPageControls } from "./platform/enterXr.js";
 import { useLocalInputVisuals } from "./platform/inputVisuals.js";
@@ -36,23 +36,27 @@ World.create(container, {
     sceneUnderstanding: false,
   },
 })
-  .then((world) => {
+  .then(async (world) => {
     world.scene.background = new Color(0x000000);
 
     useLocalInputVisuals(world);
-    world.registerSystem(SeatSystem).registerSystem(DesktopLookSystem);
+    world
+      .registerSystem(SeatSystem)
+      .registerSystem(DesktopLookSystem)
+      .registerSystem(ExperienceSystem);
 
     const { stage } = createStage(world);
-    const testTarget = addTestTarget(stage, world.renderer.domElement);
-
     void setupPageControls(world);
+
+    const experience = await Experience.create(world, stage);
+    world.getSystem(ExperienceSystem)!.experience = experience;
 
     if (import.meta.env.DEV) {
       // Handles for poking at the build from the browser console and from tests.
       Object.assign(window, {
         __plate: {
           world,
-          testTarget,
+          experience,
           seat: world.getSystem(SeatSystem),
           look: world.getSystem(DesktopLookSystem),
         },

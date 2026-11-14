@@ -1,0 +1,263 @@
+import { PAGE } from "../config.js";
+import type { BookContent, PlateMeta } from "../content/content.js";
+import { fontSpec } from "./fonts.js";
+import { type Line, breakLines, wordOffsets } from "./layout.js";
+
+/**
+ * Draws the printed pages onto canvases. All sizes are in ems, so the type
+ * keeps its physical size whatever the canvas resolution.
+ */
+
+const INK = "#1d1712";
+const INK_SOFT = "#54483a";
+const SEAL = "#7c241c";
+const PAPER = "#eadfc4";
+
+const PAGE_WIDTH_EM = PAGE.marginInnerEm + PAGE.measureEm + PAGE.marginOuterEm;
+const PAGE_LINES = 1 + PAGE.headGapLines + PAGE.textLines + PAGE.footGapLines + 1;
+const PAGE_HEIGHT_EM = PAGE.marginTopEm + PAGE_LINES * PAGE.leadingEm + PAGE.marginBottomEm;
+
+type Spine = "left" | "right";
+
+interface Sheet {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  /** Canvas pixels per em. */
+  em: number;
+  /** Left edge of the text column, and its width, in pixels. */
+  columnX: number;
+  measure: number;
+}
+
+/** A sheet of lamp-lit paper. `spine` is the side the binding is on. */
+function sheet(spine: Spine, scale = 1): Sheet {
+  const em = PAGE.pixelsPerEm * scale;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(PAGE_WIDTH_EM * em);
+  canvas.height = Math.round(PAGE_HEIGHT_EM * em);
+  const ctx = canvas.getContext("2d")!;
+  const { width: w, height: h } = canvas;
+
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, w, h);
+
+  // The lamp is above the book: the page falls off towards its foot.
+  const fall = ctx.createLinearGradient(0, 0, 0, h);
+  fall.addColorStop(0, "rgba(40, 24, 8, 0)");
+  fall.addColorStop(1, "rgba(40, 24, 8, 0.2)");
+  ctx.fillStyle = fall;
+  ctx.fillRect(0, 0, w, h);
+
+  // Shadow in the gutter, and a little at the outer edge.
+  const gutterWidth = 2.4 * em;
+  const gutter = spine === "left"
+    ? ctx.createLinearGradient(0, 0, gutterWidth, 0)
+    : ctx.createLinearGradient(w, 0, w - gutterWidth, 0);
+  gutter.addColorStop(0, "rgba(30, 18, 6, 0.34)");
+  gutter.addColorStop(1, "rgba(30, 18, 6, 0)");
+  ctx.fillStyle = gutter;
+  ctx.fillRect(0, 0, w, h);
+
+  const edgeWidth = 0.9 * em;
+  const edge = spine === "left"
+    ? ctx.createLinearGradient(w, 0, w - edgeWidth, 0)
+    : ctx.createLinearGradient(0, 0, edgeWidth, 0);
+  edge.addColorStop(0, "rgba(30, 18, 6, 0.1)");
+  edge.addColorStop(1, "rgba(30, 18, 6, 0)");
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, w, h);
+
+  const inner = PAGE.marginInnerEm * em;
+  const outer = PAGE.marginOuterEm * em;
+  return {
+    canvas,
+    ctx,
+    em,
+    columnX: spine === "left" ? inner : outer,
+    measure: PAGE.measureEm * em,
+  };
+}
+
+interface TextStyle {
+  /** Type size in ems of page type. Never below 1: that is the legibility floor. */
+  size?: number;
+  italic?: boolean;
+  color?: string;
+  /** Extra space between letters, in ems of this text's size. */
+  tracking?: number;
+}
+
+/** Draw one centred line in the text column, shrinking it only if it would not fit. */
+function centred(s: Sheet, text: string, yEm: number, style: TextStyle = {}): void {
+  const { ctx } = s;
+  let size = Math.max(1, style.size ?? 1);
+  const setFont = (): void => {
+    const px = size * s.em;
+    ctx.font = fontSpec(px, style.italic ? "italic" : "normal");
+    if ("letterSpacing" in ctx) ctx.letterSpacing = `${(style.tracking ?? 0) * px}px`;
+  };
+  setFont();
+  while (size > 1 && ctx.measureText(text).width > s.measure) {
+    size = Math.max(1, size - 0.05);
+    setFont();
+  }
+  ctx.fillStyle = style.color ?? INK;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(text, s.columnX + s.measure / 2, yEm * s.em);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+}
+
+/** A short rule with a lozenge at its middle. */
+function ornament(s: Sheet, yEm: number): void {
+  const { ctx, em } = s;
+  const cx = s.columnX + s.measure / 2;
+  const y = yEm * em;
+  ctx.strokeStyle = INK_SOFT;
+  ctx.fillStyle = INK_SOFT;
+  ctx.lineWidth = Math.max(1, em * 0.035);
+  for (const dir of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dir * 0.5 * em, y);
+    ctx.lineTo(cx + dir * 2.6 * em, y);
+    ctx.stroke();
+  }
+  const r = 0.2 * em;
+  ctx.beginPath();
+  ctx.moveTo(cx, y - r);
+  ctx.lineTo(cx + r, y);
+  ctx.lineTo(cx, y + r);
+  ctx.lineTo(cx - r, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Right-hand page of the opening spread: the title, and the hint that teaches the pinch. */
+export function drawTitlePage(content: BookContent): HTMLCanvasElement {
+  const s = sheet("left");
+  centred(s, content.title.toUpperCase(), 6.4, { size: 1.9, tracking: 0.1 });
+  centred(s, content.author.toUpperCase(), 8.7, { size: 1.1, tracking: 0.16, color: INK_SOFT });
+  ornament(s, 10.9);
+  centred(s, content.part, 13.6, { size: 1.3, italic: true });
+  centred(s, content.chapter, 15.5, { size: 1.05 });
+  centred(s, content.translator, PAGE_HEIGHT_EM - 6.2, { italic: true, color: INK_SOFT });
+  centred(s, content.turnHint, PAGE_HEIGHT_EM - 2.7, { italic: true });
+  return s.canvas;
+}
+
+/** Left-hand page of the opening spread. Little type, so half the resolution is enough. */
+export function drawHalfTitlePage(content: BookContent): HTMLCanvasElement {
+  const s = sheet("right", 0.5);
+  const first = 12.2;
+  content.edition.forEach((line, i) => centred(s, line, first + i * 1.75, { size: 1.2, italic: true, color: INK_SOFT }));
+  ornament(s, first + content.edition.length * 1.75 + 0.5);
+  return s.canvas;
+}
+
+/** A page with nothing printed on it. Low resolution: it is only paper. */
+export function drawBlankPage(spine: Spine): HTMLCanvasElement {
+  return sheet(spine, 0.25).canvas;
+}
+
+export interface TextPage {
+  canvas: HTMLCanvasElement;
+  lines: Line[];
+  /** For each text line, where it sits on the page: centre and half height in v (0 at the foot, 1 at the head). */
+  bands: { centre: number; half: number }[];
+  /** How many lines did not fit the page. 0 when the text fits. */
+  overflow: number;
+  /** Redraw with a new sealed count. Null leaves the foot of the page empty. */
+  setSealedCount(count: number | null): void;
+}
+
+function sealedLine(count: number): string {
+  if (count === 0) return "No reader has marked the plate ahead yet";
+  if (count === 1) return "1 reader left marks in the plate ahead";
+  return `${count} readers left marks in the plate ahead`;
+}
+
+/** The chapter page: heading, justified text, and the sealed count in the foot margin. */
+export function drawTextPage(content: BookContent): TextPage {
+  const probe = sheet("right");
+  probe.ctx.font = fontSpec(probe.em);
+  const widthOf = (text: string): number => probe.ctx.measureText(text).width;
+  const lines = breakLines(content.page.paragraphs, probe.measure, widthOf, PAGE.indentEm * probe.em);
+  const overflow = Math.max(0, lines.length - PAGE.textLines);
+  if (overflow > 0) {
+    console.error(
+      `[book] The page text runs to ${lines.length} lines but the page holds ${PAGE.textLines}. ` +
+        "Shorten the text or raise PAGE.textLines in src/config.ts.",
+    );
+  }
+
+  const lineTopEm = (i: number): number =>
+    PAGE.marginTopEm + (1 + PAGE.headGapLines + i) * PAGE.leadingEm;
+  const bands = lines.map((_, i) => ({
+    // Centred on the lower-case letters, and tall enough for ascenders and descenders.
+    centre: 1 - (lineTopEm(i) + PAGE.leadingEm * 0.66) / PAGE_HEIGHT_EM,
+    half: (PAGE.leadingEm * 0.42) / PAGE_HEIGHT_EM,
+  }));
+
+  const page: TextPage = { canvas: probe.canvas, lines, bands, overflow, setSealedCount: draw };
+
+  function draw(sealedCount: number | null): void {
+    const s = sheet("right");
+    const { ctx, em } = s;
+    centred(s, content.page.heading, PAGE.marginTopEm + PAGE.leadingEm * 0.8, { italic: true, color: INK_SOFT });
+
+    ctx.font = fontSpec(em);
+    ctx.fillStyle = INK;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    lines.forEach((line, i) => {
+      const x = s.columnX + line.indent;
+      const y = (lineTopEm(i) + PAGE.leadingEm * 0.8) * em;
+      const offsets = wordOffsets(line, s.measure - line.indent, widthOf);
+      line.words.forEach((word, w) => ctx.fillText(word, x + offsets[w], y));
+    });
+
+    if (sealedCount !== null) {
+      const y = (PAGE_HEIGHT_EM - PAGE.marginBottomEm - 0.2) * em;
+      const r = 0.36 * em;
+      ctx.fillStyle = SEAL;
+      ctx.beginPath();
+      ctx.arc(s.columnX + r, y - 0.3 * em, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = PAPER;
+      ctx.lineWidth = em * 0.05;
+      ctx.beginPath();
+      ctx.arc(s.columnX + r, y - 0.3 * em, r * 0.58, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = fontSpec(em, "italic");
+      ctx.fillStyle = INK_SOFT;
+      ctx.fillText(sealedLine(sealedCount), s.columnX + r * 2 + 0.45 * em, y);
+    }
+
+    // Keep the same canvas object, so the texture made from it stays valid.
+    page.canvas.getContext("2d")!.drawImage(s.canvas, 0, 0);
+  }
+
+  draw(null);
+  return page;
+}
+
+export interface PlateCaption {
+  canvas: HTMLCanvasElement;
+  /** Size on the page, in ems. */
+  widthEm: number;
+  heightEm: number;
+}
+
+/** Two lines under the plate: its title, then the painter and year. Transparent ground. */
+export function drawPlateCaption(meta: PlateMeta): PlateCaption {
+  const em = PAGE.pixelsPerEm;
+  const widthEm = PAGE.measureEm;
+  const heightEm = PAGE.leadingEm * 2.5;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(widthEm * em);
+  canvas.height = Math.round(heightEm * em);
+  const s: Sheet = { canvas, ctx: canvas.getContext("2d")!, em, columnX: 0, measure: canvas.width };
+  centred(s, meta.title, PAGE.leadingEm * 0.95, { italic: true });
+  centred(s, `${meta.artist}, ${meta.year}`, PAGE.leadingEm * 2.05, { color: INK_SOFT });
+  return { canvas, widthEm, heightEm };
+}
