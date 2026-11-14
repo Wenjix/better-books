@@ -1,119 +1,66 @@
+import "./dev/simulatorCompat.js";
+import { SessionMode, World } from "@iwsdk/core";
+import { Color } from "three";
+import { DESKTOP } from "./config.js";
+import { addTestTarget } from "./dev/testTarget.js";
+import { DesktopLookSystem } from "./platform/desktopLook.js";
+import { setupPageControls } from "./platform/enterXr.js";
+import { useLocalInputVisuals } from "./platform/inputVisuals.js";
+import { SeatSystem } from "./platform/seat.js";
+import { createStage } from "./platform/stage.js";
 
-import * as THREE from "three";
-import {
-  EnvironmentType,
-  Interactable,
-  LocomotionEnvironment,
-  Mesh,
-  MeshBasicMaterial,
-  PanelUI,
-  PlaneGeometry,
-  ScreenSpace,
-  SessionMode,
-  VisibilityState,
-  World,
-} from "@iwsdk/core";
-import { PanelSystem } from "./uiPanel.js";
-import { GaussianSplatLoader, GaussianSplatLoaderSystem,} from "./gaussianSplatLoader.js";
-import { spawnHologramSphere } from "./interactableExample.js";
+// The splat loader (gaussianSplatLoader.ts) is deliberately not imported here.
+// It pulls in the splat renderer, which the opening states do not need; the
+// "world" scene will import it on demand.
 
+const container = document.getElementById("scene-container") as HTMLDivElement;
 
-// ------------------------------------------------------------
-// World (IWSDK settings)
-// ------------------------------------------------------------
-World.create(document.getElementById("scene-container") as HTMLDivElement, {
+World.create(container, {
   assets: {},
   xr: {
     sessionMode: SessionMode.ImmersiveVR,
     offer: "always",
+    // Hands are the primary input. Optional, so controllers and the desktop
+    // simulator still get a session.
     features: { handTracking: true, layers: true },
   },
   render: {
+    fov: DESKTOP.fov,
     defaultLighting: false,
   },
   features: {
-    locomotion: true,
-    grabbing: true,
+    // Seated and fixed: the viewer never moves, and nothing can be grabbed.
+    locomotion: false,
+    grabbing: false,
     physics: false,
     sceneUnderstanding: false,
   },
 })
   .then((world) => {
-    world.camera.position.set(0, 1.5, 0);
-    world.scene.background = new THREE.Color(0x000000);
-    world.scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+    world.scene.background = new Color(0x000000);
 
-    world
-      .registerSystem(PanelSystem)
-      .registerSystem(GaussianSplatLoaderSystem);
+    useLocalInputVisuals(world);
+    world.registerSystem(SeatSystem).registerSystem(DesktopLookSystem);
 
+    const { stage } = createStage(world);
+    const testTarget = addTestTarget(stage, world.renderer.domElement);
 
-    // ------------------------------------------------------------
-    // Gaussian Splat
-    // ------------------------------------------------------------
-    const splatEntity = world.createTransformEntity();
-    splatEntity.addComponent(GaussianSplatLoader);
+    void setupPageControls(world);
 
-    const splatSystem = world.getSystem(GaussianSplatLoaderSystem)!;
-
-    // Play splat animation when entering XR
-    world.visibilityState.subscribe((state) => {
-      if (state !== VisibilityState.NonImmersive) {
-        splatSystem.replayAnimation(splatEntity).catch((err) => {
-          console.error("[World] Failed to replay splat animation:", err);
-        });
-      }
-    });
-
-
-    // ------------------------------------------------------------
-    // Invisible floor for locomotion (must be a Mesh for IWSDK raycasting)
-    // ------------------------------------------------------------
-    const floorGeometry = new PlaneGeometry(100, 100);
-    floorGeometry.rotateX(-Math.PI / 2);
-    const floor = new Mesh(floorGeometry, new MeshBasicMaterial());
-    floor.visible = false;
-    world
-      .createTransformEntity(floor)
-      .addComponent(LocomotionEnvironment, { type: EnvironmentType.STATIC });
-
-    const grid = new THREE.GridHelper(100, 100, 0x444444, 0x222222);
-    grid.material.transparent = true;
-    grid.material.opacity = 0.4;
-    world.scene.add(grid);
-
-
-    // ------------------------------------------------------------
-    // Hologram Sphere (distance-grabbable, translate in place)
-    // ------------------------------------------------------------
-    spawnHologramSphere(world);
-
-
-    // ------------------------------------------------------------
-    // Panel UI (centered on screen in desktop, positioned in 3D for XR)
-    // ------------------------------------------------------------
-    const panelEntity = world
-      .createTransformEntity()
-      .addComponent(PanelUI, {
-        config: "./ui/sensai.json",
-        maxHeight: 0.8,
-        maxWidth: 1.6,
-      })
-      .addComponent(Interactable)
-      .addComponent(ScreenSpace, {
-        top: "30%",
-        bottom: "30%",
-        left: "30%",
-        right: "30%",
-        height: "40%",
-        width: "40%",
+    if (import.meta.env.DEV) {
+      // Handles for poking at the build from the browser console and from tests.
+      Object.assign(window, {
+        __plate: {
+          world,
+          testTarget,
+          seat: world.getSystem(SeatSystem),
+          look: world.getSystem(DesktopLookSystem),
+        },
       });
-    panelEntity.object3D!.position.set(0, 1.29, -1.9);
-
+    }
   })
   .catch((err) => {
-    console.error("[World] Failed to create the IWSDK world:", err);
-    const container = document.getElementById("scene-container");
+    console.error("[boot] Failed to create the world:", err);
+    const failure = document.getElementById("boot-failure");
+    if (failure) failure.hidden = false;
   });
-
-  

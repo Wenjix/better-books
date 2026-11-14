@@ -1,14 +1,8 @@
-import {
-  createSystem,
-  Entity,
-  PanelUI,
-  PanelDocument,
-  eq,
-  VisibilityState,
-  UIKitDocument,
-  UIKit,
-} from "@iwsdk/core";
+import { Entity } from "@iwsdk/core";
 import * as THREE from "three";
+
+// From the starter kit, unchanged apart from removing the kit's own demo
+// panel system. Kept for the "world" scene: UI must draw over splats.
 
 // Render UI on top of splats using AlwaysDepth + high renderOrder.
 // depthWrite stays true so the IWSDK laser pointer depth-tests correctly
@@ -94,42 +88,4 @@ export function makeEntityRenderOnTop(entity: Entity): void {
   };
 
   tryApply();
-}
-
-export class PanelSystem extends createSystem({
-  sensaiPanel: {
-    required: [PanelUI, PanelDocument],
-    where: [eq(PanelUI, "config", "./ui/sensai.json")],
-  },
-}) {
-  init() {
-    // replayExisting: true so we run setup for entities that already qualified
-    // (e.g. when PanelDocument loads before or in the same tick as init).
-    this.queries.sensaiPanel.subscribe("qualify", (entity) => {
-      makeEntityRenderOnTop(entity);
-
-      const document = PanelDocument.data.document[
-        entity.index
-      ] as UIKitDocument;
-      if (!document) return;
-
-      const xrButton = document.getElementById("xr-button") as UIKit.Text;
-      xrButton.addEventListener("click", () => {
-        if (this.world.visibilityState.value === VisibilityState.NonImmersive) {
-          this.world.launchXR();
-        } else {
-          this.world.exitXR();
-        }
-      });
-
-      this.world.visibilityState.subscribe((visibilityState) => {
-        xrButton.setProperties({
-          text:
-            visibilityState === VisibilityState.NonImmersive
-              ? "Enter XR"
-              : "Exit to Browser",
-        });
-      });
-    }, true);
-  }
 }

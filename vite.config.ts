@@ -1,12 +1,7 @@
 import path from "path";
 import { injectIWER } from "@iwsdk/vite-plugin-iwer";
-import { compileUIKit } from "@iwsdk/vite-plugin-uikitml";
 import { defineConfig, type Plugin } from "vite";
 import mkcert from "vite-plugin-mkcert";
-
-// Uncomment the import below and add optimizeGLTF() to the plugins array
-// when you place GLTF/GLB files in public/gltf/:
-// import { optimizeGLTF } from "@iwsdk/vite-plugin-gltf-optimizer";
 
 const threePkg = path.resolve(__dirname, "node_modules/three");
 
@@ -47,7 +42,6 @@ export default defineConfig({
       activation: "localhost",
       verbose: true,
     }),
-    compileUIKit({ sourceDir: "ui", outputDir: "public/ui", verbose: true }),
   ],
   resolve: {
     alias: {
