@@ -519,6 +519,12 @@ export class Experience {
     return load;
   }
 
+  /** Fetch the book's plate afresh and put it back, so edited files show. For the debug panel. */
+  reloadPlate(): Promise<void> {
+    this.cache.keep([]);
+    return this.setPlate(this.bookPlateId);
+  }
+
   /** Jump straight to a state, with no animation. For the ?state= debug parameter. */
   async jumpTo(state: StateId, open = 1): Promise<void> {
     if (state === "book" || this.machine.state !== "book") return;

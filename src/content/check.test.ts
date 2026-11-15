@@ -194,6 +194,8 @@ describe("checkContent", () => {
   it("fails a shape override that is out of range, and a clip that is missing", () => {
     expect(problems(withMeta((m) => { m.coverageDeg = 400; }))).toMatch(/coverageDeg/);
     expect(problems(withMeta((m) => { m.near = 9; m.far = 4; }))).toMatch(/near/);
+    // A lone override is checked against the shared distance it will be paired with.
+    expect(checkContent(content(withMeta((m) => { m.near = 20; })), { D0: 3, near: 2.4, far: 15, coverageDeg: 110 }).join()).toMatch(/near/);
     expect(problems(withMeta((m) => { m.narration = "voice.wav"; }))).toMatch(/narration names "voice.wav", which is missing/);
   });
 

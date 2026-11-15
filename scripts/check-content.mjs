@@ -31,6 +31,8 @@ const vite = await createServer({
 
 try {
   const { checkContent } = await vite.ssrLoadModule("/src/content/check.ts");
+  // A plate's own shape is laid over the shared tunables, so it is checked against them.
+  const { TUNABLES } = await vite.ssrLoadModule("/src/tunables.ts");
   const platesDir = path.join(content, "plates");
   const problems = checkContent({
     read(file) {
@@ -40,7 +42,7 @@ try {
     plates() {
       return existsSync(platesDir) ? readdirSync(platesDir).filter((name) => statSync(path.join(platesDir, name)).isDirectory()) : [];
     },
-  });
+  }, TUNABLES);
 
   if (problems.length === 0) {
     console.log("Content check passed.");

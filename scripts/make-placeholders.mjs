@@ -233,20 +233,32 @@ function makePlate(id, scene, meta) {
     writeFileSync(metaFile, `${JSON.stringify(meta, null, 2)}\n`);
     console.log(`wrote    ${path.relative(root, metaFile)}`);
   }
-  const { widthCm, heightCm } = JSON.parse(readFileSync(metaFile, "utf8"));
+  // The files are written under the names meta.json gives them, which are the names the build asks for.
+  const written = JSON.parse(readFileSync(metaFile, "utf8"));
+  const { widthCm, heightCm } = written;
+  if (typeof written.image !== "string" || !/\.jpe?g$/i.test(written.image)) {
+    console.error(`skipped  plates/${id}: a stand-in picture is a JPEG, so "image" in its meta.json must end in .jpg`);
+    process.exitCode = 1;
+    return;
+  }
+  if (written.depth?.file) makeDepth(path.join(dir, written.depth.file), scene, widthCm, heightCm, written.depth.whiteIsFar !== false);
+  makePicture(path.join(dir, written.image), scene, widthCm, heightCm);
+}
 
-  const depthFile = path.join(dir, "depth.png");
+function makeDepth(depthFile, scene, widthCm, heightCm, whiteIsFar) {
   const depthWidth = 960;
   const depthHeight = Math.round((depthWidth * heightCm) / widthCm);
   const depth = new Uint16Array(depthWidth * depthHeight);
   for (let y = 0; y < depthHeight; y++) {
     for (let x = 0; x < depthWidth; x++) {
-      depth[y * depthWidth + x] = Math.round(clamp01(scene(x / (depthWidth - 1), y / (depthHeight - 1)).depth) * 65535);
+      const far = clamp01(scene(x / (depthWidth - 1), y / (depthHeight - 1)).depth);
+      depth[y * depthWidth + x] = Math.round((whiteIsFar ? far : 1 - far) * 65535);
     }
   }
-  write(depthFile, encodeGrey16Png(depthWidth, depthHeight, depth), `${depthWidth} x ${depthHeight}, 16-bit, white = far`);
+  write(depthFile, encodeGrey16Png(depthWidth, depthHeight, depth), `${depthWidth} x ${depthHeight}, 16-bit, white = ${whiteIsFar ? "far" : "near"}`);
+}
 
-  const imageFile = path.join(dir, "plate.jpg");
+function makePicture(imageFile, scene, widthCm, heightCm) {
   if (existsSync(imageFile) && !force) {
     console.log(`kept     ${path.relative(root, imageFile)} (already there)`);
     return;

@@ -97,15 +97,27 @@ export function plateShape(meta: ShapeOverrides, defaults: PlateShape): PlateSha
   return shape;
 }
 
-/** Everything wrong with a plate's shape overrides. Empty when they are fine, or absent. */
-export function shapeProblems(meta: ShapeOverrides): string[] {
+/**
+ * Everything wrong with a plate's shape overrides. Empty when they are fine,
+ * or absent. Given the shared numbers, a plate that sets only `near` or only
+ * `far` is also checked against the shared distance it will be paired with:
+ * otherwise the pair would be passed over when the plate is drawn, and
+ * content that checked clean would open at depths nobody chose.
+ */
+export function shapeProblems(meta: ShapeOverrides, defaults?: PlateShape): string[] {
   const out: string[] = [];
   for (const key of Object.keys(SHAPE_RANGES) as ShapeKey[]) {
     if (meta[key] !== undefined && !within(meta[key], key)) {
       out.push(`${key} must be a number from ${SHAPE_RANGES[key][0]} to ${SHAPE_RANGES[key][1]}.`);
     }
   }
-  if (within(meta.near, "near") && within(meta.far, "far") && meta.near >= meta.far) out.push("near must be less than far.");
+  const near = within(meta.near, "near") ? meta.near : defaults?.near;
+  const far = within(meta.far, "far") ? meta.far : defaults?.far;
+  const set = meta.near !== undefined || meta.far !== undefined;
+  if (set && near !== undefined && far !== undefined && near >= far) {
+    const shared = (key: "near" | "far"): string => (meta[key] === undefined ? ", the shared value" : "");
+    out.push(`near (${near}${shared("near")}) must be less than far (${far}${shared("far")}).`);
+  }
   return out;
 }
 

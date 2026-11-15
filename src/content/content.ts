@@ -1,4 +1,5 @@
 import { SRGBColorSpace, Texture } from "three";
+import { TUNABLES } from "../tunables.js";
 import { type Grey16, decodeGrey16Png } from "./png16.js";
 import { LINKS_PER_PLATE, MAX_TEXTURE, NOTES_PER_PLATE, type Note, type PlateLink, linkProblems, noteProblems, shapeProblems } from "./rules.js";
 
@@ -158,7 +159,7 @@ export async function loadPlate(id: string): Promise<Plate> {
     console.warn(`[content] ${file}: the depth map and the picture have different proportions. They must share the same framing.`);
   }
 
-  for (const problem of shapeProblems(meta)) console.warn(`[content] ${file}: ${problem} The shared value is used.`);
+  for (const problem of shapeProblems(meta, TUNABLES)) console.warn(`[content] ${file}: ${problem} The shared value is used.`);
 
   const texture = new Texture(source);
   texture.colorSpace = SRGBColorSpace;

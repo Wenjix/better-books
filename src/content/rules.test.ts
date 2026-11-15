@@ -34,6 +34,24 @@ describe("shapeProblems", () => {
   });
 });
 
+describe("shapeProblems against the shared numbers", () => {
+  it("fails a lone near or far that the other, shared, distance makes impossible", () => {
+    expect(shapeProblems({ near: 20 }, DEFAULTS).join()).toMatch(/near.*20.*far.*15/);
+    expect(shapeProblems({ far: 2 }, DEFAULTS).join()).toMatch(/near.*2\.4.*far.*2/);
+  });
+  it("passes a lone near or far that fits", () => {
+    expect(shapeProblems({ near: 3 }, DEFAULTS)).toEqual([]);
+    expect(shapeProblems({ far: 9 }, DEFAULTS)).toEqual([]);
+  });
+  it("agrees with plateShape: whatever it passes, the plate really uses", () => {
+    for (const meta of [{ near: 20 }, { far: 2 }, { near: 3 }, { far: 9 }, { near: 4, far: 6 }, { coverageDeg: 78 }]) {
+      const used = plateShape(meta, DEFAULTS);
+      const kept = Object.entries(meta).every(([key, value]) => used[key === "d0" ? "D0" : (key as "near" | "far" | "coverageDeg")] === value);
+      expect(shapeProblems(meta, DEFAULTS).length === 0).toBe(kept);
+    }
+  });
+});
+
 describe("linkProblems", () => {
   const plates = ["hess", "lejeune"];
   it("passes a link to another plate with a short label", () => {
