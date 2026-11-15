@@ -1,6 +1,6 @@
 import { countWords } from "../book/layout.js";
 import { parseTiming } from "../book/timing.js";
-import { MAX_TEXTURE, NOTES_PER_PLATE, noteProblems } from "./rules.js";
+import { LINKS_PER_PLATE, MAX_TEXTURE, NOTES_PER_PLATE, type PlateShape, linkProblems, noteProblems, shapeProblems } from "./rules.js";
 
 /**
  * Checks everything under public/content before it ships. Run it with
@@ -53,8 +53,11 @@ export function imageSize(bytes: Uint8Array): ImageSize | null {
 const ratio = (a: number, b: number): string => (a / b).toFixed(3);
 const differs = (a: number, b: number): boolean => Math.abs(a / b - 1) > 0.02;
 
-/** Every problem found. An empty list means the content is good to ship. */
-export function checkContent(source: ContentSource): string[] {
+/**
+ * Every problem found. An empty list means the content is good to ship.
+ * `shape` is the shared shape a plate's own overrides are laid over: the tunables.
+ */
+export function checkContent(source: ContentSource, shape?: PlateShape): string[] {
   const problems: string[] = [];
 
   // Undefined means the file is absent or unreadable; a problem was already
@@ -158,12 +161,33 @@ export function checkContent(source: ContentSource): string[] {
       scene?: string;
       depth?: { file?: string; bits?: number };
       notes?: string;
+      links?: unknown;
+      narration?: unknown;
+      coverageDeg?: unknown;
+      near?: unknown;
+      far?: unknown;
+      d0?: unknown;
     } | null;
     if (meta === undefined) continue;
     if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
       problems.push(`${metaFile}: must be a JSON object.`);
       continue;
     }
+
+    // Where the plate leads, how it hangs and opens, and what is said in it.
+    if (meta.links !== undefined) {
+      if (!Array.isArray(meta.links)) problems.push(`${metaFile}: links must be a list.`);
+      else {
+        if (meta.links.length > LINKS_PER_PLATE) {
+          problems.push(`${metaFile}: ${meta.links.length} links; a plate can have at most ${LINKS_PER_PLATE}.`);
+        }
+        for (const link of meta.links) {
+          for (const problem of linkProblems(link, id, plates)) problems.push(`${metaFile}: ${problem}`);
+        }
+      }
+    }
+    for (const problem of shapeProblems(meta, shape)) problems.push(`${metaFile}: ${problem}`);
+    if (meta.narration !== undefined) referenced(metaFile, "narration", `${dir}/${meta.narration}`, meta.narration);
 
     for (const field of ["title", "artist"] as const) {
       if (typeof (meta as Record<string, unknown>)[field] !== "string") problems.push(`${metaFile}: needs "${field}".`);

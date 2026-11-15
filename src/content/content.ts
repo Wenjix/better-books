@@ -1,6 +1,7 @@
 import { SRGBColorSpace, Texture } from "three";
+import { TUNABLES } from "../tunables.js";
 import { type Grey16, decodeGrey16Png } from "./png16.js";
-import { MAX_TEXTURE, NOTES_PER_PLATE, type Note, noteProblems } from "./rules.js";
+import { LINKS_PER_PLATE, MAX_TEXTURE, NOTES_PER_PLATE, type Note, type PlateLink, linkProblems, noteProblems, shapeProblems } from "./rules.js";
 
 /**
  * Everything the experience shows or says is data under /content, fetched as
@@ -48,6 +49,19 @@ export interface PlateMeta {
   };
   /** The plate's notes file, if it has one. */
   notes?: string;
+  /** Where a ribbon inside this plate leads, and what it says. One link is shown. */
+  links?: PlateLink[];
+  /**
+   * This plate's own shape, where it should differ from the shared tunables:
+   * the angle it wraps to, the distances its depth maps to, and how far away
+   * it hangs when flat. A squarer canvas wants a smaller coverage.
+   */
+  coverageDeg?: number;
+  near?: number;
+  far?: number;
+  d0?: number;
+  /** A clip spoken once inside this plate, relative to the plate's folder. */
+  narration?: string;
   /** True while the picture is a generated stand-in. */
   placeholder?: boolean;
 }
@@ -55,7 +69,10 @@ export interface PlateMeta {
 export interface Plate {
   id: string;
   meta: PlateMeta;
+  /** The picture, decoded. It is not on the GPU until a scene draws it, and leaves when that scene is disposed. */
   texture: Texture;
+  /** The link the ribbon follows, if the plate has a good one. */
+  link: PlateLink | null;
   /** Checked notes, at most NOTES_PER_PLATE. */
   notes: Note[];
   /** Null for a plate with no depth map; it then opens as a flat, wrapped canvas. */
@@ -142,11 +159,28 @@ export async function loadPlate(id: string): Promise<Plate> {
     console.warn(`[content] ${file}: the depth map and the picture have different proportions. They must share the same framing.`);
   }
 
+  for (const problem of shapeProblems(meta, TUNABLES)) console.warn(`[content] ${file}: ${problem} The shared value is used.`);
+
   const texture = new Texture(source);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
   texture.needsUpdate = true;
-  return { id, meta, texture, depth, notes };
+  return { id, meta, texture, depth, notes, link: firstLink(id, meta) };
+}
+
+/** The link a plate's ribbon follows. A link that breaks a rule is left out, with a console message. */
+function firstLink(id: string, meta: PlateMeta): PlateLink | null {
+  const links = Array.isArray(meta.links) ? meta.links : [];
+  if (links.length > LINKS_PER_PLATE) {
+    console.warn(`[content] plates/${id}/meta.json: ${links.length} links; only the first is shown.`);
+  }
+  for (const link of links) {
+    // Whether the plate it leads to exists is found out by fetching it.
+    const problems = linkProblems(link, id, [link?.to]);
+    for (const problem of problems) console.warn(`[content] plates/${id}/meta.json: ${problem}`);
+    if (problems.length === 0) return link;
+  }
+  return null;
 }
 
 /** A plate's notes. A note that breaks a rule is left out, with a console message; it never stops the plate. */

@@ -13,5 +13,11 @@
     "whiteIsFar": true
   },
   "notes": "notes.json",
+  "links": [
+    {
+      "to": "test2",
+      "label": "The same field, on a squarer canvas."
+    }
+  ],
   "placeholder": true
 }

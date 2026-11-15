@@ -205,6 +205,17 @@ export function closePhases(
   return { open: 0, lift: Math.max(0, 1 - (elapsed - closeSeconds) / returnSeconds) };
 }
 
+/**
+ * Leaving a plate happens in two parts: the relief folds flat, then the flat
+ * canvas goes dark. Given overall progress 0..1, returns how open and how lit
+ * the plate is, both before easing.
+ */
+export function foldThenFade(progress: number, foldSeconds: number, fadeSeconds: number): { open: number; light: number } {
+  const elapsed = progress * (foldSeconds + fadeSeconds);
+  if (elapsed < foldSeconds) return { open: 1 - elapsed / foldSeconds, light: 1 };
+  return { open: 0, light: fadeSeconds > 0 ? Math.max(0, 1 - (elapsed - foldSeconds) / fadeSeconds) : 0 };
+}
+
 /** Ease in and out, gently at both ends. */
 export function ease(t: number): number {
   const c = Math.min(1, Math.max(0, t));

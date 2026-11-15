@@ -1,0 +1,23 @@
+{
+  "id": "lejeune",
+  "title": "The Battle of the Moskova",
+  "artist": "Louis-François Lejeune",
+  "year": 1822,
+  "image": "plate.jpg",
+  "widthCm": 264,
+  "heightCm": 210,
+  "scene": "relief",
+  "depth": {
+    "file": "depth.png",
+    "bits": 16,
+    "whiteIsFar": true
+  },
+  "links": [
+    {
+      "to": "hess",
+      "label": "The same day, from the Russian lines."
+    }
+  ],
+  "coverageDeg": 78,
+  "placeholder": true
+}

@@ -5,20 +5,24 @@ import { loadBookFonts } from "../book/fonts.js";
 import { countWords, lineOfWord } from "../book/layout.js";
 import { Narration, lineStartTime } from "../book/narration.js";
 import { parseTiming } from "../book/timing.js";
+import { type PlateVisit, marginRows } from "../book/margin.js";
 import { DESKTOP, SEAT, TURN } from "../config.js";
-import { contentUrl, loadBook, loadJson, loadPlate } from "../content/content.js";
-import { type Count, MarksClient } from "../marks/client.js";
+import { type Plate, contentUrl, loadBook, loadJson, loadPlate } from "../content/content.js";
+import { PlateCache } from "../content/plateCache.js";
+import { Ribbon } from "../links/ribbon.js";
+import { MarksClient } from "../marks/client.js";
 import { MarksLayer } from "../marks/layer.js";
-import { countLine, recentReaders } from "../marks/model.js";
+import { recentReaders } from "../marks/model.js";
 import { LocalStore, browserStorage } from "../marks/storage.js";
 import { Notes } from "../notes/notes.js";
 import type { DesktopLookSystem } from "../platform/desktopLook.js";
 import { PinchTarget, onAnyPinch } from "../platform/pinch.js";
 import { Presence } from "../platform/presence.js";
 import type { Stage } from "../platform/stage.js";
-import { closePhases, ease } from "../relief/math.js";
+import { ease, foldThenFade } from "../relief/math.js";
 import { Relief } from "../relief/relief.js";
 import { Mixer } from "../sound/mixer.js";
+import { PlateVoice } from "../sound/voice.js";
 import { TUNABLES, onTunablesChange } from "../tunables.js";
 import { StateMachine } from "./machine.js";
 
@@ -32,13 +36,29 @@ import { StateMachine } from "./machine.js";
  *           A few rings glow on details of the painting; a pinch on one opens its note.
  *           A pinch anywhere else on the painting offers six marks to leave there.
  *
- * Between them run timed transitions: the page turn, the lift, the opening,
- * and the close (the relief folds flat, then the canvas returns to the page).
+ *   between The dark moment after a plate has folded and gone dark. One plate is taken
+ *           off the GPU and the next put on, where the hitch cannot be seen.
  *
- * A plate's marks are sealed until it is opened: before that the page shows
- * only how many readers left them. The second plate is not built yet.
+ * Between them run timed transitions: the page turn, the lift, the opening,
+ * and the leaving (the relief folds flat and goes dark).
+ *
+ * Leaving leads one of two ways. A pinch on the ribbon leads to another plate:
+ * it comes up from dark, flat and at its own true size, holds, and opens. A
+ * pinch on the book leads back to the page, with the book's own plate printed
+ * on it again whichever plate was open.
+ *
+ * Only one plate is ever on the GPU. A plate's marks are sealed until it is
+ * opened: before that the page shows only how many readers left them.
  */
-export type StateId = "book" | "page" | "plate" | "inside";
+export type StateId = "book" | "page" | "plate" | "inside" | "between";
+
+/** Where the reader is going once the open plate has folded and gone dark. */
+interface Journey {
+  /** The plate to have loaded on arrival. Meaningless when `then` is "bare". */
+  to: string;
+  /** Hang it flat and open it, put it back on the page of the book, or return to the page with no plate at all. */
+  then: "plate" | "page" | "bare";
+}
 
 export interface ExperienceOptions {
   /** Use this plate instead of the one book.json names. */
@@ -76,6 +96,8 @@ export class Experience {
   readonly notes: Notes;
   /** The marks readers leave on the painting. */
   readonly marks: MarksLayer;
+  /** The strip that leads from the open plate to another. */
+  readonly ribbon: Ribbon;
 
   private session: XRSession | null = null;
   private readonly holds = new Set<Hold>();
@@ -85,14 +107,23 @@ export class Experience {
   private readonly eye = new Vector3(0, SEAT.eyeHeight, 0);
   private readonly gunPositions = GUN_POINTS.map(() => new Vector3());
   private holdTimer = 0;
-  /** How open the relief was when the close began, so a half-open one folds from where it is. */
-  private closeFrom = 1;
+  /** How long the flat canvas hangs before it opens: longer off the page than after a ribbon. */
+  private holdFor = 0;
+  /** The plate printed in the book: the one the page shows and a close returns to. */
+  private bookPlateId: string;
+  /** The plate that is loaded or loading. Only this one is on the GPU. */
   private plateId: string;
+  private plate: Plate | null = null;
   private loading: Promise<void> | null = null;
-  /** What the service said about the loaded plate's marks, once it has. */
-  private count: Count | null = null;
-  /** Plates opened in this visit. Until a plate is opened, only its count is asked for. */
-  private readonly opened = new Set<string>();
+  /** Plates fetched and decoded ahead of need, so the dark moment never waits on the network. */
+  private readonly cache = new PlateCache<Plate>(loadPlate, (plate) => plate.texture.dispose());
+  /** What is known of each plate in this visit, the book's own first. Until a plate is opened only its count is asked for. */
+  private readonly visits = new Map<string, PlateVisit>();
+  private journey: Journey | null = null;
+  /** The clip spoken inside the open plate, if it has one and has not spoken yet. */
+  private voice: PlateVoice | null = null;
+  private readonly clips = new Map<string, HTMLAudioElement>();
+  private readonly spoken = new Set<string>();
   /** An unseen sheet where the flat canvas hangs: pinch it to skip the wait. */
   private readonly canvasSheet: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly canvasTarget: PinchTarget;
@@ -111,8 +142,18 @@ export class Experience {
     plateId: string,
   ) {
     this.plateId = plateId;
+    this.bookPlateId = plateId;
 
-    this.marks = new MarksLayer(client, store, { onPlace: () => mixer.play("note") });
+    this.ribbon = new Ribbon((link) => this.followLink(link.to));
+    stage.stage.add(this.ribbon.root);
+
+    this.marks = new MarksLayer(client, store, {
+      onPlace: () => {
+        mixer.play("note");
+        // A reader who has left a mark is ready to be shown the way on.
+        this.ribbon.noteMark();
+      },
+    });
     stage.stage.add(this.marks.root);
 
     this.notes = new Notes({
@@ -160,7 +201,7 @@ export class Experience {
             narration.start();
             if (!presence.isPresent) this.hold("absent");
             // Plate assets load now, never before: the opening must not wait for them.
-            void this.setPlate(this.plateId);
+            void this.setPlate(this.bookPlateId);
           },
           update: () => {
             book.setLine(narration.isFinished ? null : lineOfWord(book.lines, narration.word));
@@ -168,28 +209,37 @@ export class Experience {
         },
         plate: {
           targets: [this.canvasTarget],
-          enter: () => {
+          enter: (from) => {
             announce("plate");
             this.holdTimer = 0;
+            this.holdFor = from === "between" ? TUNABLES.linkHoldSeconds : TUNABLES.holdSeconds;
+            // Up from the dark the view still points into the plate just left:
+            // aim it at the new canvas, the way lifting from the page does.
+            if (from === "between") look?.easeTo(0, 0);
           },
           update: (dt) => {
             // A narration cue will replace this timer.
             this.holdTimer += dt;
-            if (this.holdTimer >= TUNABLES.holdSeconds) this.openPlate();
+            if (this.holdTimer >= this.holdFor) this.openPlate();
           },
         },
         inside: {
-          targets: [book.closeTarget, this.notes, this.marks],
+          targets: [book.closeTarget, this.notes, this.marks, this.ribbon],
           enter: () => {
             announce("inside");
-            // The seal is broken: from here the marks themselves may be asked for.
-            this.opened.add(this.plateId);
-            store.setLastSeen(this.plateId, new Date().toISOString());
             book.setCloseHint(true);
             // On a desktop the book at lap height is below the frame; tip the view to show its glow.
             look?.easeTo(0, DESKTOP.insidePitchDeg);
+            this.arriveInside();
           },
-          exit: () => book.setCloseHint(false),
+          exit: () => {
+            book.setCloseHint(false);
+            this.leaveInside();
+          },
+        },
+        between: {
+          enter: () => announce("between"),
+          update: () => this.arrive(),
         },
       },
       "book",
@@ -211,6 +261,11 @@ export class Experience {
   /** Id of the plate that is loaded or loading. */
   get currentPlateId(): string {
     return this.plateId;
+  }
+
+  /** Id of the plate printed in the book. */
+  get bookPlate(): string {
+    return this.bookPlateId;
   }
 
   static async create(
@@ -273,8 +328,8 @@ export class Experience {
     if (relief) {
       relief.setPage(this.book.printMatrix());
       relief.update(step);
-      // Keep the skip target where the flat canvas hangs, whatever the tunables say.
-      this.canvasSheet.position.set(0, SEAT.eyeHeight, -TUNABLES.D0);
+      // Keep the skip target where this plate's flat canvas hangs, whatever the tunables say.
+      this.canvasSheet.position.set(0, SEAT.eyeHeight, -relief.shape.D0);
       this.canvasSheet.scale.set(relief.width, relief.height, 1);
       // The guns sound from fixed points of the picture, well beyond it.
       GUN_POINTS.forEach(([u, v], i) => {
@@ -283,8 +338,14 @@ export class Experience {
     }
     this.notes.update(step);
     this.marks.update(step);
+    this.ribbon.update(step);
+    // A plate's own clip never speaks over the page's narration.
+    this.voice?.update(this.narration.isPlaying);
+    // It has had its say once it is actually heard, not just asked for.
+    if (this.voice?.isPlaying) this.spoken.add(this.plateId);
+    const narrating = this.narration.isPlaying || (this.voice?.isPlaying ?? false);
     this.mixer.setEmitters(relief ? this.gunPositions : []);
-    this.mixer.update(step, { open: relief?.open ?? 0, narrating: this.narration.isPlaying }, this.world.camera);
+    this.mixer.update(step, { open: relief?.open ?? 0, narrating }, this.world.camera);
   }
 
   // --- The page turn --------------------------------------------------------
@@ -323,40 +384,150 @@ export class Experience {
     if (started) this.mixer.play("open");
   }
 
-  /** Inside to page: the relief folds flat, then the canvas goes back to its page. */
+  /** Back to the book: the open plate folds flat and goes dark, then the page returns with its plate on it. */
   closePlate(): void {
+    this.leave({ to: this.bookPlateId, then: "page" }, TUNABLES.closeSeconds);
+  }
+
+  /** On to another plate: the open one folds flat and goes dark, then the next comes up, holds flat and opens. */
+  followLink(to: string): void {
+    // The ribbon only shows once its plate is ready, so this never waits in the dark.
+    if (!this.cache.ready(to)) return;
+    this.leave({ to, then: "plate" }, TUNABLES.foldSeconds);
+  }
+
+  /** Fold the open plate flat and take its light away. What happens next is `journey`. */
+  private leave(journey: Journey, foldSeconds: number): void {
     const relief = this.relief;
     if (!relief) return;
-    this.closeFrom = relief.open;
-    this.machine.go("page", {
-      duration: TUNABLES.closeSeconds + TUNABLES.returnSeconds,
+    // A half-open plate folds from where it is.
+    const from = relief.open;
+    const fadeSeconds = TUNABLES.fadeSeconds;
+    const started = this.machine.go("between", {
+      duration: foldSeconds + fadeSeconds,
       step: (progress) => {
-        const phase = closePhases(progress, TUNABLES.closeSeconds, TUNABLES.returnSeconds);
-        relief.setOpen(this.closeFrom * ease(phase.open));
-        this.applyLift(phase.lift);
+        const phase = foldThenFade(progress, foldSeconds, fadeSeconds);
+        relief.setOpen(from * ease(phase.open));
+        relief.setLight(phase.light);
+      },
+    });
+    if (!started) return;
+    this.journey = journey;
+    if (journey.to !== this.plateId) {
+      // It should be ready already. If it is not, the dark waits for it; if it cannot be had, the book comes back.
+      this.cache.prepare(journey.to).catch((err) => this.abandon(journey, err));
+    }
+  }
+
+  /**
+   * In the dark: have the journey's plate loaded, then bring up the light.
+   * Called every frame of the dark moment until the plate is there.
+   */
+  private arrive(): void {
+    const journey = this.journey;
+    if (!journey) return;
+    if (journey.then === "bare") {
+      // No plate could be had: come back to a page without one. The machine is
+      // settled here, so the way back can always start — go() in abandon's
+      // place would be refused mid-fold and leave the reader in the dark.
+      this.journey = null;
+      this.detachPlate();
+      this.book.clearPlate();
+      this.machine.go("page", { duration: TUNABLES.returnSeconds, step: (progress) => this.applyRoom(1 - progress) });
+      return;
+    }
+    if (journey.to !== this.plateId || !this.relief) {
+      const next = this.cache.ready(journey.to);
+      if (!next) return;
+      this.swapTo(next);
+    }
+    this.journey = null;
+    const relief = this.relief;
+    if (!relief) return;
+    relief.setOpen(0);
+
+    if (journey.then === "plate") {
+      // The new canvas comes up from dark, flat and at its own true size.
+      relief.setLift(1);
+      this.machine.go("plate", { duration: TUNABLES.fadeSeconds, step: (progress) => relief.setLight(progress) });
+      return;
+    }
+    // Back on its page: the print comes up as the book rises and the lamp brightens.
+    relief.setLift(0);
+    this.machine.go("page", {
+      duration: TUNABLES.returnSeconds,
+      step: (progress) => {
+        relief.setLight(ease(progress));
+        this.applyRoom(1 - progress);
       },
     });
   }
 
+  /** The journey's plate could not be had. Go back to the book; if even its plate is gone, to a page without one. */
+  private abandon(journey: Journey, err: unknown): void {
+    if (this.journey !== journey) return;
+    console.error(`[experience] Plate "${journey.to}" did not load.`, err);
+    if (journey.to !== this.bookPlateId) {
+      this.journey = { to: this.bookPlateId, then: "page" };
+      if (this.bookPlateId !== this.plateId) {
+        this.cache.prepare(this.bookPlateId).catch((again) => this.abandon(this.journey!, again));
+      }
+      return;
+    }
+    // Even the book's plate is gone. Do not go() here: the fold may still be
+    // running, and a refused transition strands the reader in a dark "between"
+    // with nothing to pinch. `arrive` carries the way back once it settles.
+    this.journey = { to: this.bookPlateId, then: "bare" };
+  }
+
   /**
-   * Load a plate, unloading the one that was there. Its textures and geometry
-   * are disposed. Resolves when the new plate is on the page.
+   * One plate off the GPU and the next on, where it cannot be seen. The
+   * texture is uploaded here and now, so the hitch is spent in the dark.
+   */
+  private swapTo(next: Plate): void {
+    const renderer = this.world.renderer;
+    const onGpu = (plate: Plate | null): boolean =>
+      plate !== null && (renderer.properties.get(plate.texture) as { __webglTexture?: unknown }).__webglTexture !== undefined;
+    const leaving = this.plate;
+    const before = renderer.info.memory.textures;
+    this.detachPlate();
+    const leftBehind = onGpu(leaving) ? 1 : 0;
+    this.attachPlate(next, { arriving: true });
+    renderer.initTexture(next.texture);
+    // The count the brief asks for: every texture the renderer holds, and how many of them are plates.
+    console.debug(
+      `[plates] ${leaving?.id ?? "none"} -> ${next.id}: ${before} textures before, ${renderer.info.memory.textures} after; ` +
+        `plate pictures on the GPU: ${leftBehind} once "${leaving?.id ?? "none"}" was let go, ${(onGpu(leaving) ? 1 : 0) + (onGpu(next) ? 1 : 0)} now.`,
+    );
+  }
+
+  /**
+   * Put a plate in the book, in place of the one that was there. Its textures
+   * and geometry are disposed. Resolves when the new plate is on the page.
    */
   setPlate(id: string): Promise<void> {
+    return this.swapPlate(id, true);
+  }
+
+  /**
+   * Fetch a fresh copy of a plate and put it where the old one was. `book`
+   * says whether it also takes the book's page: only the plate printed there
+   * may rewrite `bookPlateId` or the page's painting.
+   */
+  private swapPlate(id: string, book: boolean): Promise<void> {
     this.plateId = id;
+    if (book) this.bookPlateId = id;
     const load = (this.loading ?? Promise.resolve())
-      .then(() => {
-        this.unloadPlate();
-        return loadPlate(id);
-      })
+      .then(() => this.cache.prepare(id))
       .then((plate) => {
-        this.relief = new Relief(plate);
-        this.stage.backdrop.add(this.relief.mesh);
-        this.book.setPlate(plate.meta);
-        this.notes.setPlate(this.relief, plate.notes);
-        this.marks.setPlate(this.relief, id);
-        this.showMargin();
-        void this.askCount(id);
+        this.detachPlate();
+        if (book) this.visits.clear();
+        this.attachPlate(plate);
+        if (book) {
+          this.book.setPlate(plate.meta);
+          this.showMargin();
+          void this.askCount(id);
+        }
         // The reader may have moved on while the plate loaded: pose it for the
         // state it lands in, not always flat on the page. A running lift or
         // close drives the lift itself; an open transition animates the relief
@@ -364,7 +535,10 @@ export class Experience {
         const state = this.machine.destination;
         if (state === "inside") {
           this.applyLift(1);
-          this.relief.setOpen(1);
+          this.relief?.setOpen(1);
+          // A swap landing inside a settled "inside" gets no enter() call:
+          // its seal, links and clip are set up here instead.
+          if (!this.machine.isTransitioning) this.arriveInside();
         } else if (state === "plate" && !this.machine.isTransitioning) {
           this.applyLift(1);
         }
@@ -372,6 +546,15 @@ export class Experience {
       .catch((err) => console.error(`[experience] Plate "${id}" did not load.`, err));
     this.loading = load;
     return load;
+  }
+
+  /** Fetch the plate on screen afresh and put it back, so edited files show. For the debug panel. */
+  reloadPlate(): Promise<void> {
+    // The plate on the page still owns its texture: the cache only forgets it,
+    // and its relief frees it when the replacement arrives. Inside a linked
+    // plate the plate on screen is not the book's: the page keeps its own.
+    this.cache.forget();
+    return this.swapPlate(this.plateId, this.plateId === this.bookPlateId);
   }
 
   /** Jump straight to a state, with no animation. For the ?state= debug parameter. */
@@ -391,54 +574,130 @@ export class Experience {
     this.machine.go("inside");
   }
 
+  // --- The plate that is loaded ---------------------------------------------------
+
+  /** Build a plate's scene and hand it to everything that follows the plate: notes, marks, ribbon. */
+  private attachPlate(plate: Plate, options: { arriving?: boolean } = {}): void {
+    this.plate = plate;
+    this.plateId = plate.id;
+    this.relief = new Relief(plate, options);
+    this.stage.backdrop.add(this.relief.mesh);
+    this.notes.setPlate(this.relief, plate.notes);
+    this.marks.setPlate(this.relief, plate.id);
+    this.ribbon.setLink(plate.link);
+    if (!this.visits.has(plate.id)) {
+      // A short name for its row in the page margin: the painter's surname.
+      const name = plate.meta.artist.trim().split(/\s+/).pop() || plate.id;
+      this.visits.set(plate.id, { id: plate.id, name, opened: false, count: null, recent: [], marksKnown: false });
+    }
+  }
+
+  /** Take the loaded plate's scene away: its texture and geometry leave the GPU. The decoded plate stays in the cache. */
+  private detachPlate(): void {
+    this.notes.setPlate(null, []);
+    this.marks.setPlate(null, null);
+    this.ribbon.setLink(null);
+    this.relief?.dispose();
+    this.relief = null;
+    this.plate = null;
+  }
+
+  /** The plate has finished opening round the reader. */
+  private arriveInside(): void {
+    const plate = this.plate;
+    if (!plate) return;
+    // The seal is broken: from here the marks themselves may be asked for.
+    const visit = this.visits.get(plate.id);
+    if (visit) visit.opened = true;
+    this.store.setLastSeen(plate.id, new Date().toISOString());
+
+    // A reader who marked this plate before need not wait for the ribbon again.
+    if (this.store.ownMarks(plate.id).length > 0) this.ribbon.noteMark();
+
+    // Fetch and decode, in the background, every plate the reader can go to from here:
+    // the one the ribbon leads to, and the book's own, which a close returns to.
+    const link = plate.link;
+    this.cache.keep([plate.id, this.bookPlateId, ...(link ? [link.to] : [])]);
+    if (link) {
+      this.cache.prepare(link.to).then(
+        () => {
+          if (this.plate === plate) this.ribbon.setReady(true);
+        },
+        (err) => console.error(`[experience] Plate "${link.to}" did not load, so there is no ribbon to it.`, err),
+      );
+    }
+    if (plate.id !== this.bookPlateId) void this.cache.prepare(this.bookPlateId).catch(() => {});
+
+    // Its own clip, if it has one, speaks once in a visit.
+    const clip = plate.meta.narration;
+    if (clip && !this.spoken.has(plate.id)) {
+      let audio = this.clips.get(plate.id);
+      if (!audio) {
+        audio = new Audio(contentUrl(`plates/${plate.id}/${clip}`));
+        audio.preload = "auto";
+        this.clips.set(plate.id, audio);
+        this.mixer.attachVoice(audio);
+      }
+      this.voice = new PlateVoice(audio);
+      this.voice.setHeld(this.holds.size > 0);
+    }
+  }
+
+  /** The open plate is being left, for the page or for another plate. */
+  private leaveInside(): void {
+    this.voice?.stop();
+    this.voice = null;
+    // Remember who had marked it, for its row in the page margin once its marks are put away.
+    const visit = this.visits.get(this.plateId);
+    if (visit) {
+      visit.recent = recentReaders([...this.marks.marks], this.marks.ownIds, RECENT_READERS);
+      visit.marksKnown = this.marks.source !== "none";
+    }
+  }
+
   // --- The page margin ---------------------------------------------------------
 
   /** Ask how many marks the plate holds. This is the only request made before the plate is opened. */
   private async askCount(plate: string): Promise<void> {
     const count = await this.client.count(plate);
-    if (plate !== this.plateId) return;
-    this.count = count;
+    const visit = this.visits.get(plate);
+    if (!visit) return;
+    visit.count = count.source === "none" ? null : { readers: count.readers, fresh: count.fresh };
     this.showMargin();
   }
 
   /**
    * Print the foot of the page. Before the plate is opened: a seal and how
-   * many readers left marks. After it is closed: the reader's stamp, and the
-   * bookplates of the readers who marked it most lately.
+   * many readers left marks. After: one row for each plate the reader opened,
+   * with the bookplates of the readers who marked it most lately, and the
+   * reader's own stamp.
    */
   private showMargin(): void {
-    const bookplate = this.store.bookplate;
-    if (!this.opened.has(this.plateId)) {
-      const count = this.count;
-      const line = count && count.source !== "none" ? countLine(count.readers, count.fresh) : null;
-      this.book.setMargin({ sealed: true, line, recent: [], bookplate, stamped: false });
-      return;
-    }
-    const recent = recentReaders([...this.marks.marks], this.marks.ownIds, RECENT_READERS);
-    const known = this.marks.source !== "none";
-    const line = recent.length > 0 ? "Lately marked by" : known ? "No other reader has marked this plate yet" : null;
-    this.book.setMargin({ sealed: false, line, recent, bookplate, stamped: true });
-  }
-
-  private unloadPlate(): void {
-    this.count = null;
-    this.marks.setPlate(null, null);
-    this.notes.setPlate(null, []);
-    this.relief?.dispose();
-    this.relief = null;
-    this.book.clearPlate();
+    const visits = [...this.visits.values()];
+    this.book.setMargin({
+      rows: marginRows(visits),
+      bookplate: this.store.bookplate,
+      stamped: visits.some((visit) => visit.opened),
+    });
   }
 
   /**
    * Everything that follows the plate off the page, for un-eased progress 0..1:
-   * the sheet itself, the lamp dimming, and the book sinking. The book moves in
-   * the first part of the lift, so its lamp is out of the plate's way early.
+   * the sheet itself, and the room around it.
    */
   private applyLift(progress: number): void {
-    const amount = ease(progress);
-    this.relief?.setLift(amount);
+    this.relief?.setLift(ease(progress));
+    this.applyRoom(progress);
+  }
+
+  /**
+   * The room, from 0 (the lamp-lit book at reading height) to 1 (the plate is
+   * up: the lamp is dim and the book waits at lap height). The book moves in
+   * the first part, so its lamp is out of the plate's way early.
+   */
+  private applyRoom(progress: number): void {
     this.book.setLowered(ease(Math.min(1, progress * 1.8)));
-    this.book.setLamp(1 - (1 - TUNABLES.lampDim) * amount);
+    this.book.setLamp(1 - (1 - TUNABLES.lampDim) * ease(progress));
   }
 
   // --- Holding the narration -------------------------------------------------
@@ -450,6 +709,7 @@ export class Experience {
       this.heldNarration = true;
     }
     this.holds.add(reason);
+    this.voice?.setHeld(true);
   }
 
   /** A reason to hold has gone. If it was the last, the voice carries on. */
@@ -459,7 +719,9 @@ export class Experience {
     // The viewer came back while something else still holds the voice: when it
     // finally plays, it still picks up at the start of the line it stopped in.
     if (wasAbsent && !this.holds.has("absent") && this.heldNarration) this.lineStartPending = true;
-    if (this.holds.size > 0 || !this.heldNarration) return;
+    if (this.holds.size > 0) return;
+    this.voice?.setHeld(false);
+    if (!this.heldNarration) return;
     this.heldNarration = false;
     if (reason === "absent" || this.lineStartPending) {
       this.lineStartPending = false;

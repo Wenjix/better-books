@@ -2,7 +2,7 @@
 
 An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
 
-Status: **M4, marks.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. A pinch on the book closes the plate. The narration, the plate images, their depth maps and every sound are placeholders. The second plate is not built yet.
+Status: **M5, the second plate.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. After a while, or once a mark is left, a ribbon appears low in the view; a pinch on it folds the plate away and brings up another painting of the same day. A pinch on the book closes whichever plate is open. The narration, the plate images, their depth maps and every sound are placeholders.
 
 ## Run it
 
@@ -55,7 +55,7 @@ They combine: `https://localhost:8081/?plate=test&state=inside&debug`.
 
 ### Tunables
 
-`src/tunables.ts` holds the numbers worth tuning by eye: the canvas distance `D0`, `near`, `far`, the coverage angle, the depth-edge threshold, the blur, and every duration in the lift, hold, open and close sequence. Save the file while `npm run dev` is running and the values apply at once, without a reload. The debug panel moves the same values.
+`src/tunables.ts` holds the numbers worth tuning by eye: the canvas distance `D0`, `near`, `far`, the coverage angle, the depth-edge threshold, the blur, every duration in the lift, hold, open and close sequence, and the fold, dark, hold and ribbon timings between plates. Save the file while `npm run dev` is running and the values apply at once, without a reload. The debug panel moves the same values.
 
 ## Content
 
@@ -71,7 +71,9 @@ Everything shown or spoken is a static file under `public/content`. None of it i
 | `plates/<id>/depth.png` | Its depth map, 16-bit greyscale. **Placeholder: sky over a ground ramp.** |
 | `plates/<id>/notes.json` | Its notes, if `meta.json` names the file. |
 | `plates.json` | The ids of the plates that may hold marks. A plate folder that is not listed fails the content check. |
-| `plates/test/` | A test plate: bold shapes standing at three distances, with a matching depth map and three notes. |
+| `plates/lejeune/` | The second painting, reached from Hess by its ribbon: Louis-François Lejeune's view of the same day. **Placeholder picture and depth.** Squarer than Hess, so it wraps to 78° instead of 110°. |
+| `plates/test/` | A test plate: bold shapes standing at three distances, with a matching depth map and three notes. Its ribbon leads to `test2`. |
+| `plates/test2/` | A second test plate, squarer, with its own shapes, two notes, its own coverage and a silent clip. Its ribbon leads back. |
 
 `npm run placeholders` regenerates any placeholder that is missing. It never overwrites a file unless you pass `--force`.
 
@@ -88,13 +90,28 @@ Everything shown or spoken is a static file under `public/content`. None of it i
   "heightCm": 200,
   "scene": "relief",
   "depth": { "file": "depth.png", "bits": 16, "whiteIsFar": true },
-  "notes": "notes.json"
+  "notes": "notes.json",
+  "links": [{ "to": "lejeune", "label": "The same day, by a French officer who was there." }],
+  "coverageDeg": 110,
+  "narration": "voice.wav"
 }
 ```
 
 - `image` and `depth` must share the same framing and proportions. `widthCm` and `heightCm` describe the picture as supplied, after any crop; the flat canvas hangs at that size.
 - The picture should be no larger than 4096 px on its long side. A larger one is drawn at 4096 with a console warning.
 - Depth must be 16-bit. An 8-bit depth map is refused at load, because it shows as steps.
+- `links` is where the ribbon inside this plate leads, and the one line it carries (12 words at most). One link is shown; the content check fails a second.
+- `coverageDeg`, `near`, `far` and `d0` are optional. They give this plate its own shape where it should differ from the shared tunables: the angle it wraps to, the distances its depth maps to, and how far away it hangs when flat. A squarer canvas wants a smaller coverage, or it towers over the reader. A value out of range is ignored at load and fails the content check.
+- `narration` is optional: a clip in the plate's folder, spoken once after the plate has opened. It waits for the page's narration to finish, and stops for a note or an absence.
+
+### Adding a plate
+
+A plate is content only. No code changes.
+
+1. Make `public/content/plates/<id>/` with a `meta.json` as above, the picture and its depth map. With no picture yet, put `"placeholder": true` in `meta.json` and run `npm run placeholders`: it draws a stand-in picture and depth map at the plate's proportions.
+2. Add the id to `public/content/plates.json`, so the plate may hold marks.
+3. Link to it from another plate's `links`, and back if the reader should be able to return that way.
+4. Run `npm run check:content`.
 
 ### Notes
 
@@ -147,6 +164,25 @@ Each anchor is `[seconds, wordIndex]`. Words between two anchors are spread even
 ### Page size
 
 The legibility rule is 24 mm of em per metre of viewing distance. About 105 words at that size need a text block roughly 25 cm wide and 22 cm tall, so the book is a large folio: each page is about 30 × 32 cm. `src/book/geometry.test.ts` fails if any corner of a page is too far from the eye for its type size. Sizes and placement are in `src/config.ts`.
+
+## From one plate to another
+
+**The ribbon.** A plate with a link shows one strip of cloth low in the view, carrying the link's line. It appears `ribbonSeconds` (30) after the plate has opened, or at once when the reader leaves a mark (or has marked this plate before), and only once the plate it leads to has been fetched and decoded, so following it never waits on the network. It is one point-and-pinch target and every corner of it is within 20° of straight ahead. If the next plate cannot be fetched there is no ribbon, and one line in the console says why.
+
+**The transition.** Only one plate is ever on the GPU, and the upload of the next happens where it cannot be seen:
+
+1. The open plate folds flat over `foldSeconds` (1.5 s).
+2. It goes dark over `fadeSeconds` (0.7 s). Its texture and geometry are disposed. This is the `between` state.
+3. The next plate's scene is built and its texture uploaded at once, still in the dark.
+4. The new canvas comes up from dark, flat and at its own true size, over `fadeSeconds`; holds for `linkHoldSeconds` (2 s); then opens over `openSeconds` (4 s) to its own coverage.
+
+Notes, marks, the ribbon, the sealed count and the positions the guns sound from all belong to the plate that is loaded and change with it. A plate's marks are requested only when that plate opens.
+
+**Closing** is the same from any plate: a pinch on the book folds the plate flat (`closeSeconds`), takes its light away, and the book returns (`returnSeconds`) with its own plate printed on the page again, coming up as the lamp brightens. This replaces M2's close, where the flat canvas flew back to the page: with more than one plate there is no page for the second to fly back to, and the brief asks for one close for both.
+
+**Kept ready.** Plates are fetched and decoded ahead of need and kept on the CPU side (`src/content/plateCache.ts`): the plate that is open, the one its ribbon leads to, and the book's own, which a close returns to. Coming back to a plate therefore does not touch the network. Each swap writes a `console.debug` line with the renderer's texture count and how many plate pictures are on the GPU.
+
+**The page margin** gives one row to each plate the reader has opened, named by the painter's surname when there is more than one, and has room for two.
 
 ## Marks
 
@@ -243,7 +279,7 @@ src/
   tunables.ts              numbers to tune by eye, with hot reload: the relief and the sequence
   experience/
     machine.ts             the state machine
-    experience.ts          the states so far (book, page, plate, inside) and what they drive
+    experience.ts          the states (book, page, plate, inside, between) and what they drive
   relief/
     scene.ts               what the experience needs from the inside of a plate: anchor(u, v) and pick(ray)
     relief.ts              the plate as one mesh: lifts off the page, hangs flat, opens into depth
@@ -252,6 +288,8 @@ src/
   notes/
     notes.ts               the rings on the painting and the note panel
     placement.ts           angles and sizes; where a note panel or the row of glyphs may go
+  links/
+    ribbon.ts              the strip that leads from the open plate to another
   marks/
     model.ts               what a mark is; validation, the choice of 40, the return count
     service.ts             the service's rules as one function with no platform in it
@@ -264,6 +302,7 @@ src/
     mixer.ts               three buses under one master; starts on the first gesture
     gains.ts               the mixing rules as plain arithmetic
     synth.ts               placeholder sounds made in code
+    voice.ts               a plate's own clip: speaks once, never over the page's narration
   book/
     book.ts                the book: three sheets, the page turn, the lit line, the plate print
     geometry.ts            where the book and its pages are; the curl of the turning leaf
@@ -273,10 +312,12 @@ src/
     layout.ts              line breaking and justification
     timing.ts              narration timing file
     narration.ts           plays the clip, keeps time without it if it must
+    margin.ts              what the foot of the page says: one row per plate opened
     fonts.ts               the book typeface
   content/
     content.ts             loads the files under public/content
-    rules.ts               the rules content must follow: note length, picture size
+    plateCache.ts          plates fetched and decoded ahead of need, kept ready
+    rules.ts               the rules content must follow: note length, picture size, links, a plate's own shape
     check.ts               checks a whole content folder against them
     png16.ts               reads 16-bit depth PNGs at full precision
   platform/

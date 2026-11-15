@@ -38,6 +38,16 @@ export const TUNABLES = {
   closeSeconds: 3,
   returnSeconds: 2,
 
+  // --- From one plate to the next, seconds ----------------------------------
+  /** The open plate folds flat, goes dark, and the next comes up from dark, holds flat, then opens. */
+  foldSeconds: 1.5,
+  fadeSeconds: 0.7,
+  linkHoldSeconds: 2,
+  /** The ribbon to the next plate appears this long after a plate opens, or at once when a mark is left. */
+  ribbonSeconds: 30,
+  /** How far below straight ahead the ribbon hangs, degrees. */
+  ribbonDropDeg: 14,
+
   // --- The room while the plate is up -------------------------------------
   /** Lamp brightness once the plate has lifted. 1 is full. */
   lampDim: 0.3,

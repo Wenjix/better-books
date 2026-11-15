@@ -12,5 +12,11 @@
     "bits": 16,
     "whiteIsFar": true
   },
+  "links": [
+    {
+      "to": "lejeune",
+      "label": "The same day, by a French officer who was there."
+    }
+  ],
   "placeholder": true
 }
