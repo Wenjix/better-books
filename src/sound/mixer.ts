@@ -93,7 +93,9 @@ export class Mixer {
       return;
     }
     // The first gesture is still bringing the context up: sound when it does,
-    // so the pinch tick and the action it announces are not dropped.
+    // so the pinch tick and the action it announces are not dropped. Never while
+    // the reader is away: a resume then would wake the silent bed.
+    if (!this.present) return;
     void ctx
       .resume()
       .then(() => {
