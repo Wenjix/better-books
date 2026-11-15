@@ -341,6 +341,8 @@ export class Experience {
     this.ribbon.update(step);
     // A plate's own clip never speaks over the page's narration.
     this.voice?.update(this.narration.isPlaying);
+    // It has had its say once it is actually heard, not just asked for.
+    if (this.voice?.isPlaying) this.spoken.add(this.plateId);
     const narrating = this.narration.isPlaying || (this.voice?.isPlaying ?? false);
     this.mixer.setEmitters(relief ? this.gunPositions : []);
     this.mixer.update(step, { open: relief?.open ?? 0, narrating }, this.world.camera);
@@ -604,7 +606,6 @@ export class Experience {
     // Its own clip, if it has one, speaks once in a visit.
     const clip = plate.meta.narration;
     if (clip && !this.spoken.has(plate.id)) {
-      this.spoken.add(plate.id);
       let audio = this.clips.get(plate.id);
       if (!audio) {
         audio = new Audio(contentUrl(`plates/${plate.id}/${clip}`));
