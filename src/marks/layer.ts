@@ -585,8 +585,13 @@ export class MarksLayer implements Activatable {
     const settle = (kept: Mark | null): void => {
       if (token !== this.loadToken) return; // the plate changed while the post was out
       this.placing = this.placing.filter((m) => m !== provisional);
-      // A repeat post returns the mark already here: keep one.
-      if (kept && !this.all.some((m) => m.id === kept.id)) this.all.push(kept);
+      // A repeat post returns the mark already here, maybe with fresher likes:
+      // keep one entry, and take the service's newer copy.
+      if (kept) {
+        const at = this.all.findIndex((m) => m.id === kept.id);
+        if (at >= 0) this.all[at] = kept;
+        else this.all.push(kept);
+      }
       this.redraw();
     };
     this.client.post(plate, { u, v, kind }).then(

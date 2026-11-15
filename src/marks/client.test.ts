@@ -193,4 +193,19 @@ describe("MarksClient", () => {
     expect(store.ownMarks("hess").map((m) => m.id)).toEqual(["hess.id7"]);
     expect(marks.canMark("hess")).toBe(true);
   });
+
+  it("shows one copy when a timed-out post turns out to have reached the service", async () => {
+    let committed: Mark | null = null;
+    const { marks } = client((url) => {
+      if (url.includes("snapshot")) return "hang";
+      if (committed) return json({ marks: [committed] });
+      return "hang";
+    });
+    // The post times out, so the device keeps a local.* copy — but the mark had
+    // in fact committed under a server id.
+    const placed = await marks.post("hess", { u: 0.2, v: 0.3, kind: 4 });
+    committed = { ...placed, id: "hess.9" };
+    const list = await marks.list("hess");
+    expect(list.marks.map((m) => m.id)).toEqual(["hess.9"]);
+  });
 });

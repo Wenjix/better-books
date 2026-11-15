@@ -72,7 +72,17 @@ export class MarksClient {
   async list(plate: string): Promise<{ marks: Mark[]; source: Source }> {
     // The reader's own marks are read once the answer is in, so one left while waiting is not lost.
     // Where both have a mark, the service's copy wins: it carries the likes.
-    const merged = (others: Mark[]): Mark[] => [...new Map([...this.store.ownMarks(plate), ...others].map((m) => [m.id, m])).values()];
+    const merged = (others: Mark[]): Mark[] => {
+      // A timed-out post keeps a local.* copy on this device while the service
+      // may already have stored the same mark under its own id: the service's
+      // copy then stands for both, so the reader does not see their mark twice.
+      const twin = (a: Mark, b: Mark) =>
+        a.u === b.u && a.v === b.v && a.kind === b.kind && a.emblem === b.emblem && a.colour === b.colour;
+      const own = this.store
+        .ownMarks(plate)
+        .filter((m) => !(isLocal(m) && others.some((o) => twin(o, m))));
+      return [...new Map([...own, ...others].map((m) => [m.id, m])).values()];
+    };
     try {
       const r = (await this.ask(`${this.base}/api/plates/${plate}/marks`)) as { marks: Mark[] };
       return { marks: merged(r.marks), source: "service" };
