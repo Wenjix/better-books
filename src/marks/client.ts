@@ -1,0 +1,163 @@
+import { MARKS_PER_DEVICE, type Mark, returnCount } from "./model.js";
+import type { LocalStore } from "./storage.js";
+
+/**
+ * The browser's side of the marks service.
+ *
+ * The experience never waits on the network. Every request is given two
+ * seconds; if it fails or runs out of time, the answer comes from a snapshot
+ * baked into the build, plus the reader's own marks kept on this device.
+ */
+
+export type Source = "service" | "snapshot" | "none";
+
+export interface Count {
+  /** Marks in the plate, and distinct readers who left them. */
+  marks: number;
+  readers: number;
+  /** Marks that arrived since this reader's last visit, not counting their own. */
+  fresh: number;
+  source: Source;
+}
+
+interface Snapshot {
+  plates: Record<string, { count: { marks: number; readers: number }; marks: Mark[] }>;
+}
+
+/** The service answered, and the answer was no. `status` is the HTTP status. */
+export class Refusal extends Error {
+  constructor(readonly status: number) {
+    super(`The marks service answered ${status}.`);
+  }
+}
+
+/** A refusal that will not change by asking again: the request itself is not acceptable. */
+const isFinal = (err: unknown): boolean => err instanceof Refusal && err.status >= 400 && err.status < 500 && err.status !== 429;
+
+export class MarksClient {
+  private readonly timeoutMs: number;
+  private readonly base: string;
+  private snapshotLoad: Promise<Snapshot | null> | null = null;
+
+  constructor(
+    private readonly store: LocalStore,
+    private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
+    options: { timeoutMs?: number; base?: string } = {},
+  ) {
+    this.timeoutMs = options.timeoutMs ?? 2000;
+    this.base = options.base ?? ".";
+  }
+
+  /** How many marks and readers a plate has. This is all that is asked before the plate is opened. */
+  async count(plate: string): Promise<Count> {
+    const since = this.store.lastSeen(plate);
+    const query = since ? `?since=${encodeURIComponent(since)}` : "";
+    try {
+      const r = (await this.ask(`${this.base}/api/plates/${plate}/count${query}`)) as { marks: number; readers: number; newSince: number };
+      const ownSince = this.store.ownMarks(plate).filter((m) => !since || m.createdAt > since).length;
+      return { marks: r.marks, readers: r.readers, fresh: since ? returnCount(r.newSince, ownSince) : 0, source: "service" };
+    } catch {
+      const saved = (await this.snapshot())?.plates[plate];
+      return saved
+        ? { marks: saved.count.marks, readers: saved.count.readers, fresh: 0, source: "snapshot" }
+        : { marks: 0, readers: 0, fresh: 0, source: "none" };
+    }
+  }
+
+  /** The marks in a plate. Ask only once the plate has been opened. */
+  async list(plate: string): Promise<{ marks: Mark[]; source: Source }> {
+    const own = this.store.ownMarks(plate);
+    const merged = (others: Mark[]): Mark[] => [...new Map([...others, ...own].map((m) => [m.id, m])).values()];
+    try {
+      const r = (await this.ask(`${this.base}/api/plates/${plate}/marks`)) as { marks: Mark[] };
+      return { marks: merged(r.marks), source: "service" };
+    } catch {
+      const saved = (await this.snapshot())?.plates[plate];
+      return saved ? { marks: merged(saved.marks), source: "snapshot" } : { marks: own, source: "none" };
+    }
+  }
+
+  /** Whether this reader may still leave a mark in a plate. */
+  canMark(plate: string): boolean {
+    return this.store.ownMarks(plate).length < MARKS_PER_DEVICE;
+  }
+
+  /**
+   * Leave a mark. It is kept on this device whatever the network does; if
+   * the post fails it is held and tried once more at the next launch. Only a
+   * mark the service refuses outright is dropped: the promise then rejects.
+   */
+  async post(plate: string, at: { u: number; v: number; kind: number }): Promise<Mark> {
+    if (!this.canMark(plate)) throw new Error("You have left your three marks in this plate.");
+    try {
+      const mark = await this.send(plate, at);
+      this.store.addOwn(mark);
+      return mark;
+    } catch (err) {
+      if (isFinal(err)) throw err;
+      const { emblem, colour } = this.store.bookplate;
+      const local: Mark = { id: `local.${crypto.randomUUID()}`, plate, ...at, emblem, colour, createdAt: new Date().toISOString(), likes: 0 };
+      this.store.addOwn(local);
+      this.store.addPending({ localId: local.id, plate, ...at, tried: false });
+      return local;
+    }
+  }
+
+  /** At launch: give each held mark its one more try. */
+  async retryPending(): Promise<void> {
+    for (const held of this.store.pending) {
+      if (held.tried) continue;
+      this.store.markTried(held.localId);
+      try {
+        const mark = await this.send(held.plate, held);
+        this.store.replaceOwn(held.localId, mark);
+        this.store.removePending(held.localId);
+      } catch {
+        // It stays on this device, shown to its owner, and is not tried again.
+      }
+    }
+  }
+
+  /** Like a mark, once per device. Returns the new count, or null if it could not be sent. */
+  async like(id: string): Promise<number | null> {
+    if (this.store.hasLiked(id)) return null;
+    try {
+      const r = (await this.ask(`${this.base}/api/marks/${id}/like`, { device: this.store.device })) as { likes: number };
+      this.store.addLiked(id);
+      return r.likes;
+    } catch {
+      return null;
+    }
+  }
+
+  private async send(plate: string, at: { u: number; v: number; kind: number }): Promise<Mark> {
+    const { emblem, colour } = this.store.bookplate;
+    const body = { u: at.u, v: at.v, kind: at.kind, emblem, colour, device: this.store.device };
+    const r = (await this.ask(`${this.base}/api/plates/${plate}/marks`, body)) as { mark: Mark };
+    return r.mark;
+  }
+
+  /** One request, with a deadline. Throws on a timeout or any answer that is not a success. */
+  private async ask(url: string, body?: unknown): Promise<unknown> {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), this.timeoutMs);
+    try {
+      const response = await this.fetcher(url, {
+        signal: abort.signal,
+        ...(body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      });
+      if (!response.ok) throw new Refusal(response.status);
+      return await response.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private snapshot(): Promise<Snapshot | null> {
+    this.snapshotLoad ??= this.ask(`${this.base}/marks-snapshot.json`).then(
+      (s) => (s && typeof s === "object" && "plates" in s ? (s as Snapshot) : null),
+      () => null,
+    );
+    return this.snapshotLoad;
+  }
+}

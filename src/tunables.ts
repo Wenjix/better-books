@@ -57,6 +57,20 @@ export const TUNABLES = {
   noteDistanceM: 2,
   noteMaxWidthDeg: 22,
 
+  // --- Marks ---------------------------------------------------------------
+  /** A mark's glyph, degrees across. Its reader's emblem sits beside it at half that. */
+  markDeg: 1.5,
+  /** Marks are never drawn closer together than this, degrees. */
+  markApartDeg: 2,
+  /** Pointing within this many degrees of a mark shows its label. */
+  markHitDeg: 2,
+  /** The row of six glyphs to pick from: each glyph's size, the spacing of their centres, the row's distance. */
+  pickerGlyphDeg: 3.2,
+  pickerPitchDeg: 4.2,
+  pickerDistanceM: 2,
+  /** The row closes by itself after this long. */
+  pickerSeconds: 6,
+
   // --- Sound ---------------------------------------------------------------
   gainMaster: 1,
   gainNarration: 1.0,

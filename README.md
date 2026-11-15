@@ -2,7 +2,7 @@
 
 An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
 
-Status: **M3, notes and sound.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. Wind, distant guns and interface sounds play through one mixer. A pinch on the book closes the plate. The narration, the plate images, their depth maps and every sound are placeholders. Marks and the second plate are not built yet.
+Status: **M4, marks.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. A pinch on the book closes the plate. The narration, the plate images, their depth maps and every sound are placeholders. The second plate is not built yet.
 
 ## Run it
 
@@ -36,6 +36,8 @@ npm run depth -- <file.exr>   # turn a float EXR depth map into the 16-bit PNG t
 npm run check:content         # fail if the content under public/content breaks a rule
 npm run placeholders # write any placeholder asset that is missing
 npm run third-party  # refresh the dependency tables in THIRD_PARTY.md
+npm run snapshot -- <site>    # save a deployment's marks and counts as the build's fallback
+npm run marks:purge -- dev    # clear every mark in one circle (see Marks)
 ```
 
 ### Debug switches
@@ -57,7 +59,7 @@ They combine: `https://localhost:8081/?plate=test&state=inside&debug`.
 
 ## Content
 
-Everything shown or spoken is a static file under `public/content`. Nothing is fetched from a service.
+Everything shown or spoken is a static file under `public/content`. None of it is fetched from a service; the only service is the one that keeps readers' marks (see Marks).
 
 | File | What it holds |
 | --- | --- |
@@ -68,6 +70,7 @@ Everything shown or spoken is a static file under `public/content`. Nothing is f
 | `plates/<id>/plate.jpg` | The painting. **Placeholder: a plain landscape.** |
 | `plates/<id>/depth.png` | Its depth map, 16-bit greyscale. **Placeholder: sky over a ground ramp.** |
 | `plates/<id>/notes.json` | Its notes, if `meta.json` names the file. |
+| `plates.json` | The ids of the plates that may hold marks. A plate folder that is not listed fails the content check. |
 | `plates/test/` | A test plate: bold shapes standing at three distances, with a matching depth map and three notes. |
 
 `npm run placeholders` regenerates any placeholder that is missing. It never overwrites a file unless you pass `--force`.
@@ -113,7 +116,8 @@ A ring appears on each point three seconds after the plate has opened. The ring 
 - a file that another file names is missing;
 - a picture is larger than 4096 px on its long side, or its proportions do not match `widthCm` and `heightCm`;
 - a depth map is not a 16-bit greyscale PNG, or not in the picture's proportions;
-- the timing file does not match the page text.
+- the timing file does not match the page text;
+- a plate folder is missing from `plates.json`, or `plates.json` lists a plate with no folder.
 
 ### Sound
 
@@ -144,12 +148,86 @@ Each anchor is `[seconds, wordIndex]`. Words between two anchors are spread even
 
 The legibility rule is 24 mm of em per metre of viewing distance. About 105 words at that size need a text block roughly 25 cm wide and 22 cm tall, so the book is a large folio: each page is about 30 × 32 cm. `src/book/geometry.test.ts` fails if any corner of a page is too far from the eye for its type size. Sizes and placement are in `src/config.ts`.
 
+## Marks
+
+Inside a plate, a pinch on the painting that lands on no ring and no mark opens a row of six glyphs near that spot. A pinch on one leaves that mark there. Anything else, or six seconds, closes the row. Nobody types or speaks: the six are *Look here*, *This stayed with me*, *I didn't expect this*, *Beautiful*, *Terrible* and *I don't understand this*. Each has its own shape, so they can be told apart without colour.
+
+A mark is `{ id, plate, u, v, kind, emblem, colour, createdAt, likes }`. `u` and `v` are picture coordinates, as for notes (`v` from the top), so a mark stays on its detail whatever the opening or the tunables do. It is drawn as its glyph in the reader's colour with the reader's emblem beside it. A reader may leave three marks in a plate; after that a pinch shows one quiet line. The scene draws at most 40: the reader's own, then the rest by likes and recency. A mark that would land within 2° of another is moved out to 2°. Pointing at a mark shows its label.
+
+**The bookplate.** On first launch a device is given one of twelve emblems in one of six colours, at random. It is printed in the foot margin of the chapter page, and pressed in as a stamp once the reader has been inside the plate. The grid for changing it is cut: the brief allowed it, and it would be one more panel to tune in the headset.
+
+**What the device keeps.** One `localStorage` entry, `borodino-plate`: a random id, the bookplate, the reader's own marks, marks still waiting to be sent, and when each plate was last opened. No name, no account. If storage is refused nothing breaks; the visit is simply not remembered (`src/marks/storage.ts`).
+
+**Sealed until opened.** Before a plate is opened the build asks the service for counts only, and the page says how many readers left marks in the plate ahead (and, on a later visit, how many arrived since, not counting the reader's own). The marks themselves are requested when the plate opens. After it is closed the page shows the reader's stamp and the bookplates of the readers who marked it most lately. The seal is part of the experience, not a security measure.
+
+### Picking
+
+The whole view is one unseen target (`src/marks/layer.ts`). It reports each pointer's ray; `PlateScene.pick(origin, direction)` turns the ray into a point of the picture and a place on the real surface, so the cursor and the marks sit on the painting in stereo. The ray is first met with a plain cylinder, then the cylinder is resized to the surface's own distance at the point found and the ray met again, a few times over (`src/relief/pick.ts`). A hand's cursor therefore sits where its ray meets the paint, not a few degrees off.
+
+One thing to know about the pointer library: on a pointer event, `ray` is right for a hand or controller but not for the mouse, where its direction always points down -Z. `PinchTarget` takes the ray's origin and the point that was hit and works the direction out from those, which is right for every pointer.
+
+### The service
+
+Three functions on Vercel (`api/`), all thin: the rules are in `src/marks/service.ts` and run the same in the dev server and in the tests.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/plates/:plate/count?since=<ISO>` | `{ marks, readers, newSince }` |
+| `GET /api/plates/:plate/marks` | up to 200 marks, newest first |
+| `POST /api/plates/:plate/marks` with `{ u, v, kind, emblem, colour, device }` | `201 { mark }` |
+| `POST /api/marks/:id/like` with `{ device }` | `{ likes }`, once per device; `404` unless likes are switched on |
+
+What the server enforces: the plate must be listed in `public/content/plates.json`; `u` and `v` are numbers from 0 to 1; the enums are whole numbers in range; `device` is a UUID; unknown fields and bodies over 1 KB are refused; the server sets `id` and `createdAt`; three marks per device per plate; ten writes a minute per address (`429`); 5,000 marks per plate; writes only from this site's own pages, and no cross-origin headers on anything. The device id and the address are stored only as salted hashes and are never in a response.
+
+**Circles.** Marks live in a circle, a namespace: production uses `competition`, everything else uses `dev`. `MARKS_CIRCLE` can name another, but nothing except a production deployment can ever name `competition` (`resolveCircle` in `src/marks/service.ts`). The dev server always runs as a development deployment. Each response carries an `x-marks-circle` header saying which circle answered.
+
+**Storage.** Vercel Blob, checked against the account on 2026-11-14: it is the first-party store on every plan and needs no outside provider. One private JSON document per circle and plate, `marks/<circle>/<plate>.json`. Every write reads the document, changes it, and writes it back only if its ETag is unchanged; on a conflict it reads again. The rate-limit window and a daily write budget are kept inside the same document. There are two stores: `better-books-marks` is connected to production only, `better-books-marks-dev` to preview and development, so a token pulled for development cannot reach the competition marks at all. The store sits behind the two-method `MarksStore` interface (`server/blobStore.ts`), so it can be swapped.
+
+Two things learned from the deployed store. A read of a document over about 1 KB comes back compressed with a weak ETag (`W/"…"`), and a conditional write with that value is refused every time; `server/etag.ts` strips the prefix. And the Hobby plan includes 2,000 uploads a month across the account, which is why each plate takes at most `MARKS_DAILY_BUDGET` writes a day (default 25); past that the service answers `429` and the mark stays on the reader's device.
+
+**Environment** (set in the Vercel project; nothing secret is in the repository):
+
+| Variable | Where | Meaning |
+| --- | --- | --- |
+| `BLOB_READ_WRITE_TOKEN` | set by connecting a Blob store | the store's key |
+| `MARKS_SALT` | all three environments, a different random value in each | mixed into every hash; without it the service answers `503` |
+| `MARKS_CIRCLE` | `competition` in production, `dev` elsewhere | the circle |
+| `MARKS_DAILY_BUDGET` | optional | writes per plate per day, default 25 |
+| `FEATURE_LIKES` | optional, `1` to switch on | likes, in the build and the service together |
+
+**Locally** `npm run dev` answers `/api/...` itself with the same code and keeps marks in `.marks-dev/` on this machine. No account is needed.
+
+### When the service fails
+
+Every request has two seconds. If it fails or runs out of time, the page and the scene use `public/marks-snapshot.json` plus the reader's own marks from the device; if there is no snapshot for the plate, the page says nothing about counts rather than claim there are none. A mark that cannot be posted stays on the device, is shown to its owner, and is tried once more at the next launch. A mark the service refuses outright (a `4xx` other than `429`) is dropped and one line says so.
+
+`npm run snapshot -- https://<deployment>` writes the snapshot from a live deployment and records which circle it came from. A production build ships a snapshot only if it came from `competition`; one from any other circle is emptied at build time with a warning, so marks left while testing can never appear on the judged site. The file in the repository is empty until a snapshot of real marks is taken. For a deployment behind Vercel's protection, set `VERCEL_AUTOMATION_BYPASS_SECRET` first.
+
+### Clearing marks
+
+```bash
+npm run marks:purge -- dev                 # the deployed dev circle (needs .env.local from `vercel env pull`)
+npm run marks:purge -- dev --local         # this machine's dev-server store
+npm run marks:purge -- competition         # refused
+npm run marks:purge -- competition --yes-delete-competition   # needs the production store's token
+```
+
+### Likes
+
+Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches them on in the build and the service together: a pinch on a mark likes it, once per device, and its label shows the count. Off, there is no trace of them in the scene and the endpoint answers `404`.
+
+### Marks tunables
+
+`markDeg` (the glyph's size, 1.5°), `markApartDeg` (2°), `markHitDeg` (how near a pointer must be to a mark for its label), `pickerGlyphDeg`, `pickerPitchDeg`, `pickerDistanceM` and `pickerSeconds`. The row is placed so that every glyph is within 20° of straight ahead (`placeRow` in `src/notes/placement.ts`).
+
 ## Rules this build keeps
 
 - **Point-and-pinch only.** Every interaction is a ray on a visible target plus a pinch. Use `PinchTarget` (`src/platform/pinch.ts`) for all of them; it also handles the mouse and controller cases. Do not listen for `click` directly: the pointer library drops any press longer than 300 ms.
 - **One state machine** (`src/experience/machine.ts`) owns the states, the timed transitions between them, and which targets can be pinched. Nothing can be pinched during a transition.
 - **Seated and fixed.** No locomotion, no grabbing. `SeatSystem` recentres the viewer on the seat when a session starts.
-- **Nothing from third-party servers at runtime.** Hand models, fonts and content are served from this build.
+- **Nothing from third-party servers at runtime.** Hand models, fonts and content are served from this build. The only requests after load go to this site's own marks service.
+- **No free input and nothing personal.** Readers never type or speak. The device keeps a random id, a bookplate and marks; the service keeps only salted hashes of the id and the address.
+- **No invented marks.** No mark or count is ever seeded. Test marks live in the `dev` circle and cannot reach `competition`.
 - **From the seat, depth changes nothing.** Every vertex of the relief moves only along the line from the seated eye through its place on the flat canvas, so depth shows through head movement and stereo alone (`src/relief/math.ts`). The relief is one mesh and one draw call, driven by two uniforms.
 - **Never wait on sound.** If the browser blocks audio, or the clip is missing, the page still reads along in silence.
 - **Plate assets load in the page state, never before,** so the opening is not held up by them.
@@ -167,12 +245,21 @@ src/
     machine.ts             the state machine
     experience.ts          the states so far (book, page, plate, inside) and what they drive
   relief/
-    scene.ts               what the experience needs from the inside of a plate, including anchor(u, v)
+    scene.ts               what the experience needs from the inside of a plate: anchor(u, v) and pick(ray)
     relief.ts              the plate as one mesh: lifts off the page, hangs flat, opens into depth
     math.ts                the same geometry on the CPU, tested: the same-ray rule, depth edges, anchoring
+    pick.ts                which point of the picture a pointer's ray lands on
   notes/
     notes.ts               the rings on the painting and the note panel
-    placement.ts           angles and sizes; where a note panel may go
+    placement.ts           angles and sizes; where a note panel or the row of glyphs may go
+  marks/
+    model.ts               what a mark is; validation, the choice of 40, the return count
+    service.ts             the service's rules as one function with no platform in it
+    client.ts              the browser's side: two-second deadline, snapshot fallback, held marks
+    storage.ts             what the device remembers, wrapped so storage can never throw
+    layer.ts               the cursor, the row of six, the drawn marks and their labels
+    glyphs.ts              the six glyphs, twelve emblems and six colours, drawn in code
+    flags.ts               the likes switch
   sound/
     mixer.ts               three buses under one master; starts on the first gesture
     gains.ts               the mixing rules as plain arithmetic
@@ -207,14 +294,25 @@ src/
   gaussianSplatLoader.ts   from the starter kit, unchanged; not loaded until a splat scene needs it
   gaussianSplatAnimator.ts from the starter kit, unchanged
   uiPanel.ts               from the starter kit: keeps UI drawn over splats
-public/content/            text, narration, plates (see Content)
+api/                       the three Vercel functions; each is one line that calls server/vercel.ts
+server/
+  serve.ts                 Request in, Response out: environment, same-site check, never an error or a device id out
+  blobStore.ts             marks in Vercel Blob, one document per circle and plate, conditional writes
+  etag.ts                  the weak-ETag fix
+  fileStore.ts, dev.ts     the same service inside npm run dev, with files for a store
+  plates.ts                reads the list of plates
+  vercel.ts                what the functions export
+public/content/            text, narration, plates, and plates.json: the plates that may hold marks
+public/marks-snapshot.json the fallback marks and counts (empty until a real snapshot is taken)
 public/input-profiles/     hand models (MIT)
 scripts/
   check-content.mjs        npm run check:content
   depth.mjs                npm run depth: float EXR to 16-bit depth PNG
   make-placeholders.mjs    stand-in narration, plate images and depth maps
+  marks-purge.mjs          npm run marks:purge
+  snapshot.mjs             npm run snapshot
   third-party.mjs          generates the tables in THIRD_PARTY.md
-  lib/                     EXR reading, PNG writing and depth statistics, with tests
+  lib/                     EXR reading, PNG writing, depth statistics and the marks commands' rules, with tests
 ```
 
 Content goes under the `stage` root if it can be pinched and under `backdrop` if it is heavy and only looked at. Only the stage is raycast.

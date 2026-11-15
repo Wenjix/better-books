@@ -7,6 +7,10 @@ import { Narration, lineStartTime } from "../book/narration.js";
 import { parseTiming } from "../book/timing.js";
 import { DESKTOP, SEAT, TURN } from "../config.js";
 import { contentUrl, loadBook, loadJson, loadPlate } from "../content/content.js";
+import { type Count, MarksClient } from "../marks/client.js";
+import { MarksLayer } from "../marks/layer.js";
+import { countLine, recentReaders } from "../marks/model.js";
+import { LocalStore, browserStorage } from "../marks/storage.js";
 import { Notes } from "../notes/notes.js";
 import type { DesktopLookSystem } from "../platform/desktopLook.js";
 import { PinchTarget, onAnyPinch } from "../platform/pinch.js";
@@ -26,10 +30,13 @@ import { StateMachine } from "./machine.js";
  *   plate   The plate has lifted off the page and hangs flat at its real size.
  *   inside  The plate has opened into a relief round the viewer. The book waits at lap height.
  *           A few rings glow on details of the painting; a pinch on one opens its note.
+ *           A pinch anywhere else on the painting offers six marks to leave there.
  *
  * Between them run timed transitions: the page turn, the lift, the opening,
  * and the close (the relief folds flat, then the canvas returns to the page).
- * Marks and the second plate are not built yet.
+ *
+ * A plate's marks are sealed until it is opened: before that the page shows
+ * only how many readers left them. The second plate is not built yet.
  */
 export type StateId = "book" | "page" | "plate" | "inside";
 
@@ -54,6 +61,9 @@ const GUN_POINTS: [u: number, v: number][] = [
 ];
 const GUN_DISTANCE = 12;
 
+/** How many other readers' bookplates the page margin shows after a plate is closed. */
+const RECENT_READERS = 6;
+
 /** Why the narration is being held. It carries on only when no reason is left. */
 type Hold = "absent" | "note";
 
@@ -64,6 +74,8 @@ export class Experience {
 
   /** The rings and note panel inside the plate. */
   readonly notes: Notes;
+  /** The marks readers leave on the painting. */
+  readonly marks: MarksLayer;
 
   private session: XRSession | null = null;
   private readonly holds = new Set<Hold>();
@@ -77,6 +89,10 @@ export class Experience {
   private closeFrom = 1;
   private plateId: string;
   private loading: Promise<void> | null = null;
+  /** What the service said about the loaded plate's marks, once it has. */
+  private count: Count | null = null;
+  /** Plates opened in this visit. Until a plate is opened, only its count is asked for. */
+  private readonly opened = new Set<string>();
   /** An unseen sheet where the flat canvas hangs: pinch it to skip the wait. */
   private readonly canvasSheet: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly canvasTarget: PinchTarget;
@@ -90,13 +106,19 @@ export class Experience {
     private readonly timing: ReturnType<typeof parseTiming>,
     private readonly look: DesktopLookSystem | undefined,
     readonly mixer: Mixer,
+    readonly store: LocalStore,
+    private readonly client: MarksClient,
     plateId: string,
   ) {
     this.plateId = plateId;
 
+    this.marks = new MarksLayer(client, store, { onPlace: () => mixer.play("note") });
+    stage.stage.add(this.marks.root);
+
     this.notes = new Notes({
       // A note stops the voice; the ambient bed carries on under it.
       onOpen: () => {
+        this.marks.cancelPicker();
         mixer.play("note");
         this.hold("note");
       },
@@ -132,6 +154,7 @@ export class Experience {
           enter: (from) => {
             announce("page");
             look?.easeTo(0, DESKTOP.startPitchDeg);
+            this.showMargin();
             if (from !== "book") return;
             book.releaseOpeningPages();
             narration.start();
@@ -156,9 +179,12 @@ export class Experience {
           },
         },
         inside: {
-          targets: [book.closeTarget, this.notes],
+          targets: [book.closeTarget, this.notes, this.marks],
           enter: () => {
             announce("inside");
+            // The seal is broken: from here the marks themselves may be asked for.
+            this.opened.add(this.plateId);
+            store.setLastSeen(this.plateId, new Date().toISOString());
             book.setCloseHint(true);
             // On a desktop the book at lap height is below the frame; tip the view to show its glow.
             look?.easeTo(0, DESKTOP.insidePitchDeg);
@@ -204,6 +230,8 @@ export class Experience {
     const narration = new Narration(timing, audio);
     const mixer = new Mixer();
     mixer.attachNarration(audio);
+    const store = new LocalStore(browserStorage());
+    const client = new MarksClient(store);
 
     let experience: Experience | null = null;
     const book = new Book(content, {
@@ -222,8 +250,12 @@ export class Experience {
       timing,
       look,
       mixer,
+      store,
+      client,
       options.plateId ?? content.plate,
     );
+    // A mark that could not be sent last time gets its one more try.
+    void client.retryPending();
     return experience;
   }
 
@@ -250,6 +282,7 @@ export class Experience {
       });
     }
     this.notes.update(step);
+    this.marks.update(step);
     this.mixer.setEmitters(relief ? this.gunPositions : []);
     this.mixer.update(step, { open: relief?.open ?? 0, narrating: this.narration.isPlaying }, this.world.camera);
   }
@@ -321,6 +354,9 @@ export class Experience {
         this.stage.backdrop.add(this.relief.mesh);
         this.book.setPlate(plate.meta);
         this.notes.setPlate(this.relief, plate.notes);
+        this.marks.setPlate(this.relief, id);
+        this.showMargin();
+        void this.askCount(id);
         // The reader may have moved on while the plate loaded: pose it for the
         // state it lands in, not always flat on the page. A running lift or
         // close drives the lift itself; an open transition animates the relief
@@ -355,7 +391,38 @@ export class Experience {
     this.machine.go("inside");
   }
 
+  // --- The page margin ---------------------------------------------------------
+
+  /** Ask how many marks the plate holds. This is the only request made before the plate is opened. */
+  private async askCount(plate: string): Promise<void> {
+    const count = await this.client.count(plate);
+    if (plate !== this.plateId) return;
+    this.count = count;
+    this.showMargin();
+  }
+
+  /**
+   * Print the foot of the page. Before the plate is opened: a seal and how
+   * many readers left marks. After it is closed: the reader's stamp, and the
+   * bookplates of the readers who marked it most lately.
+   */
+  private showMargin(): void {
+    const bookplate = this.store.bookplate;
+    if (!this.opened.has(this.plateId)) {
+      const count = this.count;
+      const line = count && count.source !== "none" ? countLine(count.readers, count.fresh) : null;
+      this.book.setMargin({ sealed: true, line, recent: [], bookplate, stamped: false });
+      return;
+    }
+    const recent = recentReaders([...this.marks.marks], this.marks.ownIds, RECENT_READERS);
+    const known = this.marks.source !== "none";
+    const line = recent.length > 0 ? "Lately marked by" : known ? "No other reader has marked this plate yet" : null;
+    this.book.setMargin({ sealed: false, line, recent, bookplate, stamped: true });
+  }
+
   private unloadPlate(): void {
+    this.count = null;
+    this.marks.setPlate(null, null);
     this.notes.setPlate(null, []);
     this.relief?.dispose();
     this.relief = null;

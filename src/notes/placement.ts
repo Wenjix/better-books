@@ -42,7 +42,7 @@ export function angleFromForward(direction: Direction): number {
 }
 
 /** Pull a direction in towards straight ahead until it is within `maxDeg`. */
-function within(direction: Direction, maxDeg: number): Direction {
+export function within(direction: Direction, maxDeg: number): Direction {
   let d = direction;
   for (let i = 0; i < 6; i++) {
     const angle = angleFromForward(d);
@@ -86,4 +86,42 @@ export function placePanel(
   const clearOnes = candidates.filter((c) => !covers(c));
   const pool = clearOnes.length > 0 ? clearOnes : candidates;
   return pool.reduce((best, c) => (separation(c) < separation(best) ? c : best));
+}
+
+/**
+ * Where to centre a row of things to pick from, for a spot on the picture.
+ * `halfSpanDeg` is from the row's centre to the centre of its end item.
+ */
+export function placeRow(
+  spot: Direction,
+  halfSpanDeg: number,
+  options: { maxDeg?: number; dropDeg?: number } = {},
+): Direction {
+  const maxDeg = options.maxDeg ?? 20;
+  const drop = options.dropDeg ?? 5;
+  const cosMax = Math.cos(maxDeg * RAD);
+  // The highest the row can sit and still have both ends inside the limit.
+  const elMax = (Math.acos(Math.min(1, cosMax / Math.cos(halfSpanDeg * RAD))) / RAD) * 0.999;
+  // Below the spot, so the hand does not cover it; above when the spot is already low.
+  let el = spot.el - drop;
+  if (el < -elMax) el = spot.el + drop;
+  el = Math.min(elMax, Math.max(-elMax, el));
+  // At that height, how far to either side the centre may go.
+  const reach = Math.acos(Math.min(1, cosMax / Math.cos(el * RAD))) / RAD - halfSpanDeg;
+  const azMax = Math.max(0, reach) * 0.999;
+  return { az: Math.min(azMax, Math.max(-azMax, spot.az)), el };
+}
+
+/** Index of the direction nearest to `direction`, if it is within `maxDeg`. Otherwise -1. */
+export function nearestWithin(direction: Direction, others: Direction[], maxDeg: number): number {
+  let best = -1;
+  let bestAngle = maxDeg;
+  others.forEach((other, i) => {
+    const angle = Math.hypot(other.az - direction.az, other.el - direction.el);
+    if (angle <= bestAngle) {
+      best = i;
+      bestAngle = angle;
+    }
+  });
+  return best;
 }
