@@ -230,4 +230,24 @@ describe("MarksClient", () => {
     expect(list.marks.map((m) => m.id).sort()).toEqual(["hess.other", placed.id]);
     expect(store.pending.map((p) => p.localId)).toEqual([placed.id]);
   });
+
+  it("stores the service mark once when a list reconciles it ahead of its own retry", async () => {
+    const storage = fakeStorage();
+    const { marks: first } = client(() => json({ error: "down" }, 500), storage);
+    const placed = await first.post("hess", { u: 0.2, v: 0.3, kind: 4 });
+
+    // Next launch: the held mark's retry goes out and its answer is held back
+    // until a list has already reconciled the local.* to the service's copy.
+    let releasePost: () => void = () => {};
+    const second = client((url, init) => {
+      if (init?.method === "POST") return new Promise<Response>((resolve) => { releasePost = () => resolve(json({ mark: { ...placed, id: "hess.9", own: true } }, 200)); });
+      if (url.includes("snapshot")) return "hang";
+      return json({ marks: [{ ...placed, id: "hess.9", own: true }] });
+    }, storage);
+    const retrying = second.marks.retryPending();
+    await second.marks.list("hess");
+    releasePost();
+    await retrying;
+    expect(second.store.ownMarks("hess").map((m) => m.id)).toEqual(["hess.9"]);
+  });
 });

@@ -83,7 +83,10 @@ export class LocalStore {
   /** Swap a mark held on the device for the one the server stored. */
   replaceOwn(localId: string, mark: Mark): void {
     const list = this.data.own[mark.plate] ?? [];
-    const at = list.findIndex((m) => m.id === localId);
+    // Either id may be the one to replace: a list can have reconciled the
+    // server id while a retry was still in flight, and its replace must not
+    // then store the same mark twice.
+    const at = list.findIndex((m) => m.id === localId || m.id === mark.id);
     if (at >= 0) list[at] = mark;
     else list.push(mark);
     this.data.own[mark.plate] = list;
