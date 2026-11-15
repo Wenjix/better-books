@@ -163,6 +163,9 @@ export function checkContent(source: ContentSource, shape?: PlateShape): string[
       notes?: string;
       links?: unknown;
       narration?: unknown;
+      world?: { file?: unknown };
+      credit?: unknown;
+      placeholder?: unknown;
       coverageDeg?: unknown;
       near?: unknown;
       far?: unknown;
@@ -188,6 +191,14 @@ export function checkContent(source: ContentSource, shape?: PlateShape): string[
     }
     for (const problem of shapeProblems(meta, shape)) problems.push(`${metaFile}: ${problem}`);
     if (meta.narration !== undefined) referenced(metaFile, "narration", `${dir}/${meta.narration}`, meta.narration);
+
+    // A world plate must say which file its world is in.
+    if (meta.scene === "world") referenced(metaFile, "world.file", `${dir}/${meta.world?.file}`, meta.world?.file);
+
+    // A real picture must say where it came from and why it may be used: the credits page prints it.
+    if (meta.placeholder !== true && (typeof meta.credit !== "string" || meta.credit.trim() === "")) {
+      problems.push(`${metaFile}: a picture that is not a placeholder needs a "credit": where it came from and its licence.`);
+    }
 
     for (const field of ["title", "artist"] as const) {
       if (typeof (meta as Record<string, unknown>)[field] !== "string") problems.push(`${metaFile}: needs "${field}".`);

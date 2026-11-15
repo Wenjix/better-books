@@ -1,0 +1,120 @@
+/* The plain pages around the book: the first page, the credits, the privacy note. */
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #000;
+  color: #e9dcc0;
+  font-family: "EB Garamond", Georgia, "Times New Roman", serif;
+}
+[hidden] {
+  display: none !important;
+}
+a {
+  color: #e9dcc0;
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid #f2b84b;
+  outline-offset: 3px;
+}
+
+/* The first page lies over the 3D view until the reader enters. */
+#landing {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+  background: #000;
+}
+#landing h1 {
+  margin: 0;
+  font-size: clamp(34px, 6vw, 60px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+#landing .line {
+  margin: 0;
+  font-size: clamp(18px, 2.4vw, 24px);
+  font-style: italic;
+  opacity: 0.85;
+}
+#landing .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+  margin-top: 10px;
+}
+#landing button {
+  padding: 13px 34px;
+  font: inherit;
+  font-size: 20px;
+  color: #1c1712;
+  background: #e9dcc0;
+  border: 1px solid #e9dcc0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#landing button.quiet {
+  color: #e9dcc0;
+  background: transparent;
+}
+#landing button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#landing-status {
+  margin: 0;
+  min-height: 1.4em;
+  max-width: 34em;
+  font-size: 17px;
+  opacity: 0.8;
+}
+#landing nav {
+  position: absolute;
+  bottom: 22px;
+  font-size: 15px;
+  opacity: 0.7;
+}
+
+/* Credits and privacy: a column of reading text. */
+.sheet {
+  max-width: 38em;
+  margin: 0 auto;
+  padding: 48px 24px 72px;
+  font-size: 19px;
+  line-height: 1.5;
+}
+.sheet h1 {
+  font-size: 34px;
+  font-weight: 500;
+  margin: 0 0 6px;
+}
+.sheet h2 {
+  font-size: 22px;
+  font-weight: 500;
+  font-style: italic;
+  margin: 34px 0 8px;
+}
+.sheet p,
+.sheet li {
+  margin: 0 0 10px;
+}
+.sheet ul {
+  padding-left: 1.1em;
+}
+.sheet .back {
+  font-size: 16px;
+  opacity: 0.75;
+}
+.sheet .soft {
+  opacity: 0.7;
+}

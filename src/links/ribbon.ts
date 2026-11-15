@@ -3,6 +3,7 @@ import { fontSpec } from "../book/fonts.js";
 import { breakLines } from "../book/layout.js";
 import { PAGE, SEAT } from "../config.js";
 import type { PlateLink } from "../content/rules.js";
+import { checkPanel } from "../dev/panelCheck.js";
 import type { Activatable } from "../experience/machine.js";
 import { angleFromForward, pointAt } from "../notes/placement.js";
 import { PinchTarget } from "../platform/pinch.js";
@@ -127,6 +128,7 @@ export class Ribbon implements Activatable {
     const distance = TUNABLES.noteDistanceM;
     pointAt({ az: 0, el: -this.drop() }, distance, this.mesh.position).add(this.eye);
     this.mesh.lookAt(this.eye);
+    checkPanel("ribbon", this.mesh.position);
     const grow = 1 + 0.035 * this.hover;
     this.mesh.scale.set(this.width * grow, this.height * grow, 1);
   }

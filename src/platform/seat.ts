@@ -1,6 +1,7 @@
 import { createSystem } from "@iwsdk/core";
 import { Euler, Quaternion, Vector3 } from "three";
 import { SEAT } from "../config.js";
+import { horizontalDrift } from "./drift.js";
 
 const UP = new Vector3(0, 1, 0);
 
@@ -15,6 +16,10 @@ const UP = new Vector3(0, 1, 0);
  * It recentres again when the headset reports a reference-space reset, which
  * is what the system "recentre" gesture produces.
  *
+ * It also keeps count of how far the head has since drifted from the seat.
+ * It does not act on that itself: the experience asks for a recentre, and only
+ * in a dark moment (see drift.ts).
+ *
  * There is no locomotion, so nothing else ever moves the rig.
  */
 export class SeatSystem extends createSystem({}, {}) {
@@ -27,6 +32,11 @@ export class SeatSystem extends createSystem({}, {}) {
 
   /** Number of recentres so far. Read by the dev overlay and by tests. */
   recentreCount = 0;
+
+  /** How far the head is from the seat across the floor, metres. 0 when there is no session. */
+  drift = 0;
+  private readonly seat = new Vector3(0, SEAT.eyeHeight, 0);
+  private readonly headNow = new Vector3();
 
   /** Ask for a fresh recentre on the next tracked frame. */
   requestRecentre(): void {
@@ -54,6 +64,7 @@ export class SeatSystem extends createSystem({}, {}) {
         this.player.position.set(0, 0, 0);
         this.player.quaternion.identity();
       }
+      this.drift = 0;
       return;
     }
     this.wasInSession = true;
@@ -62,12 +73,18 @@ export class SeatSystem extends createSystem({}, {}) {
     const frame = this.xrManager.getFrame();
     if (!refSpace || !frame) return;
     this.watch(refSpace);
-    if (!this.needsRecentre) return;
 
     const pose = frame.getViewerPose(refSpace);
     if (!pose) return;
-
     const { position: p, orientation: o } = pose.transform;
+
+    if (!this.needsRecentre) {
+      // Where the head is in the world, with the rig as it stands.
+      this.headNow.set(p.x, p.y, p.z).applyQuaternion(this.player.quaternion).add(this.player.position);
+      this.drift = horizontalDrift(this.headNow, this.seat);
+      return;
+    }
+
     this.headRotation.set(o.x, o.y, o.z, o.w);
     const yaw = this.euler.setFromQuaternion(this.headRotation, "YXZ").y;
 
@@ -83,5 +100,6 @@ export class SeatSystem extends createSystem({}, {}) {
 
     this.needsRecentre = false;
     this.recentreCount += 1;
+    this.drift = 0;
   }
 }

@@ -333,3 +333,16 @@ export function drawPlateCaption(meta: PlateMeta): PlateCaption {
   centred(s, `${meta.artist}, ${meta.year}`, PAGE.leadingEm * 2.05, { color: INK_SOFT });
   return { canvas, widthEm, heightEm };
 }
+
+/** A few centred lines of italic type on a transparent ground: a quiet notice printed on the page. */
+export function drawPageNotice(lines: string[]): PlateCaption {
+  const em = PAGE.pixelsPerEm;
+  const widthEm = PAGE.measureEm;
+  const heightEm = PAGE.leadingEm * (lines.length + 0.5);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(widthEm * em);
+  canvas.height = Math.round(heightEm * em);
+  const s: Sheet = { canvas, ctx: canvas.getContext("2d")!, em, columnX: 0, measure: canvas.width };
+  lines.forEach((line, i) => centred(s, line, PAGE.leadingEm * (i + 0.95), { italic: true, color: INK_SOFT }));
+  return { canvas, widthEm, heightEm };
+}

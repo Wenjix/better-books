@@ -66,3 +66,14 @@ describe("linkProblems", () => {
     expect(linkProblems({ to: "lejeune", label: "one two three four five six seven eight nine ten eleven twelve thirteen" }, "hess", plates).join()).toMatch(/13 words/);
   });
 });
+
+describe("plateShape with numbers set from the URL", () => {
+  it("lets a number set from the URL win over the plate's own, so a plate can be tuned on the spot", () => {
+    const meta = { coverageDeg: 78, near: 2, far: 9, d0: 3.4 };
+    const fromUrl = { ...DEFAULTS, coverageDeg: 90, far: 11 };
+    expect(plateShape(meta, fromUrl, new Set(["coverageDeg", "far"]))).toEqual({ D0: 3.4, near: 2, far: 11, coverageDeg: 90 });
+  });
+  it("still keeps near nearer than far", () => {
+    expect(plateShape({ near: 4 }, { ...DEFAULTS, far: 3 }, new Set(["far"]))).toEqual({ ...DEFAULTS, far: 3 });
+  });
+});

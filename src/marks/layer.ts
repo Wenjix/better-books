@@ -14,6 +14,7 @@ import {
   Vector3,
 } from "three";
 import { PAGE, SEAT } from "../config.js";
+import { checkPanel } from "../dev/panelCheck.js";
 import type { Activatable } from "../experience/machine.js";
 import {
   type Direction,
@@ -131,6 +132,7 @@ class Plaque {
     this.direction = direction;
     pointAt(direction, TUNABLES.noteDistanceM, this.mesh.position).add(eye);
     this.mesh.lookAt(eye);
+    checkPanel("line of text by a mark", this.mesh.position);
     this.wanted = true;
   }
 
@@ -552,6 +554,7 @@ export class MarksLayer implements Activatable {
     this.glyphs.forEach((glyph, i) => {
       pointAt({ az: row.az + this.offsetOf(i), el: row.el }, t.pickerDistanceM, glyph.group.position).add(this.eye);
       glyph.group.lookAt(this.eye);
+      checkPanel("row of glyphs", glyph.group.position);
       glyph.group.children[1].scale.setScalar(hitSize);
       glyph.hover = 0;
       glyph.target.setEnabled(true);

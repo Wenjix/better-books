@@ -1,6 +1,9 @@
 import { SRGBColorSpace, Texture } from "three";
+import { faultOn, takePictureFault } from "../dev/faults.js";
+import { problems } from "../platform/problems.js";
 import { TUNABLES } from "../tunables.js";
 import { type Grey16, decodeGrey16Png } from "./png16.js";
+import { DEADLINES, withTimeout } from "./timeout.js";
 import { LINKS_PER_PLATE, MAX_TEXTURE, NOTES_PER_PLATE, type Note, type PlateLink, linkProblems, noteProblems, shapeProblems } from "./rules.js";
 
 /**
@@ -27,6 +30,8 @@ export interface BookContent {
   };
   /** Id of the plate on the facing page: a folder under /content/plates. */
   plate: string;
+  /** Where the text comes from and why it may be used. Shown on the credits page. */
+  textCredit?: string;
 }
 
 export interface PlateMeta {
@@ -62,6 +67,10 @@ export interface PlateMeta {
   d0?: number;
   /** A clip spoken once inside this plate, relative to the plate's folder. */
   narration?: string;
+  /** For the "world" scene type: the splat file, relative to the plate's folder. */
+  world?: { file: string };
+  /** Where the picture comes from and why it may be used. Shown on the credits page; required once it is no placeholder. */
+  credit?: string;
   /** True while the picture is a generated stand-in. */
   placeholder?: boolean;
 }
@@ -73,6 +82,11 @@ export interface Plate {
   texture: Texture;
   /** The link the ribbon follows, if the plate has a good one. */
   link: PlateLink | null;
+  /**
+   * How the plate will really be shown, after every step down: a world falls
+   * to a relief if it cannot be had, and a relief with no depth to a flat canvas.
+   */
+  kind: "world" | "relief" | "flat";
   /** Checked notes, at most NOTES_PER_PLATE. */
   notes: Note[];
   /** Null for a plate with no depth map; it then opens as a flat, wrapped canvas. */
@@ -81,12 +95,12 @@ export interface Plate {
 
 export const contentUrl = (file: string): string => `./content/${file}`;
 
-export async function loadJson(file: string): Promise<unknown> {
-  const response = await fetch(contentUrl(file));
-  if (!response.ok) {
-    throw new Error(`Could not load content/${file}: ${response.status} ${response.statusText}`);
-  }
-  return response.json();
+export async function loadJson(file: string, deadline: number = DEADLINES.json): Promise<unknown> {
+  const load = fetch(contentUrl(file)).then((response) => {
+    if (!response.ok) throw new Error(`Could not load content/${file}: ${response.status} ${response.statusText}`);
+    return response.json();
+  });
+  return withTimeout(load, deadline, `content/${file}`);
 }
 
 function requireFields(value: unknown, file: string, fields: Record<string, "string" | "number" | "array" | "object">): void {
@@ -134,10 +148,15 @@ export async function loadPlate(id: string): Promise<Plate> {
     scene: "string",
   });
 
+  // Without its picture there is no plate: this is the one failure that is passed on.
   // decode() finishes the JPEG work before the texture is first drawn.
+  if (takePictureFault()) throw new Error(`the picture for plate "${id}" was made to fail (?fail=image)`);
   const image = new Image();
   image.src = contentUrl(`plates/${id}/${meta.image}`);
-  const [depth, notes] = await Promise.all([loadDepth(id, meta), loadNotes(id, meta), image.decode()]);
+  const picture = withTimeout(image.decode(), DEADLINES.picture, `the picture for plate "${id}"`).catch((err) => {
+    throw new Error(`the picture for plate "${id}" did not load: ${(err as Error).message || "it could not be decoded"}`);
+  });
+  const [depth, notes, kind] = await Promise.all([loadDepth(id, meta), loadNotes(id, meta), sceneKind(id, meta), picture]);
 
   let source: HTMLImageElement | HTMLCanvasElement = image;
   const longSide = Math.max(image.naturalWidth, image.naturalHeight);
@@ -165,7 +184,25 @@ export async function loadPlate(id: string): Promise<Plate> {
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
   texture.needsUpdate = true;
-  return { id, meta, texture, depth, notes, link: firstLink(id, meta) };
+  // A relief with no depth to make it from is a flat canvas.
+  return { id, meta, texture, depth, notes, link: firstLink(id, meta), kind: kind === "relief" && !depth ? "flat" : kind };
+}
+
+/**
+ * Which scene a plate gets. A world is tried first where one is asked for;
+ * the renderer it needs is fetched only then. If it cannot be had, the plate
+ * steps down to its relief.
+ */
+async function sceneKind(id: string, meta: PlateMeta): Promise<"world" | "relief" | "flat"> {
+  if (meta.scene !== "world") return meta.scene === "flat" ? "flat" : "relief";
+  try {
+    const world = await import("../world/world.js");
+    await world.prepareWorld(id, meta);
+    return "world";
+  } catch (err) {
+    problems.note(`The world for plate "${id}" cannot be shown; it opens as a relief.`, err);
+    return "relief";
+  }
 }
 
 /** The link a plate's ribbon follows. A link that breaks a rule is left out, with a console message. */
@@ -188,7 +225,7 @@ async function loadNotes(id: string, meta: PlateMeta): Promise<Note[]> {
   if (!meta.notes) return [];
   const file = `plates/${id}/${meta.notes}`;
   try {
-    const raw = await loadJson(file);
+    const raw = await loadJson(file, DEADLINES.notes);
     if (!Array.isArray(raw)) throw new Error("must be a list of notes.");
     const good = raw.filter((note) => {
       const problems = noteProblems(note);
@@ -197,19 +234,30 @@ async function loadNotes(id: string, meta: PlateMeta): Promise<Note[]> {
     }) as Note[];
     return good.slice(0, NOTES_PER_PLATE);
   } catch (err) {
-    console.warn(`[content] ${file}: ${(err as Error).message} The plate opens without notes.`);
+    problems.note(`The notes for plate "${id}" did not load; it opens without them.`, err);
     return [];
   }
 }
 
+/**
+ * A plate's depth map, or null if it has none, wants none, or it cannot be
+ * had. A plate without depth opens as a flat canvas: it never fails to open.
+ */
 async function loadDepth(id: string, meta: PlateMeta): Promise<Grey16 | null> {
-  if (!meta.depth) return null;
-  if (meta.depth.bits !== 16) {
-    throw new Error(`content/plates/${id}/meta.json: depth must be 16-bit, not ${meta.depth.bits}-bit. Run npm run depth on the source file.`);
+  if (!meta.depth || meta.scene === "flat") return null;
+  try {
+    if (faultOn("depth")) throw new Error("made to fail (?fail=depth)");
+    if (meta.depth.bits !== 16) {
+      // 8-bit depth shows as steps in the relief, which is worse than no relief.
+      throw new Error(`it is ${meta.depth.bits}-bit and must be 16-bit: run npm run depth on the source file`);
+    }
+    const load = fetch(contentUrl(`plates/${id}/${meta.depth.file}`)).then(async (response) => {
+      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+      return decodeGrey16Png(await response.arrayBuffer());
+    });
+    return await withTimeout(load, DEADLINES.depth, "the depth map");
+  } catch (err) {
+    problems.note(`The depth for plate "${id}" cannot be used; it opens flat.`, err);
+    return null;
   }
-  const response = await fetch(contentUrl(`plates/${id}/${meta.depth.file}`));
-  if (!response.ok) {
-    throw new Error(`Could not load the depth map for plate "${id}": ${response.status} ${response.statusText}`);
-  }
-  return decodeGrey16Png(await response.arrayBuffer());
 }

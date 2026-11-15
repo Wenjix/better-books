@@ -1,0 +1,105 @@
+/**
+ * The credits page. It is made from the book's own content files, so adding a
+ * plate or a note adds its credit: nothing is written here by hand.
+ *
+ * It follows the ribbons from the plate printed in the book, so it lists the
+ * paintings a reader can reach and no test fixtures.
+ */
+
+interface Book {
+  title?: string;
+  author?: string;
+  translator?: string;
+  textCredit?: string;
+  plate?: string;
+}
+
+interface PlateMeta {
+  title?: string;
+  artist?: string;
+  year?: number;
+  credit?: string;
+  placeholder?: boolean;
+  notes?: string;
+  links?: { to?: string }[];
+}
+
+interface Note {
+  text?: string;
+  source?: string;
+}
+
+const PLATE_ID = /^[A-Za-z0-9_-]+$/;
+
+async function json<T>(file: string): Promise<T> {
+  const response = await fetch(`./content/${file}`);
+  if (!response.ok) throw new Error(`${file}: ${response.status}`);
+  return (await response.json()) as T;
+}
+
+function element(tag: string, text?: string, className?: string): HTMLElement {
+  const made = document.createElement(tag);
+  if (text !== undefined) made.textContent = text;
+  if (className) made.className = className;
+  return made;
+}
+
+async function build(): Promise<HTMLElement[]> {
+  const out: HTMLElement[] = [];
+  const book = await json<Book>("book.json");
+
+  out.push(element("h2", "The text"));
+  out.push(element("p", [book.author, book.title].filter(Boolean).join(", ") + "."));
+  if (book.translator) out.push(element("p", `${book.translator}.`));
+  if (book.textCredit) out.push(element("p", book.textCredit));
+
+  // The paintings a reader can reach: the book's plate, then wherever its ribbons lead.
+  const plates: { id: string; meta: PlateMeta; notes: Note[] }[] = [];
+  const queue = typeof book.plate === "string" ? [book.plate] : [];
+  while (queue.length > 0 && plates.length < 12) {
+    const id = queue.shift()!;
+    if (!PLATE_ID.test(id) || plates.some((plate) => plate.id === id)) continue;
+    const meta = await json<PlateMeta>(`plates/${id}/meta.json`).catch(() => null);
+    if (!meta) continue;
+    const notes = meta.notes ? await json<Note[]>(`plates/${id}/${meta.notes}`).catch(() => []) : [];
+    plates.push({ id, meta, notes: Array.isArray(notes) ? notes : [] });
+    for (const link of meta.links ?? []) if (typeof link.to === "string") queue.push(link.to);
+  }
+
+  out.push(element("h2", "The paintings"));
+  for (const { meta } of plates) {
+    out.push(element("p", `${meta.artist ?? "Unknown painter"}, ${meta.title ?? "untitled"}${meta.year ? `, ${meta.year}` : ""}.`));
+    const source = meta.placeholder
+      ? "The picture shown is a stand-in drawn for this build; the painting itself is not in it yet."
+      : (meta.credit ?? "");
+    if (source) out.push(element("p", source, "soft"));
+  }
+
+  const withNotes = plates.filter((plate) => plate.notes.length > 0);
+  if (withNotes.length > 0) {
+    out.push(element("h2", "The notes"));
+    for (const { meta, notes } of withNotes) {
+      out.push(element("p", `In ${meta.title ?? "the plate"}:`));
+      const list = element("ul");
+      for (const note of notes) {
+        if (!note.text || !note.source) continue;
+        const item = element("li", `${note.text} `);
+        item.append(element("span", `Source: ${note.source}`, "soft"));
+        list.append(item);
+      }
+      out.push(list);
+    }
+  }
+
+  out.push(element("h2", "Type and software"));
+  out.push(element("p", "The typeface and every piece of software in this build are used under open licences, listed in full with its source."));
+  return out;
+}
+
+const target = document.getElementById("credits");
+if (target) {
+  build().then(
+    (parts) => target.replaceChildren(...parts),
+    () => target.replaceChildren(element("p", "The credits could not be read just now. Reload the page to try again.")),
+  );
+}

@@ -17,6 +17,7 @@ import {
 } from "three";
 import { BOOK } from "../config.js";
 import type { BookContent, PlateMeta } from "../content/content.js";
+import type { Activatable } from "../experience/machine.js";
 import { PinchTarget } from "../platform/pinch.js";
 import { TUNABLES } from "../tunables.js";
 import { bookPosition, bookQuaternion, leafColumns, pageMetrics, pagePoint } from "./geometry.js";
@@ -25,6 +26,7 @@ import {
   type PageMargin,
   type TextPage,
   drawBlankPage,
+  drawPageNotice,
   drawHalfTitlePage,
   drawPlateCaption,
   drawTextPage,
@@ -61,6 +63,8 @@ export interface BookActions {
   onTurn: () => void;
   /** The plate on the page was pinched. */
   onPlate: () => void;
+  /** The plate did not arrive, and the line that says so was pinched. */
+  onRetry: () => void;
   /** The book was pinched while the plate was open. */
   onClose: () => void;
 }
@@ -83,6 +87,13 @@ export class Book {
   readonly plateTarget: PinchTarget;
   /** Pinch to close the plate. It covers the whole open book. */
   readonly closeTarget: PinchTarget;
+  /** Pinch to ask for the plate again. Live only while the page says the plate did not arrive. */
+  readonly retryTarget: Activatable;
+
+  private readonly notice: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  private readonly retry: PinchTarget;
+  private missing = false;
+  private retryWanted = false;
 
   private readonly m = pageMetrics();
   private readonly lit = new LampLit();
@@ -162,6 +173,30 @@ export class Book {
     plateSheet.position.z = 0.003;
     this.plateSlot.add(plateSheet);
     this.plateTarget = new PinchTarget(plateSheet, { onPinch: actions.onPlate, enabled: false });
+
+    // Where the plate would be, if it cannot be had: one quiet line, and the page there takes a pinch.
+    const words = drawPageNotice(["The plate did not arrive.", "Pinch here to try again."]);
+    const column = -m.width / 2 + m.marginInner + m.measure / 2;
+    this.notice = new Mesh(
+      new PlaneGeometry(words.widthEm * m.em, words.heightEm * m.em),
+      new MeshBasicMaterial({ map: pageTexture(words.canvas), transparent: true, opacity: 0.92, depthWrite: false }),
+    );
+    this.notice.name = "plate-notice";
+    this.notice.position.set(column, 0, PRINT_CLEARANCE);
+    this.notice.visible = false;
+    this.rightBase.add(this.notice);
+    const retrySheet = new Mesh(new PlaneGeometry(m.measure, m.height * 0.5), unseen());
+    retrySheet.name = "retry-target";
+    // In front of the plate's own target, which is still there when the plate is not.
+    retrySheet.position.set(column, 0, 0.008);
+    this.rightBase.add(retrySheet);
+    this.retry = new PinchTarget(retrySheet, { onPinch: actions.onRetry, enabled: false });
+    this.retryTarget = {
+      setEnabled: (enabled: boolean): void => {
+        this.retryWanted = enabled;
+        this.retry.setEnabled(enabled && this.missing);
+      },
+    };
 
     const closeSheet = new Mesh(new PlaneGeometry(spread + 0.04, m.height + 0.04), unseen());
     closeSheet.name = "close-target";
@@ -248,6 +283,18 @@ export class Book {
     this.caption.material.map?.dispose();
     this.caption.material.dispose();
     this.caption = null;
+  }
+
+  /** Say on the page that the plate did not arrive, and let a pinch there ask again. False takes the line away. */
+  setPlateMissing(missing: boolean): void {
+    this.missing = missing;
+    this.notice.visible = missing;
+    this.retry.setEnabled(this.retryWanted && missing);
+  }
+
+  /** Whether the page is saying that the plate did not arrive. */
+  get plateMissing(): boolean {
+    return this.missing;
   }
 
   /** World matrix of a unit square lying where the print belongs on the page. */

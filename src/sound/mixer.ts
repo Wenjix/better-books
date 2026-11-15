@@ -31,9 +31,13 @@ export class Mixer {
   private present = true;
   private ctxOps: Promise<void> = Promise.resolve();
   private gunTimer = 4;
+  private readonly silent: boolean;
   private emitters: Vector3[] = [];
 
-  constructor() {
+  /** `silent` is for a device, or a test, with no audio at all: nothing is ever built and every call is a no-op. */
+  constructor(options: { silent?: boolean } = {}) {
+    this.silent = options.silent ?? false;
+    if (this.silent) return;
     // Any real gesture on the page is enough to start.
     for (const type of ["pointerdown", "keydown", "touchend"]) {
       window.addEventListener(type, this.unlock, { capture: true, passive: true });
@@ -47,6 +51,7 @@ export class Mixer {
 
   /** Call from a user gesture, or soon after one. Safe to call again and again. */
   readonly unlock = (): void => {
+    if (this.silent) return;
     if (!this.ctx) {
       const Context = window.AudioContext;
       if (!Context) return;

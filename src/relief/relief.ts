@@ -2,7 +2,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
-  GLSL3,
   Matrix4,
   MathUtils,
   Mesh,
@@ -13,7 +12,7 @@ import {
 import { SEAT } from "../config.js";
 import type { Plate } from "../content/content.js";
 import { type PlateShape, plateShape } from "../content/rules.js";
-import { TUNABLES } from "../tunables.js";
+import { TUNABLES, forcedTunables } from "../tunables.js";
 import { anchorPoint, blurDepth, cellTriangles, edgeCells, normaliseDepth, sampleGrid } from "./math.js";
 import { pickSurface } from "./pick.js";
 import type { PlateScene } from "./scene.js";
@@ -168,9 +167,12 @@ export class Relief implements PlateScene {
     geometry.setIndex(new BufferAttribute(cellTriangles(COLS, ROWS), 1));
 
     const material = new ShaderMaterial({
-      // The shader needs GLSL3: `flat` varyings and `transpose` have no GLSL1
-      // spelling. The version also translates the GLSL1-style calls below.
-      glslVersion: GLSL3,
+      // No glslVersion here, on purpose. Three.js already compiles a
+      // ShaderMaterial as GLSL ES 3.00, which is what `flat` varyings and
+      // `transpose` need, and it supplies `gl_FragColor` for it. Saying GLSL3
+      // tells Three.js the shader declares its own output: it then leaves
+      // `gl_FragColor` out, the fragment shader fails to compile, and the
+      // plate is not drawn at all. relief.test.ts holds this together.
       uniforms: {
         map: { value: plate.texture },
         uEye: { value: new Vector3(0, SEAT.eyeHeight, 0) },
@@ -215,7 +217,7 @@ export class Relief implements PlateScene {
 
   /** This plate's own numbers where its meta.json sets them, the shared tunables where it does not. */
   get shape(): PlateShape {
-    return plateShape(this.plate.meta, TUNABLES);
+    return plateShape(this.plate.meta, TUNABLES, forcedTunables());
   }
 
   /** 0 dark, 1 fully lit. */

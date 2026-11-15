@@ -81,14 +81,19 @@ const within = (value: unknown, key: ShapeKey): value is number =>
  * The numbers a plate hangs and opens by: its own where meta.json sets them,
  * the shared tunables where it does not. A value that makes no sense is
  * passed over, so a slip in a content file can never draw a broken plate.
+ *
+ * `forced` names the shared numbers that were set from the URL (D0, near,
+ * far, coverageDeg). Those win over the plate's own, so that any plate can be
+ * tuned on a headset without a rebuild.
  */
-export function plateShape(meta: ShapeOverrides, defaults: PlateShape): PlateShape {
-  const take = (key: ShapeKey, fallback: number): number => (within(meta[key], key) ? (meta[key] as number) : fallback);
+export function plateShape(meta: ShapeOverrides, defaults: PlateShape, forced: ReadonlySet<string> = new Set()): PlateShape {
+  const take = (key: ShapeKey, shared: keyof PlateShape): number =>
+    !forced.has(shared) && within(meta[key], key) ? (meta[key] as number) : defaults[shared];
   const shape = {
-    D0: take("d0", defaults.D0),
-    near: take("near", defaults.near),
-    far: take("far", defaults.far),
-    coverageDeg: take("coverageDeg", defaults.coverageDeg),
+    D0: take("d0", "D0"),
+    near: take("near", "near"),
+    far: take("far", "far"),
+    coverageDeg: take("coverageDeg", "coverageDeg"),
   };
   if (shape.near >= shape.far) {
     shape.near = defaults.near;

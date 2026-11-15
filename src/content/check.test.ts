@@ -40,6 +40,7 @@ function content(change: (files: Record<string, Uint8Array>) => void = () => {})
     "page.timing.json": text({ duration: 5, anchors: [[0.5, 0], [3, 4]] }),
     "plates/a/meta.json": text({
       id: "a", title: "P", artist: "X", year: 1843, image: "plate.jpg", widthCm: 355, heightCm: 200, scene: "relief",
+      credit: "Scan from a public collection, public domain.",
       depth: { file: "depth.png", bits: 16, whiteIsFar: true }, notes: "notes.json",
     }),
     "plates/a/plate.jpg": jpeg(1920, 1082),
@@ -171,7 +172,7 @@ describe("checkContent", () => {
   };
   /** A second plate, so that links have somewhere to lead. */
   const second = (f: Record<string, Uint8Array>): void => {
-    f["plates/b/meta.json"] = text({ id: "b", title: "Q", artist: "Y", year: 1822, image: "plate.jpg", widthCm: 264, heightCm: 210, scene: "relief" });
+    f["plates/b/meta.json"] = text({ id: "b", title: "Q", artist: "Y", year: 1822, image: "plate.jpg", widthCm: 264, heightCm: 210, scene: "relief", placeholder: true });
     f["plates/b/plate.jpg"] = jpeg(1920, 1527);
     f["plates.json"] = text({ plates: ["a", "b"] });
   };
@@ -197,6 +198,19 @@ describe("checkContent", () => {
     // A lone override is checked against the shared distance it will be paired with.
     expect(checkContent(content(withMeta((m) => { m.near = 20; })), { D0: 3, near: 2.4, far: 15, coverageDeg: 110 }).join()).toMatch(/near/);
     expect(problems(withMeta((m) => { m.narration = "voice.wav"; }))).toMatch(/narration names "voice.wav", which is missing/);
+  });
+
+  it("fails a real picture with no credit, and passes a placeholder without one", () => {
+    // The fixture's plate is a real picture: it needs to say where it came from.
+    expect(problems(withMeta((m) => { delete m.credit; }))).toMatch(/meta\.json.*credit/);
+    expect(problems(withMeta((m) => { delete m.credit; m.placeholder = true; }))).toBe("");
+    expect(problems(withMeta((m) => { m.credit = "   "; }))).toMatch(/credit/);
+  });
+
+  it("fails a world plate that names no world file, or one that is missing", () => {
+    expect(problems(withMeta((m) => { m.scene = "world"; }))).toMatch(/world/);
+    expect(problems(withMeta((m) => { m.scene = "world"; m.world = { file: "scene.spz" }; }))).toMatch(/world\.file names "scene.spz", which is missing/);
+    expect(problems((f) => { f["plates/a/scene.spz"] = new Uint8Array([1]); withMeta((m) => { m.scene = "world"; m.world = { file: "scene.spz" }; })(f); })).toBe("");
   });
 
   it("reports every problem, not just the first", () => {

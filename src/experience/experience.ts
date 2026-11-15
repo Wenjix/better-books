@@ -4,7 +4,7 @@ import { Book } from "../book/book.js";
 import { loadBookFonts } from "../book/fonts.js";
 import { countWords, lineOfWord } from "../book/layout.js";
 import { Narration, lineStartTime } from "../book/narration.js";
-import { parseTiming } from "../book/timing.js";
+import { evenTiming, parseTiming } from "../book/timing.js";
 import { type PlateVisit, marginRows } from "../book/margin.js";
 import { DESKTOP, SEAT, TURN } from "../config.js";
 import { type Plate, contentUrl, loadBook, loadJson, loadPlate } from "../content/content.js";
@@ -16,8 +16,11 @@ import { recentReaders } from "../marks/model.js";
 import { LocalStore, browserStorage } from "../marks/storage.js";
 import { Notes } from "../notes/notes.js";
 import type { DesktopLookSystem } from "../platform/desktopLook.js";
+import { faultOn } from "../dev/faults.js";
+import { shouldReanchor } from "../platform/drift.js";
 import { PinchTarget, onAnyPinch } from "../platform/pinch.js";
 import { Presence } from "../platform/presence.js";
+import { problems } from "../platform/problems.js";
 import type { Stage } from "../platform/stage.js";
 import { ease, foldThenFade } from "../relief/math.js";
 import { Relief } from "../relief/relief.js";
@@ -25,6 +28,7 @@ import { Mixer } from "../sound/mixer.js";
 import { PlateVoice } from "../sound/voice.js";
 import { TUNABLES, onTunablesChange } from "../tunables.js";
 import { StateMachine } from "./machine.js";
+import type { Progress, ProgressStore } from "./progress.js";
 
 /**
  * The experience: one state machine and the things it drives.
@@ -63,7 +67,14 @@ interface Journey {
 export interface ExperienceOptions {
   /** Use this plate instead of the one book.json names. */
   plateId?: string;
+  /** Where to keep how far the reader has got, so a visit can be continued. */
+  progress?: ProgressStore;
+  /** The seat: how far the head has drifted from it, and a way to put the world back under the reader. */
+  seat?: { readonly drift: number; requestRecentre(): void };
 }
+
+/** How often the reader's place is saved while the narration runs, seconds. */
+const SAVE_EVERY = 1;
 
 /** Mirror the current state on <html data-state>, so it can be read from outside the 3D view. */
 function announce(state: StateId): void {
@@ -124,6 +135,7 @@ export class Experience {
   private voice: PlateVoice | null = null;
   private readonly clips = new Map<string, HTMLAudioElement>();
   private readonly spoken = new Set<string>();
+  private sinceSaved = 0;
   /** An unseen sheet where the flat canvas hangs: pinch it to skip the wait. */
   private readonly canvasSheet: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly canvasTarget: PinchTarget;
@@ -140,6 +152,7 @@ export class Experience {
     readonly store: LocalStore,
     private readonly client: MarksClient,
     plateId: string,
+    private readonly options: ExperienceOptions = {},
   ) {
     this.plateId = plateId;
     this.bookPlateId = plateId;
@@ -191,7 +204,7 @@ export class Experience {
           enter: () => announce("book"),
         },
         page: {
-          targets: [book.plateTarget],
+          targets: [book.plateTarget, book.retryTarget],
           enter: (from) => {
             announce("page");
             look?.easeTo(0, DESKTOP.startPitchDeg);
@@ -238,7 +251,11 @@ export class Experience {
           },
         },
         between: {
-          enter: () => announce("between"),
+          enter: () => {
+            announce("between");
+            // The one moment the world may be put back under a reader who has drifted: nothing can be seen.
+            this.reanchorIfDrifted(false);
+          },
           update: () => this.arrive(),
         },
       },
@@ -247,8 +264,14 @@ export class Experience {
 
     presence.onChange((present) => {
       mixer.setPresent(present);
-      if (present) this.release("absent");
-      else this.hold("absent");
+      if (present) {
+        this.reanchorIfDrifted(true);
+        this.release("absent");
+      } else {
+        this.hold("absent");
+        // The headset may not come back on: keep the reader's place now.
+        this.saveProgress();
+      }
     });
 
     // A tunable changed (the debug panel, or a hot reload): re-pose what is already lifted.
@@ -275,23 +298,38 @@ export class Experience {
     options: ExperienceOptions = {},
   ): Promise<Experience> {
     const [content] = await Promise.all([loadBook(), loadBookFonts()]);
-    const timing = parseTiming(
-      await loadJson(content.page.timing),
-      countWords(content.page.paragraphs),
-    );
+    const words = countWords(content.page.paragraphs);
+    // Without its timing file the page is paced evenly: the lit line still moves.
+    const timing = await loadJson(content.page.timing)
+      .then((raw) => parseTiming(raw, words))
+      .catch((err) => {
+        problems.note("The narration timing did not load; the page is paced evenly.", err);
+        return evenTiming(words);
+      });
 
-    const audio = new Audio(contentUrl(content.page.audio));
-    audio.preload = "auto";
+    // Sound is never waited on. With no audio at all the narration keeps its
+    // own time, so the lit line reads down the page in silence.
+    const silent = faultOn("audio");
+    if (silent) problems.note("Audio is off (?fail=audio); the page reads on in silence.");
+    const audio = silent ? null : new Audio(contentUrl(content.page.audio));
+    if (audio) audio.preload = "auto";
     const narration = new Narration(timing, audio);
-    const mixer = new Mixer();
-    mixer.attachNarration(audio);
+    const mixer = new Mixer({ silent });
+    if (audio) mixer.attachNarration(audio);
     const store = new LocalStore(browserStorage());
-    const client = new MarksClient(store);
+    // With ?fail=marks the service is unreachable: the snapshot and the reader's own marks stand in.
+    const client = faultOn("marks")
+      ? new MarksClient(store, (input, init) =>
+          String(input).includes("/api/") ? Promise.reject(new Error("made to fail (?fail=marks)")) : fetch(input, init),
+        )
+      : new MarksClient(store);
+    if (faultOn("marks")) problems.note("The marks service is off (?fail=marks); the snapshot and this device's marks are shown.");
 
     let experience: Experience | null = null;
     const book = new Book(content, {
       onTurn: () => experience?.turnPage(),
       onPlate: () => experience?.liftPlate(),
+      onRetry: () => experience?.retryPlate(),
       onClose: () => experience?.closePlate(),
     });
     stage.stage.add(book.root);
@@ -308,6 +346,7 @@ export class Experience {
       store,
       client,
       options.plateId ?? content.plate,
+      options,
     );
     // A mark that could not be sent last time gets its one more try.
     void client.retryPending();
@@ -344,6 +383,9 @@ export class Experience {
     // It has had its say once it is actually heard, not just asked for.
     if (this.voice?.isPlaying) this.spoken.add(this.plateId);
     const narrating = this.narration.isPlaying || (this.voice?.isPlaying ?? false);
+
+    this.sinceSaved += step;
+    if (this.sinceSaved >= SAVE_EVERY) this.saveProgress();
     this.mixer.setEmitters(relief ? this.gunPositions : []);
     this.mixer.update(step, { open: relief?.open ?? 0, narrating }, this.world.camera);
   }
@@ -466,7 +508,7 @@ export class Experience {
   /** The journey's plate could not be had. Go back to the book; if even its plate is gone, to a page without one. */
   private abandon(journey: Journey, err: unknown): void {
     if (this.journey !== journey) return;
-    console.error(`[experience] Plate "${journey.to}" did not load.`, err);
+    problems.note(`Plate "${journey.to}" did not load; returning to the book.`, err);
     if (journey.to !== this.bookPlateId) {
       this.journey = { to: this.bookPlateId, then: "page" };
       if (this.bookPlateId !== this.plateId) {
@@ -524,6 +566,7 @@ export class Experience {
         if (book) this.visits.clear();
         this.attachPlate(plate);
         if (book) {
+          this.book.setPlateMissing(false);
           this.book.setPlate(plate.meta);
           this.showMargin();
           void this.askCount(id);
@@ -543,9 +586,20 @@ export class Experience {
           this.applyLift(1);
         }
       })
-      .catch((err) => console.error(`[experience] Plate "${id}" did not load.`, err));
+      .catch((err) => {
+        // The reader stays where they are. On the page, a line says so and a pinch there asks again.
+        problems.note(`Plate "${id}" did not load.`, err);
+        if (book && !this.relief) this.book.setPlateMissing(true);
+      });
     this.loading = load;
     return load;
+  }
+
+  /** The line on the page that says the plate did not arrive was pinched: ask for it again. */
+  retryPlate(): void {
+    if (!this.book.plateMissing) return;
+    this.book.setPlateMissing(false);
+    void this.setPlate(this.bookPlateId);
   }
 
   /** Fetch the plate on screen afresh and put it back, so edited files show. For the debug panel. */
@@ -555,6 +609,82 @@ export class Experience {
     // plate the plate on screen is not the book's: the page keeps its own.
     this.cache.forget();
     return this.swapPlate(this.plateId, this.plateId === this.bookPlateId);
+  }
+
+  // --- Continuing a visit ---------------------------------------------------------
+
+  /** Where the reader is, in a form that can be come back to. Null on the opening spread and in the dark between plates. */
+  progress(): Progress | null {
+    const state = this.machine.destination;
+    if (state === "book" || state === "between") return null;
+    const opened = [...this.visits.values()].filter((visit) => visit.opened).map((visit) => visit.id);
+    return {
+      state,
+      book: this.bookPlateId,
+      plate: state === "page" ? this.bookPlateId : this.plateId,
+      narration: Math.round(this.narration.time * 10) / 10,
+      opened,
+      savedAt: new Date().toISOString(),
+    };
+  }
+
+  private saveProgress(): void {
+    this.sinceSaved = 0;
+    const progress = this.progress();
+    if (progress) this.options.progress?.save(progress);
+  }
+
+  /**
+   * Pick a visit up where it was left: the same state, the same plate, the
+   * narration at the same place. Called from the opening spread, in place of
+   * turning the page. If the plate it was in cannot be had, it lands on the page.
+   */
+  async resume(saved: Progress): Promise<void> {
+    // Read afresh after each wait: the reader may have pinched something meanwhile.
+    const at = (): StateId => this.machine.state;
+    if (at() !== "book") return;
+    if (saved.book !== this.bookPlateId) return; // Saved against other content: nothing to continue.
+    this.book.setTurn(1);
+    this.machine.go("page");
+    this.narration.resume(saved.narration);
+    await this.loading;
+
+    // The plates opened before are opened still: their rows return to the page margin.
+    for (const id of saved.opened) {
+      const plate = id === this.bookPlateId ? this.plate : await this.cache.prepare(id).catch(() => null);
+      if (!plate) continue;
+      this.noteVisit(plate).opened = true;
+      void this.client.list(id).then(({ marks, source }) => {
+        const visit = this.visits.get(id);
+        if (!visit) return;
+        const own = new Set(this.store.ownMarks(id).map((mark) => mark.id));
+        visit.recent = recentReaders(marks, own, RECENT_READERS);
+        visit.marksKnown = source !== "none";
+        this.showMargin();
+      });
+    }
+    this.showMargin();
+
+    if (saved.state === "page" || !this.relief || at() !== "page") return;
+    if (saved.plate !== this.bookPlateId) {
+      const next = await this.cache.prepare(saved.plate).catch(() => null);
+      if (!next || at() !== "page") return;
+      this.detachPlate();
+      this.attachPlate(next, { arriving: true });
+      this.relief?.setLight(1);
+    }
+    this.applyLift(1);
+    this.machine.go("plate");
+    this.look?.easeTo(0, 0);
+    if (saved.state === "plate") return;
+    this.relief?.setOpen(1);
+    this.machine.go("inside");
+  }
+
+  /** Put the world back under a reader who has drifted off the seat, if this is a moment when it cannot be seen. */
+  private reanchorIfDrifted(returning: boolean): void {
+    const seat = this.options.seat;
+    if (seat && shouldReanchor({ drift: seat.drift, state: this.machine.destination, returning })) seat.requestRecentre();
   }
 
   /** Jump straight to a state, with no animation. For the ?state= debug parameter. */
@@ -585,11 +715,19 @@ export class Experience {
     this.notes.setPlate(this.relief, plate.notes);
     this.marks.setPlate(this.relief, plate.id);
     this.ribbon.setLink(plate.link);
-    if (!this.visits.has(plate.id)) {
+    this.noteVisit(plate);
+  }
+
+  /** What is known of a plate in this visit, made on first meeting it. */
+  private noteVisit(plate: Plate): PlateVisit {
+    let visit = this.visits.get(plate.id);
+    if (!visit) {
       // A short name for its row in the page margin: the painter's surname.
       const name = plate.meta.artist.trim().split(/\s+/).pop() || plate.id;
-      this.visits.set(plate.id, { id: plate.id, name, opened: false, count: null, recent: [], marksKnown: false });
+      visit = { id: plate.id, name, opened: false, count: null, recent: [], marksKnown: false };
+      this.visits.set(plate.id, visit);
     }
+    return visit;
   }
 
   /** Take the loaded plate's scene away: its texture and geometry leave the GPU. The decoded plate stays in the cache. */
@@ -623,14 +761,14 @@ export class Experience {
         () => {
           if (this.plate === plate) this.ribbon.setReady(true);
         },
-        (err) => console.error(`[experience] Plate "${link.to}" did not load, so there is no ribbon to it.`, err),
+        (err) => problems.note(`Plate "${link.to}" did not load, so there is no ribbon to it.`, err),
       );
     }
     if (plate.id !== this.bookPlateId) void this.cache.prepare(this.bookPlateId).catch(() => {});
 
     // Its own clip, if it has one, speaks once in a visit.
     const clip = plate.meta.narration;
-    if (clip && !this.spoken.has(plate.id)) {
+    if (clip && !this.spoken.has(plate.id) && !faultOn("audio")) {
       let audio = this.clips.get(plate.id);
       if (!audio) {
         audio = new Audio(contentUrl(`plates/${plate.id}/${clip}`));
@@ -751,8 +889,11 @@ export class Experience {
 /** Runs the experience from IWSDK's frame loop. */
 export class ExperienceSystem extends createSystem({}, {}) {
   experience: Experience | null = null;
+  /** Called once a frame after the experience: the debug panels count frames here. */
+  readonly eachFrame = new Set<(dt: number) => void>();
 
   update(dt: number): void {
     this.experience?.update(dt);
+    for (const listener of this.eachFrame) listener(dt);
   }
 }

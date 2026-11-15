@@ -20,6 +20,7 @@ import { breakLines } from "../book/layout.js";
 import { PAGE, SEAT } from "../config.js";
 import type { Note } from "../content/rules.js";
 import type { Activatable } from "../experience/machine.js";
+import { checkPanel } from "../dev/panelCheck.js";
 import { PinchTarget } from "../platform/pinch.js";
 import type { PlateScene } from "../relief/scene.js";
 import { TUNABLES } from "../tunables.js";
@@ -324,6 +325,7 @@ export class Notes implements Activatable {
       heightDeg: toDegrees(this.panelHeight),
     });
     pointAt(this.panelDirection, distance, this.panel.position).add(this.eye);
+    checkPanel("note panel", this.panel.position);
     this.panel.scale.set(this.panelWidth, this.panelHeight, 1);
     this.panel.lookAt(this.eye);
   }

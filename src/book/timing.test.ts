@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTiming, timeOfWord, wordAt } from "./timing.js";
+import { evenTiming, parseTiming, timeOfWord, wordAt } from "./timing.js";
 
 // Twelve words. Word 0 starts at 1 s, word 8 at 5 s, the clip ends at 10 s.
 const timing = parseTiming({ duration: 10, anchors: [[1, 0], [5, 8]] }, 12);
@@ -53,5 +53,19 @@ describe("parseTiming", () => {
   it("rejects an anchor past the last word or past the end of the clip", () => {
     expect(bad({ duration: 10, anchors: [[1, 0], [2, 12]] })).toThrow(/12 words/i);
     expect(bad({ duration: 10, anchors: [[1, 0], [10, 5]] })).toThrow(/duration/i);
+  });
+});
+
+describe("evenTiming", () => {
+  it("paces the words evenly when there is no timing file to go by", () => {
+    const timing = evenTiming(105);
+    expect(timing.wordCount).toBe(105);
+    expect(timing.anchors[0]).toEqual([0.6, 0]);
+    // 150 words a minute, with a little quiet at each end.
+    expect(timing.duration).toBeCloseTo(0.6 + (105 / 150) * 60 + 0.8, 5);
+    expect(wordAt(timing, 0)).toBe(0);
+    expect(wordAt(timing, timing.duration)).toBe(104);
+    expect(wordAt(timing, 0.6 + 21)).toBeGreaterThan(48);
+    expect(wordAt(timing, 0.6 + 21)).toBeLessThan(56);
   });
 });

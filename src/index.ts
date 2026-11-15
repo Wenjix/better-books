@@ -1,81 +1,168 @@
 import "./dev/simulatorCompat.js";
-import { SessionMode, World } from "@iwsdk/core";
+import { SessionMode, VisibilityState, World } from "@iwsdk/core";
 import { Color } from "three";
 import { DESKTOP } from "./config.js";
 import { readDebugOptions } from "./dev/debugOptions.js";
+import { setFaults } from "./dev/faults.js";
 import { Experience, ExperienceSystem } from "./experience/experience.js";
+import { ProgressStore } from "./experience/progress.js";
+import { browserStorage } from "./marks/storage.js";
 import { DesktopLookSystem } from "./platform/desktopLook.js";
-import { setupPageControls } from "./platform/enterXr.js";
 import { useLocalInputVisuals } from "./platform/inputVisuals.js";
+import { Landing, UNSUPPORTED, canDraw, headsetOnOffer } from "./platform/landing.js";
+import { problems } from "./platform/problems.js";
 import { SeatSystem } from "./platform/seat.js";
 import { createStage } from "./platform/stage.js";
-import { TUNABLES, setTunable } from "./tunables.js";
+import { followXrQuality } from "./platform/xrQuality.js";
+import { TUNABLES, applyUrlTunables, setTunable } from "./tunables.js";
 
-// The splat loader (gaussianSplatLoader.ts) is deliberately not imported here.
-// It pulls in the splat renderer, which the opening states do not need; the
-// "world" scene will import it on demand.
+// The splat renderer is deliberately not imported here, or anywhere the first
+// bundle reaches. It is large, and only a plate whose scene type is "world"
+// needs it: content.ts fetches it then, through src/world/world.ts.
 
-const container = document.getElementById("scene-container") as HTMLDivElement;
+const landing = new Landing(document);
+const debug = readDebugOptions(location.search);
 
-World.create(container, {
-  assets: {},
-  xr: {
-    sessionMode: SessionMode.ImmersiveVR,
-    offer: "always",
-    // Hands are the primary input. Optional, so controllers and the desktop
-    // simulator still get a session.
-    features: { handTracking: true, layers: true },
-  },
-  render: {
-    fov: DESKTOP.fov,
-    defaultLighting: false,
-  },
-  features: {
-    // Seated and fixed: the viewer never moves, and nothing can be grabbed.
-    locomotion: false,
-    grabbing: false,
-    physics: false,
-    sceneUnderstanding: false,
-  },
-})
-  .then(async (world) => {
-    world.scene.background = new Color(0x000000);
+// Anything nobody catches is counted, so a run can be shown to have had none,
+// and kept for the in-headset panel.
+problems.watch(window);
+setFaults(debug.fail);
 
-    useLocalInputVisuals(world);
-    world
-      .registerSystem(SeatSystem)
-      .registerSystem(DesktopLookSystem)
-      .registerSystem(ExperienceSystem);
+// Every tunable can be set from the URL by its own name: tuning needs no rebuild.
+const fromUrl = applyUrlTunables(location.search);
+if (fromUrl.applied.length > 0) console.info(`[tunables] Set from the URL: ${fromUrl.applied.join(", ")}.`);
+for (const name of fromUrl.refused) problems.note(`The URL's value for "${name}" is not one that tunable can take; it was left as it is.`);
 
-    const stage = createStage(world);
-    void setupPageControls(world);
-
-    const debug = readDebugOptions(location.search);
-    const look = world.getSystem(DesktopLookSystem);
-    const experience = await Experience.create(world, stage, look, { plateId: debug.plate });
-    world.getSystem(ExperienceSystem)!.experience = experience;
-
-    if (debug.state) void experience.jumpTo(debug.state, debug.open);
-    if (debug.panel && look) {
-      void import("./dev/debugPanel.js").then((m) => m.createDebugPanel(world, experience, look));
-    }
-
-    if (import.meta.env.DEV) {
-      // Handles for poking at the build from the browser console and from tests.
-      Object.assign(window, {
-        __plate: {
-          world,
-          experience,
-          marks: experience.marks,
-          seat: world.getSystem(SeatSystem),
-          look,
-          tunables: { values: TUNABLES, set: setTunable },
-        },
-      });
-    }
-  })
-  .catch((err) => {
-    console.error("[boot] Failed to create the world:", err);
-    const failure = document.getElementById("boot-failure");
-    if (failure) failure.hidden = false;
+async function boot(): Promise<void> {
+  if (!canDraw(document)) {
+    landing.fail(UNSUPPORTED);
+    return;
+  }
+  const container = document.getElementById("scene-container") as HTMLDivElement;
+  const world = await World.create(container, {
+    assets: {},
+    xr: {
+      sessionMode: SessionMode.ImmersiveVR,
+      offer: "always",
+      // Hands are the primary input. Optional, so controllers and the desktop
+      // simulator still get a session.
+      features: { handTracking: true, layers: true },
+    },
+    render: {
+      fov: DESKTOP.fov,
+      defaultLighting: false,
+    },
+    features: {
+      // Seated and fixed: the viewer never moves, and nothing can be grabbed.
+      locomotion: false,
+      grabbing: false,
+      physics: false,
+      sceneUnderstanding: false,
+    },
   });
+  world.scene.background = new Color(0x000000);
+
+  useLocalInputVisuals(world);
+  world.registerSystem(SeatSystem).registerSystem(DesktopLookSystem).registerSystem(ExperienceSystem);
+  followXrQuality(world);
+
+  const stage = createStage(world);
+  const look = world.getSystem(DesktopLookSystem);
+  const seat = world.getSystem(SeatSystem);
+  const progress = new ProgressStore(browserStorage());
+
+  let experience: Experience;
+  let headset: boolean;
+  try {
+    [experience, headset] = await Promise.all([
+      Experience.create(world, stage, look, { plateId: debug.plate, progress, seat }),
+      headsetOnOffer(),
+    ]);
+  } catch (err) {
+    // The browser is able; the book's own files did not come. That is worth saying differently.
+    console.error("[boot] The book's content could not be loaded:", err);
+    landing.fail("The book did not arrive. Check the connection, then reload this page.");
+    return;
+  }
+  world.getSystem(ExperienceSystem)!.experience = experience;
+
+  // Where the reader left off, if anywhere. A debug jump takes its place.
+  const saved = debug.state ? null : progress.load();
+  if (debug.state) void experience.jumpTo(debug.state, debug.open);
+
+  if (debug.panel && look) {
+    void import("./dev/debugPanel.js").then((m) => m.createDebugPanel(world, experience, look));
+  }
+  if (debug.panel || debug.stats) {
+    void import("./dev/headsetPanel.js").then((m) => m.createHeadsetPanel(world, experience, debug.panel ? "full" : "frame rate"));
+  }
+
+  // --- The first page ----------------------------------------------------------
+  // With a headset on offer the button starts a session; without one it starts
+  // the mouse mode. ?mode=desktop asks for the mouse mode even so.
+  const useHeadset = headset && !debug.desktop;
+  let entered = false;
+  let resumed = false;
+
+  const enter = (): void => {
+    if (!entered && saved && !resumed) {
+      resumed = true;
+      void experience.resume(saved);
+    }
+    entered = true;
+    if (useHeadset) world.launchXR();
+    else landing.hide(true);
+  };
+
+  landing.setResume(saved !== null);
+  landing.onEnter(enter);
+  landing.onStartAgain(() => {
+    progress.clear();
+    if (entered || experience.machine.state !== "book") {
+      // The book has moved on in this page: the surest way back to its first page is a fresh one.
+      location.reload();
+      return;
+    }
+    resumed = true; // Nothing to pick up any more.
+    landing.setResume(false);
+    enter();
+  });
+
+  // In a headset session the first page is out of the way; when the session ends it returns.
+  world.visibilityState.subscribe((visibility) => {
+    if (!useHeadset) return;
+    if (visibility === VisibilityState.NonImmersive) {
+      // Before the first entry the offer is what was saved last time; after it, wherever this visit has got to.
+      landing.setResume(entered ? experience.progress() !== null : saved !== null && !resumed);
+      landing.show();
+    } else {
+      landing.hide(false);
+    }
+  });
+
+  landing.ready();
+  const readyMs = Math.round(performance.now());
+  document.documentElement.dataset.readyMs = String(readyMs);
+  console.info(`[boot] The book was ready ${readyMs} ms after the page began to load.`);
+
+  if (import.meta.env.DEV) {
+    // Handles for poking at the build from the browser console and from tests.
+    Object.assign(window, {
+      __plate: {
+        world,
+        experience,
+        marks: experience.marks,
+        seat,
+        look,
+        landing,
+        problems,
+        tunables: { values: TUNABLES, set: setTunable },
+      },
+    });
+  }
+}
+
+boot().catch((err) => {
+  console.error("[boot] The book could not be opened:", err);
+  landing.fail(UNSUPPORTED);
+});

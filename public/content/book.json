@@ -15,5 +15,6 @@
     "audio": "page.wav",
     "timing": "page.timing.json"
   },
-  "plate": "hess"
+  "plate": "hess",
+  "textCredit": "The text is from the translation of 1922–23, which is in the public domain. It is abridged for this page."
 }

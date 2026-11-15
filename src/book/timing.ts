@@ -84,3 +84,15 @@ export function timeOfWord(timing: Timing, word: number): number {
   const [[t0, w0], [t1, w1]] = segment(timing, i);
   return t0 + ((w - w0) / (w1 - w0)) * (t1 - t0);
 }
+
+/**
+ * A timing made up from the length of the text alone: an even 150 words a
+ * minute, with a little quiet at each end. Used when the timing file cannot
+ * be had, so the lit line still moves down the page.
+ */
+export function evenTiming(wordCount: number): Timing {
+  const leadIn = 0.6;
+  const tail = 0.8;
+  const speaking = (wordCount / 150) * 60;
+  return { duration: leadIn + speaking + tail, wordCount, anchors: [[leadIn, 0], [leadIn + speaking, Math.max(1, wordCount - 1)]] };
+}

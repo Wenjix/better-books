@@ -6,20 +6,42 @@ import type { StateId } from "../experience/experience.js";
  *   ?plate=test     load content/plates/test instead of the book's own plate
  *   ?state=inside   start in a state (book, page, plate, inside), skipping the animations
  *   ?open=0.5       start inside with the relief this far open, 0 to 1
- *   ?debug          show the desktop panel of tunables and statistics
+ *   ?debug=1        show the panel: sliders and statistics on a desktop, statistics and the last errors in the headset
+ *   ?stats=1        show the frame rate alone
+ *   ?mode=desktop   the Enter button starts the mouse mode even where a headset is on offer (the simulator)
+ *   ?fail=depth     make a load fail, to see the build step down: image, depth, audio, marks; commas for several
+ *
+ * Any tunable can also be set from the URL by its name: see tunables.ts.
  */
+export const FAULTS = ["image", "depth", "audio", "marks"] as const;
+export type Fault = (typeof FAULTS)[number];
+
 export interface DebugOptions {
   plate?: string;
   state?: StateId;
   open?: number;
   panel: boolean;
+  stats: boolean;
+  desktop: boolean;
+  fail: Set<Fault>;
+}
+
+/** A switch is on when it is present, unless it says 0 or false. */
+function isOn(query: URLSearchParams, name: string): boolean {
+  const value = query.get(name);
+  return value !== null && value !== "0" && value !== "false";
 }
 
 const STATES: readonly StateId[] = ["book", "page", "plate", "inside"];
 
 export function readDebugOptions(search: string): DebugOptions {
   const query = new URLSearchParams(search);
-  const options: DebugOptions = { panel: query.has("debug") };
+  const options: DebugOptions = {
+    panel: isOn(query, "debug"),
+    stats: isOn(query, "stats"),
+    desktop: query.get("mode") === "desktop",
+    fail: new Set((query.get("fail") ?? "").split(",").filter((name): name is Fault => (FAULTS as readonly string[]).includes(name))),
+  };
 
   // The id becomes part of a file path, so only plain names are accepted.
   const plate = query.get("plate");
