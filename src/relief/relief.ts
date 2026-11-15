@@ -1,0 +1,257 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  Matrix4,
+  MathUtils,
+  Mesh,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+} from "three";
+import { SEAT } from "../config.js";
+import type { Plate } from "../content/content.js";
+import { TUNABLES } from "../tunables.js";
+import { blurDepth, cellTriangles, edgeCells, normaliseDepth, sampleGrid } from "./math.js";
+
+/**
+ * The plate as a sheet that can lift off the page, hang flat at its real
+ * size, and open into depth.
+ *
+ * It is one mesh and one draw call. Two numbers move it:
+ *   lift  0 on the page, 1 hanging flat in front of the viewer
+ *   open  0 flat, 1 full relief wrapped round the viewer
+ * Both are uniforms; the vertex shader does the rest. Nothing is rebuilt per
+ * frame. The depth map is baked into two per-vertex numbers when the plate
+ * loads, and again only if a tunable that shapes it changes.
+ *
+ * The geometry rule is in math.ts: a vertex only moves along the eye's ray.
+ */
+
+/** Quads across and down. 321 x 181 vertices is 58,101. */
+const COLS = 320;
+const ROWS = 180;
+
+const VERTEX = /* glsl */ `
+  attribute float aDepth; // 0 near .. 1 far
+  attribute float aCut;   // 1 at the first vertex of a cell that spans a depth edge
+
+  uniform vec3 uEye;       // the seat's eye point, world space
+  uniform vec3 uCanvas;    // x: distance to the flat canvas, y: its width, z: its height
+  uniform vec2 uInverse;   // 1 / near, 1 / far
+  uniform float uCoverage; // radians
+  uniform float uLift;
+  uniform float uOpen;
+  uniform float uDepthOnly;
+  uniform mat4 uPage;      // unit square on the page, to world space
+  uniform vec3 uCut;       // x: 1 to cut, y and z: eye travel over which the cut fades in
+
+  varying vec3 vUvw; // uv * w and w, where w is the distance from the seat
+  // Not interpolated: each triangle takes this from its last vertex, which is
+  // its cell's first vertex (see cellTriangles), so the cut is exact per cell.
+  flat varying float vCut;
+
+  void main() {
+    vec2 c = uv - 0.5;
+
+    // The flat canvas, and the direction from the eye to this point of it.
+    vec3 flatPoint = vec3(c.x * uCanvas.y, c.y * uCanvas.z, -uCanvas.x);
+    float flatDistance = length(flatPoint);
+    vec3 flatDirection = flatPoint / flatDistance;
+
+    // The same picture on a cylinder round the viewer.
+    float azimuth = c.x * uCoverage;
+    float rise = c.y * uCoverage * uCanvas.z / uCanvas.y;
+    vec3 wrapDirection = normalize(vec3(sin(azimuth), rise, -cos(azimuth)));
+
+    float depthAmount = max(uOpen, uDepthOnly);
+    float wrapAmount = uOpen * (1.0 - uDepthOnly);
+    vec3 direction = normalize(mix(flatDirection, wrapDirection, wrapAmount));
+
+    // Move along the ray only. Interpolating in 1 / distance keeps motion even on screen.
+    float inverseRelief = mix(uInverse.x, uInverse.y, aDepth);
+    float inverseDistance = mix(1.0 / flatDistance, inverseRelief, depthAmount);
+    vec3 hanging = uEye + direction / inverseDistance;
+
+    // Texture the sheet as if the picture were projected from the seat. Weighting
+    // by distance from the seat makes the paint land where it does on the flat
+    // canvas, even inside a cell whose corners are at very different depths.
+    float weight = 1.0 / inverseDistance;
+    vUvw = vec3(uv * weight, weight);
+
+    vec3 onPage = (uPage * vec4(c, 0.0, 1.0)).xyz;
+    vec3 world = mix(onPage, hanging, uLift);
+
+    // A depth edge cannot be seen from the seat. It opens up as the eye leaves it.
+    vec3 eyeNow = -(transpose(mat3(viewMatrix)) * viewMatrix[3].xyz);
+    float away = smoothstep(uCut.y, uCut.z, distance(eyeNow, uEye));
+    vCut = aCut * uCut.x * away * depthAmount * uLift;
+
+    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+  }
+`;
+
+const FRAGMENT = /* glsl */ `
+  uniform sampler2D map;
+  uniform float uOpacity;
+  varying vec3 vUvw;
+  flat varying float vCut;
+
+  void main() {
+    // At a depth edge, fall away to the dark room instead of smearing paint across the gap.
+    if (vCut > 0.985) discard;
+    vec3 paint = texture2D(map, vUvw.xy / vUvw.z).rgb * (1.0 - smoothstep(0.0, 0.985, vCut));
+    gl_FragColor = vec4(paint, uOpacity);
+    #include <colorspace_fragment>
+  }
+`;
+
+export class Relief {
+  readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
+  readonly vertexCount = (COLS + 1) * (ROWS + 1);
+  /** Real size of the canvas, metres. */
+  readonly width: number;
+  readonly height: number;
+  /** Times the mesh was drawn since this was last read. For the stats overlay. */
+  draws = 0;
+
+  private readonly depth: Float32Array | null;
+  private readonly depthWidth: number = 0;
+  private readonly depthHeight: number = 0;
+  private baked = "";
+  private opacity = 0;
+
+  constructor(private readonly plate: Plate) {
+    const { meta } = plate;
+    this.width = meta.widthCm / 100;
+    this.height = meta.heightCm / 100;
+
+    if (plate.depth && meta.depth) {
+      this.depth = normaliseDepth(plate.depth.data, meta.depth.whiteIsFar);
+      this.depthWidth = plate.depth.width;
+      this.depthHeight = plate.depth.height;
+    } else {
+      this.depth = null;
+    }
+
+    const across = COLS + 1;
+    const positions = new Float32Array(this.vertexCount * 3);
+    const uvs = new Float32Array(this.vertexCount * 2);
+    for (let j = 0; j <= ROWS; j++) {
+      for (let i = 0; i <= COLS; i++) {
+        const n = j * across + i;
+        positions.set([(i / COLS - 0.5) * this.width, (j / ROWS - 0.5) * this.height, 0], n * 3);
+        uvs.set([i / COLS, j / ROWS], n * 2);
+      }
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(positions, 3));
+    geometry.setAttribute("uv", new BufferAttribute(uvs, 2));
+    geometry.setAttribute("aDepth", new BufferAttribute(new Float32Array(this.vertexCount), 1));
+    geometry.setAttribute("aCut", new BufferAttribute(new Float32Array(this.vertexCount), 1));
+    geometry.setIndex(new BufferAttribute(cellTriangles(COLS, ROWS), 1));
+
+    const material = new ShaderMaterial({
+      uniforms: {
+        map: { value: plate.texture },
+        uEye: { value: new Vector3(0, SEAT.eyeHeight, 0) },
+        uCanvas: { value: new Vector3() },
+        uInverse: { value: new Vector2() },
+        uCoverage: { value: 0 },
+        uLift: { value: 0 },
+        uOpen: { value: 0 },
+        uDepthOnly: { value: 0 },
+        uPage: { value: new Matrix4() },
+        uCut: { value: new Vector3() },
+        uOpacity: { value: 0 },
+      },
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      side: DoubleSide,
+      transparent: true,
+    });
+
+    this.mesh = new Mesh(geometry, material);
+    this.mesh.name = `relief-${plate.id}`;
+    // The shader moves every vertex, so the geometry's own bounds mean nothing.
+    this.mesh.frustumCulled = false;
+    this.mesh.onBeforeRender = () => {
+      this.draws += 1;
+    };
+    this.sync();
+  }
+
+  get lift(): number {
+    return this.mesh.material.uniforms.uLift.value;
+  }
+
+  get open(): number {
+    return this.mesh.material.uniforms.uOpen.value;
+  }
+
+  /** 0 on the page, 1 hanging flat at full size. */
+  setLift(amount: number): void {
+    this.mesh.material.uniforms.uLift.value = amount;
+  }
+
+  /** 0 flat, 1 full relief. */
+  setOpen(amount: number): void {
+    this.mesh.material.uniforms.uOpen.value = amount;
+  }
+
+  /** Where the print sits on the page: the world matrix of a unit square there. */
+  setPage(matrix: Matrix4): void {
+    this.mesh.material.uniforms.uPage.value.copy(matrix);
+  }
+
+  /** Call every frame: follows the tunables, and fades the print in when it first appears. */
+  update(dt: number): void {
+    if (this.opacity < 1) {
+      this.opacity = Math.min(1, this.opacity + dt / 1.2);
+      this.mesh.material.uniforms.uOpacity.value = this.opacity;
+      // Blend only while fading in; after that the sheet is solid and writes depth like anything else.
+      this.mesh.material.transparent = this.opacity < 1;
+    }
+    this.sync();
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.plate.texture.dispose();
+  }
+
+  /** Push the tunables into the uniforms, and re-bake the depth if what shapes it changed. */
+  private sync(): void {
+    const t = TUNABLES;
+    const u = this.mesh.material.uniforms;
+    u.uCanvas.value.set(t.D0, this.width, this.height);
+    u.uInverse.value.set(1 / t.near, 1 / t.far);
+    u.uCoverage.value = MathUtils.degToRad(t.coverageDeg);
+    u.uDepthOnly.value = t.depthOnly ? 1 : 0;
+    u.uCut.value.set(t.edgeMode === "cut" ? 1 : 0, t.cutFromM, Math.max(t.cutFullM, t.cutFromM + 1e-4));
+
+    const recipe = `${t.blurPx}|${t.edgeThreshold}|${t.near}|${t.far}`;
+    if (recipe !== this.baked) {
+      this.baked = recipe;
+      this.bake();
+    }
+  }
+
+  /** Blur the depth map, read it at every vertex, and mark the depth edges. */
+  private bake(): void {
+    const geometry = this.mesh.geometry;
+    const depthAttribute = geometry.getAttribute("aDepth") as BufferAttribute;
+    const cutAttribute = geometry.getAttribute("aCut") as BufferAttribute;
+    const t = TUNABLES;
+
+    const perVertex = this.depth
+      ? sampleGrid(blurDepth(this.depth, this.depthWidth, this.depthHeight, t.blurPx), this.depthWidth, this.depthHeight, COLS, ROWS)
+      : new Float32Array(this.vertexCount).fill(0.5);
+    (depthAttribute.array as Float32Array).set(perVertex);
+    (cutAttribute.array as Float32Array).set(edgeCells(perVertex, COLS, ROWS, t.near, t.far, t.edgeThreshold));
+    depthAttribute.needsUpdate = true;
+    cutAttribute.needsUpdate = true;
+  }
+}

@@ -1,4 +1,5 @@
 import { SRGBColorSpace, Texture } from "three";
+import { type Grey16, decodeGrey16Png } from "./png16.js";
 
 /**
  * Everything the experience shows or says is data under /content, fetched as
@@ -27,14 +28,24 @@ export interface BookContent {
 }
 
 export interface PlateMeta {
+  id: string;
   title: string;
   artist: string;
   year: number;
-  /** Size of the real canvas. */
+  /** The picture, relative to the plate's folder. No larger than 4096 px on its long side. */
+  image: string;
+  /** Size of the picture as supplied, after any crop. */
   widthCm: number;
   heightCm: number;
   scene: "flat" | "relief" | "world";
-  /** True while plate.jpg is a generated stand-in. */
+  /** The depth map. It must share the picture's framing and proportions. */
+  depth?: {
+    file: string;
+    /** Must be 16. 8-bit depth shows as steps. */
+    bits: number;
+    whiteIsFar: boolean;
+  };
+  /** True while the picture is a generated stand-in. */
   placeholder?: boolean;
 }
 
@@ -42,7 +53,12 @@ export interface Plate {
   id: string;
   meta: PlateMeta;
   texture: Texture;
+  /** Null for a plate with no depth map; it then opens as a flat, wrapped canvas. */
+  depth: Grey16 | null;
 }
+
+/** Largest picture the headset should be asked to hold, pixels on the long side. */
+const MAX_TEXTURE = 4096;
 
 export const contentUrl = (file: string): string => `./content/${file}`;
 
@@ -88,11 +104,12 @@ export async function loadBook(): Promise<BookContent> {
 
 export async function loadPlate(id: string): Promise<Plate> {
   const file = `plates/${id}/meta.json`;
-  const meta = await loadJson(file);
+  const meta = (await loadJson(file)) as PlateMeta;
   requireFields(meta, file, {
     title: "string",
     artist: "string",
     year: "number",
+    image: "string",
     widthCm: "number",
     heightCm: "number",
     scene: "string",
@@ -100,12 +117,44 @@ export async function loadPlate(id: string): Promise<Plate> {
 
   // decode() finishes the JPEG work before the texture is first drawn.
   const image = new Image();
-  image.src = contentUrl(`plates/${id}/plate.jpg`);
-  await image.decode();
+  image.src = contentUrl(`plates/${id}/${meta.image}`);
+  const [depth] = await Promise.all([loadDepth(id, meta), image.decode()]);
 
-  const texture = new Texture(image);
+  let source: HTMLImageElement | HTMLCanvasElement = image;
+  const longSide = Math.max(image.naturalWidth, image.naturalHeight);
+  if (longSide > MAX_TEXTURE) {
+    console.warn(`[content] ${file}: the picture is ${longSide} px on its long side; drawing it at ${MAX_TEXTURE}. Supply it no larger than that.`);
+    const scale = MAX_TEXTURE / longSide;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.naturalWidth * scale);
+    canvas.height = Math.round(image.naturalHeight * scale);
+    canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    source = canvas;
+  }
+
+  const pictureAspect = image.naturalWidth / image.naturalHeight;
+  if (Math.abs(pictureAspect / (meta.widthCm / meta.heightCm) - 1) > 0.02) {
+    console.warn(`[content] ${file}: widthCm and heightCm do not match the picture's proportions (${pictureAspect.toFixed(3)}).`);
+  }
+  if (depth && Math.abs(depth.width / depth.height / pictureAspect - 1) > 0.02) {
+    console.warn(`[content] ${file}: the depth map and the picture have different proportions. They must share the same framing.`);
+  }
+
+  const texture = new Texture(source);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
   texture.needsUpdate = true;
-  return { id, meta: meta as PlateMeta, texture };
+  return { id, meta, texture, depth };
+}
+
+async function loadDepth(id: string, meta: PlateMeta): Promise<Grey16 | null> {
+  if (!meta.depth) return null;
+  if (meta.depth.bits !== 16) {
+    throw new Error(`content/plates/${id}/meta.json: depth must be 16-bit, not ${meta.depth.bits}-bit. Run npm run depth on the source file.`);
+  }
+  const response = await fetch(contentUrl(`plates/${id}/${meta.depth.file}`));
+  if (!response.ok) {
+    throw new Error(`Could not load the depth map for plate "${id}": ${response.status} ${response.statusText}`);
+  }
+  return decodeGrey16Png(await response.arrayBuffer());
 }

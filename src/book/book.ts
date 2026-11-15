@@ -6,15 +6,19 @@ import {
   FrontSide,
   Group,
   MathUtils,
+  type Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Object3D,
   PlaneGeometry,
   SRGBColorSpace,
   type Texture,
+  Vector3,
 } from "three";
 import { BOOK } from "../config.js";
-import type { BookContent, Plate } from "../content/content.js";
+import type { BookContent, PlateMeta } from "../content/content.js";
 import { PinchTarget } from "../platform/pinch.js";
+import { TUNABLES } from "../tunables.js";
 import { bookPosition, bookQuaternion, leafColumns, pageMetrics, pagePoint } from "./geometry.js";
 import type { Line } from "./layout.js";
 import {
@@ -26,7 +30,7 @@ import {
   drawTitlePage,
 } from "./pageCanvas.js";
 import { type PageMaterial, createPageMaterial } from "./pageMaterial.js";
-import { createGlow, createStand } from "./stand.js";
+import { LampLit, createGlow, createStand } from "./stand.js";
 
 /**
  * The open book on its stand.
@@ -36,6 +40,10 @@ import { createGlow, createStand } from "./stand.js";
  *   - the leaf that turns, with the title on its front and the chapter on its back;
  *   - the right page underneath it, which carries the plate.
  *
+ * The plate itself is not drawn here. The book keeps a slot on the right page
+ * that says where the print belongs; the relief (relief.ts) sits in that slot
+ * until it lifts away.
+ *
  * The book only draws and animates. The state machine decides when.
  */
 
@@ -44,6 +52,17 @@ const LEAF_COLUMNS = 28;
 const HOVER_LIFT = 0.065;
 /** The leaf rides this far above the sheets under it, metres. */
 const LEAF_CLEARANCE = 0.001;
+/** The print sits this far above its page, metres. */
+const PRINT_CLEARANCE = 0.0006;
+
+export interface BookActions {
+  /** The right-hand page of the opening spread was pinched. */
+  onTurn: () => void;
+  /** The plate on the page was pinched. */
+  onPlate: () => void;
+  /** The book was pinched while the plate was open. */
+  onClose: () => void;
+}
 
 function pageTexture(canvas: HTMLCanvasElement): CanvasTexture {
   const texture = new CanvasTexture(canvas);
@@ -52,12 +71,21 @@ function pageTexture(canvas: HTMLCanvasElement): CanvasTexture {
   return texture;
 }
 
+const unseen = (): MeshBasicMaterial =>
+  new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+
 export class Book {
   readonly root = new Group();
-  /** Pinch this to turn the page. It covers the whole right-hand page. */
+  /** Pinch to turn the page. It covers the whole right-hand page. */
   readonly turnTarget: PinchTarget;
+  /** Pinch to lift the plate. It covers the print. */
+  readonly plateTarget: PinchTarget;
+  /** Pinch to close the plate. It covers the whole open book. */
+  readonly closeTarget: PinchTarget;
 
   private readonly m = pageMetrics();
+  private readonly lit = new LampLit();
+  private readonly pageMaterials: PageMaterial[] = [];
   private readonly textPage: TextPage;
   private readonly textTexture: CanvasTexture;
   private readonly textMaterial: PageMaterial;
@@ -65,39 +93,48 @@ export class Book {
   private readonly leftBase: Mesh;
   private readonly rightBase: Mesh;
   private readonly cornerGlow: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  private readonly closeGlow: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly openingTextures: Texture[] = [];
+  /** A unit square placed where the print goes: its world matrix is the print's pose. */
+  private readonly plateSlot = new Object3D();
+  private caption: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null;
+  private readonly restPosition = bookPosition();
+  private readonly restQuaternion = bookQuaternion();
 
   private turn = 0;
   private hovered = false;
   private lift = 0;
   private time = 0;
   private bandLine: number | null = null;
+  private closeHint = false;
   private fading: { material: MeshBasicMaterial; opacity: number }[] = [];
 
-  constructor(content: BookContent, onTurn: () => void) {
+  constructor(content: BookContent, actions: BookActions) {
     const { m } = this;
+    const spread = 2 * pagePoint("right", m.width, 0).x;
     this.root.name = "book";
-    this.root.position.copy(bookPosition());
-    this.root.quaternion.copy(bookQuaternion());
+    this.root.position.copy(this.restPosition);
+    this.root.quaternion.copy(this.restQuaternion);
 
-    this.root.add(createStand(2 * pagePoint("right", m.width, 0).x, m.height));
+    this.root.add(createStand(spread, m.height, this.lit));
     this.addCovers();
 
     // Left page of the opening spread.
     const halfTitle = pageTexture(drawHalfTitlePage(content));
-    this.leftBase = this.addPage("left", createPageMaterial(halfTitle));
+    this.leftBase = this.addPage("left", this.paper(halfTitle));
 
-    // Right page under the leaf: blank paper until the plate is printed on it.
-    this.rightBase = this.addPage("right", createPageMaterial(pageTexture(drawBlankPage("left"))));
+    // Right page under the leaf: blank paper, with a slot for the plate.
+    this.rightBase = this.addPage("right", this.paper(pageTexture(drawBlankPage("left"))));
     this.rightBase.visible = false;
+    this.rightBase.add(this.plateSlot);
 
     // The leaf.
     const title = pageTexture(drawTitlePage(content));
     this.textPage = drawTextPage(content);
     this.textTexture = pageTexture(this.textPage.canvas);
-    this.textMaterial = createPageMaterial(this.textTexture, { side: BackSide, flipX: true });
+    this.textMaterial = this.paper(this.textTexture, { side: BackSide, flipX: true });
     this.openingTextures.push(halfTitle, title);
-    this.buildLeaf(createPageMaterial(title, { side: FrontSide }));
+    this.buildLeaf(this.paper(title, { side: FrontSide }));
 
     // The glowing corner.
     this.cornerGlow = createGlow(0.11, 0.11, 0.6, true);
@@ -106,21 +143,36 @@ export class Book {
     this.cornerGlow.rotation.y = -MathUtils.degToRad(BOOK.openingDeg);
     this.root.add(this.cornerGlow);
 
-    // An unseen sheet over the right page takes the pinch, so the target is
-    // the whole page and does not move while the leaf lifts under the pointer.
-    const proxy = new Mesh(
-      new PlaneGeometry(m.width, m.height),
-      new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-    );
-    proxy.name = "turn-target";
-    this.place(proxy, "right", 0.004);
-    this.root.add(proxy);
-    this.turnTarget = new PinchTarget(proxy, {
-      onPinch: onTurn,
+    // Unseen sheets take the pinches, so each target is large and does not
+    // move while what it stands for animates under the pointer.
+    const turnSheet = new Mesh(new PlaneGeometry(m.width, m.height), unseen());
+    turnSheet.name = "turn-target";
+    this.place(turnSheet, "right", 0.004);
+    this.root.add(turnSheet);
+    this.turnTarget = new PinchTarget(turnSheet, {
+      onPinch: actions.onTurn,
       onHover: (hovered) => {
         this.hovered = hovered;
       },
     });
+
+    const plateSheet = new Mesh(new PlaneGeometry(1, 1), unseen());
+    plateSheet.name = "plate-target";
+    plateSheet.position.z = 0.003;
+    this.plateSlot.add(plateSheet);
+    this.plateTarget = new PinchTarget(plateSheet, { onPinch: actions.onPlate, enabled: false });
+
+    const closeSheet = new Mesh(new PlaneGeometry(spread + 0.04, m.height + 0.04), unseen());
+    closeSheet.name = "close-target";
+    closeSheet.position.z = pagePoint("right", m.width, 0).z + 0.02;
+    this.root.add(closeSheet);
+    this.closeTarget = new PinchTarget(closeSheet, { onPinch: actions.onClose, enabled: false });
+
+    // A soft light over the whole book, for when it waits at lap height to be closed.
+    this.closeGlow = createGlow(spread * 1.25, m.height * 1.3, 0);
+    this.closeGlow.position.z = closeSheet.position.z + 0.005;
+    this.closeGlow.visible = false;
+    this.root.add(this.closeGlow);
 
     this.applyLeaf(0);
   }
@@ -157,10 +209,13 @@ export class Book {
     this.textTexture.needsUpdate = true;
   }
 
-  /** Print the plate on the facing page, with its caption. It fades in. */
-  showPlate(plate: Plate): void {
+  /**
+   * Make room on the facing page for a plate: size the slot to the picture's
+   * proportions and print the caption under it.
+   */
+  setPlate(meta: PlateMeta): void {
+    this.clearPlate();
     const { m } = this;
-    const { meta } = plate;
     const width = m.measure;
     const height = (width * meta.heightCm) / meta.widthCm;
     const caption = drawPlateCaption(meta);
@@ -170,21 +225,54 @@ export class Book {
     // Page-local frame: x runs from the spine (-width/2) to the outer edge.
     const x = -m.width / 2 + m.marginInner + m.measure / 2;
 
-    const print = new Mesh(
-      new PlaneGeometry(width, height),
-      new MeshBasicMaterial({ map: plate.texture, transparent: true, opacity: 0 }),
-    );
-    print.name = "plate-print";
-    print.position.set(x, top - height / 2, 0.0006);
+    this.plateSlot.position.set(x, top - height / 2, PRINT_CLEARANCE);
+    this.plateSlot.scale.set(width, height, 1);
 
-    const label = new Mesh(
+    this.caption = new Mesh(
       new PlaneGeometry(width, captionHeight),
       new MeshBasicMaterial({ map: pageTexture(caption.canvas), transparent: true, opacity: 0, depthWrite: false }),
     );
-    label.position.set(x, top - height - gap - captionHeight / 2, 0.0006);
+    this.caption.position.set(x, top - height - gap - captionHeight / 2, PRINT_CLEARANCE);
+    this.rightBase.add(this.caption);
+    this.fading.push({ material: this.caption.material, opacity: 0.92 });
+  }
 
-    this.rightBase.add(print, label);
-    this.fading.push({ material: print.material, opacity: 1 }, { material: label.material, opacity: 0.92 });
+  /** Take the caption away again, when a plate is unloaded. */
+  clearPlate(): void {
+    if (!this.caption) return;
+    this.fading = this.fading.filter((fade) => fade.material !== this.caption?.material);
+    this.caption.removeFromParent();
+    this.caption.geometry.dispose();
+    this.caption.material.map?.dispose();
+    this.caption.material.dispose();
+    this.caption = null;
+  }
+
+  /** World matrix of a unit square lying where the print belongs on the page. */
+  printMatrix(): Matrix4 {
+    this.plateSlot.updateWorldMatrix(true, false);
+    return this.plateSlot.matrixWorld;
+  }
+
+  /** 0 on its stand at reading height, 1 sunk towards the lap and lying flatter. */
+  setLowered(amount: number): void {
+    this.root.position.copy(this.restPosition);
+    this.root.position.y -= TUNABLES.bookDropM * amount;
+    this.root.quaternion
+      .setFromAxisAngle(X_AXIS, -MathUtils.degToRad(TUNABLES.bookTiltDeg) * amount)
+      .premultiply(this.restQuaternion);
+  }
+
+  /** Lamp level: 1 at full brightness. */
+  setLamp(level: number): void {
+    this.lit.set(level);
+    for (const material of this.pageMaterials) material.uniforms.uLight.value = level;
+  }
+
+  /** A soft glow over the book, to say it can be pinched to close the plate. */
+  setCloseHint(on: boolean): void {
+    this.closeHint = on;
+    if (on) this.closeGlow.visible = true;
   }
 
   update(dt: number): void {
@@ -204,6 +292,14 @@ export class Book {
       this.cornerGlow.scale.setScalar(this.hovered ? 1.25 : 1 + 0.08 * pulse);
     }
 
+    if (this.closeGlow.visible) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 1.7);
+      const target = this.closeHint ? 0.16 + 0.1 * pulse : 0;
+      const material = this.closeGlow.material;
+      material.opacity += (target - material.opacity) * ease(3);
+      if (!this.closeHint && material.opacity < 0.005) this.closeGlow.visible = false;
+    }
+
     // The band of light slides to the line being read.
     const band = this.textMaterial.uniforms.uBand.value;
     const strengthTarget = this.bandLine === null ? 0 : 1;
@@ -218,6 +314,12 @@ export class Book {
       fade.material.opacity = Math.min(fade.opacity, fade.material.opacity + dt / 1.2);
     }
     this.fading = this.fading.filter((fade) => fade.material.opacity < fade.opacity);
+  }
+
+  private paper(texture: Texture, options?: Parameters<typeof createPageMaterial>[1]): PageMaterial {
+    const material = createPageMaterial(texture, options);
+    this.pageMaterials.push(material);
+    return material;
   }
 
   /** Put a page-sized sheet on a resting page. `raise` lifts it along the book's Z. */
@@ -238,7 +340,7 @@ export class Book {
 
   private addCovers(): void {
     const { m } = this;
-    const board = new MeshBasicMaterial({ color: 0x2c100d });
+    const board = this.lit.add(new MeshBasicMaterial({ color: 0x2c100d }));
     for (const side of ["left", "right"] as const) {
       const cover = new Mesh(new PlaneGeometry(m.width + 0.014, m.height + 0.02), board);
       this.place(cover, side, -0.004);
@@ -285,3 +387,5 @@ export class Book {
     position.needsUpdate = true;
   }
 }
+
+const X_AXIS = new Vector3(1, 0, 0);

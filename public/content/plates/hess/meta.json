@@ -1,9 +1,16 @@
 {
+  "id": "hess",
   "title": "The Battle of Borodino",
   "artist": "Peter von Hess",
   "year": 1843,
+  "image": "plate.jpg",
   "widthCm": 355,
-  "heightCm": 224,
+  "heightCm": 200,
   "scene": "relief",
+  "depth": {
+    "file": "depth.png",
+    "bits": 16,
+    "whiteIsFar": true
+  },
   "placeholder": true
 }

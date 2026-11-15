@@ -1,0 +1,77 @@
+/**
+ * The numbers worth tuning by eye, in one place.
+ *
+ * Edit a value here while `npm run dev` is running and it applies at once,
+ * without a reload: the relief keeps its state. The same values can be moved
+ * with sliders in the debug panel (add ?debug to the URL).
+ *
+ * Layout that is fixed when the scene is built (the book, the page, the seat)
+ * lives in config.ts instead.
+ */
+export const TUNABLES = {
+  // --- The relief ---------------------------------------------------------
+  /** Distance from the eye to the flat canvas, metres. */
+  D0: 3.0,
+  /** Distances that the nearest and farthest depth map to, metres. */
+  near: 2.4,
+  far: 15,
+  /** Horizontal angle the open relief wraps to, degrees. */
+  coverageDeg: 110,
+  /** A grid cell whose corners differ in distance by more than this ratio is a depth edge. */
+  edgeThreshold: 1.25,
+  /** What to do at a depth edge: "cut" shows the dark room through it, "stretch" smears the paint across. */
+  edgeMode: "cut" as "cut" | "stretch",
+  /** Blur applied to the depth map before use, in depth-map pixels. 0 is none. */
+  blurPx: 1.5,
+  /**
+   * Seen from the seat a depth edge is invisible, so nothing is cut there.
+   * The cut fades in as the eye moves away from the seat, between these two
+   * distances in metres. Each eye is already about 0.03 m off centre.
+   */
+  cutFromM: 0.004,
+  cutFullM: 0.02,
+
+  // --- The sequence, seconds ----------------------------------------------
+  liftSeconds: 2.5,
+  holdSeconds: 6,
+  openSeconds: 4,
+  closeSeconds: 3,
+  returnSeconds: 2,
+
+  // --- The room while the plate is up -------------------------------------
+  /** Lamp brightness once the plate has lifted. 1 is full. */
+  lampDim: 0.3,
+  /** How far the book sinks towards the lap, metres, and how much flatter it lies, degrees. */
+  bookDropM: 0.4,
+  bookTiltDeg: 16,
+
+  // --- Debug --------------------------------------------------------------
+  /** Apply the relief's distances with no wrap, whatever state the plate is in. */
+  depthOnly: false,
+};
+
+export type Tunables = typeof TUNABLES;
+export type TunableKey = keyof Tunables;
+
+const listeners = new Set<() => void>();
+
+/** Calls `listener` after any tunable changes. Returns a function that stops it. */
+export function onTunablesChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function setTunable<K extends TunableKey>(key: K, value: Tunables[K]): void {
+  TUNABLES[key] = value;
+  for (const listener of listeners) listener();
+}
+
+// Hot reload: when this file is saved, copy the new values into the object
+// everything already holds, instead of rebuilding the scene.
+if (import.meta.hot) {
+  import.meta.hot.accept((next) => {
+    if (!next) return;
+    Object.assign(TUNABLES, (next as unknown as { TUNABLES: Tunables }).TUNABLES);
+    for (const listener of listeners) listener();
+  });
+}

@@ -6,18 +6,20 @@
 // Writes, under public/content:
 //   page.wav           silence, as long as the page takes to read aloud
 //   page.timing.json   an even reading pace, one anchor per sentence
-//   plates/<id>/plate.jpg   a plain gradient at the painting's proportions
+//   plates/<id>/plate.jpg   a plain landscape at the painting's proportions
+//   plates/<id>/depth.png   a matching 16-bit depth map
+//   plates/test/            a test plate: bold shapes at three distances
 //
 // Replace each file with the real thing under the same name. Do not run this
 // with --force afterwards: it would overwrite a real recording or scan.
-// The plate image needs macOS `sips` to turn a PNG into a JPEG.
+// The plate images need macOS `sips` to turn a PNG into a JPEG.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { crc32, deflateSync } from "node:zlib";
+import { encodeGrey16Png, encodeRgbPng } from "./lib/png.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const content = path.join(root, "public", "content");
@@ -79,74 +81,141 @@ wav.write("data", 36, "ascii");
 wav.writeUInt32LE(samples, 40);
 write(path.join(content, book.page.audio), wav, `${duration} s of silence`);
 
-// --- Plate image ----------------------------------------------------------
+// --- Plates ---------------------------------------------------------------
+//
+// Each placeholder plate is described once, as "what is at this point of the
+// picture": a colour and a depth. Drawing the colour image and the depth map
+// from the same description keeps them in the same framing, as the real ones
+// must be. Depth runs from 0 (nearest) to 1 (farthest).
 
-function png(width, height, pixelAt) {
-  const raw = Buffer.alloc((width * 3 + 1) * height);
-  for (let y = 0; y < height; y++) {
-    const row = y * (width * 3 + 1);
-    for (let x = 0; x < width; x++) {
-      const [r, g, b] = pixelAt(x / (width - 1), y / (height - 1));
-      raw[row + 1 + x * 3] = r;
-      raw[row + 2 + x * 3] = g;
-      raw[row + 3 + x * 3] = b;
-    }
-  }
-  const chunk = (type, data) => {
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(crc32(body) >>> 0, body.length + 4);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(raw)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const clamp01 = (t) => Math.min(1, Math.max(0, t));
+const smooth = (a, b, t) => {
+  const c = clamp01((t - a) / (b - a));
+  return c * c * (3 - 2 * c);
+};
+
+/** Soft, repeatable blotches, so flat colour looks brushed rather than printed. */
+function brush(u, v) {
+  const wave = (fu, fv, phase) => Math.sin(u * fu + phase) * Math.cos(v * fv - phase * 0.7);
+  return 0.5 * wave(23, 17, 1.3) + 0.3 * wave(61, 47, 4.1) + 0.2 * wave(131, 113, 2.2);
 }
 
-const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const HORIZON = 0.56; // v of the horizon, measured from the top
 
-function makePlate(id) {
+function landscape(u, v) {
+  if (v < HORIZON) {
+    const t = v / HORIZON;
+    return { colour: mix([150, 165, 178], [222, 205, 170], t * t), depth: 1 };
+  }
+  const t = (v - HORIZON) / (1 - HORIZON);
+  return { colour: mix([170, 150, 96], [70, 52, 34], Math.sqrt(t)), depth: 0.82 - 0.66 * t };
+}
+
+/** The `test` plate: a landscape with three bold shapes standing at three distances. */
+function testScene(u, v) {
+  let { colour, depth } = landscape(u, v);
+
+  // Far hills along the horizon.
+  const ridge = HORIZON - 0.05 - 0.03 * Math.sin(u * 9) - 0.015 * Math.sin(u * 23 + 1);
+  if (v > ridge && v < HORIZON) {
+    colour = [96, 112, 128];
+    depth = 0.9;
+  }
+
+  // A pale tent, mid distance.
+  const tent = { x: 0.43, base: 0.74, top: 0.52, half: 0.075 };
+  if (v > tent.top && v < tent.base && Math.abs(u - tent.x) < (tent.half * (v - tent.top)) / (tent.base - tent.top)) {
+    colour = u < tent.x ? [236, 226, 200] : [200, 186, 158];
+    depth = 0.36;
+  }
+
+  // A red block, nearer.
+  if (u > 0.66 && u < 0.86 && v > 0.5 && v < 0.84) {
+    colour = v < 0.56 ? [120, 40, 30] : [168, 58, 40];
+    depth = 0.2;
+  }
+
+  // A dark tree, nearest: a trunk and a round crown.
+  const crown = ((u - 0.2) / 0.13) ** 2 + ((v - 0.4) / 0.2) ** 2;
+  if (crown < 1 || (Math.abs(u - 0.2) < 0.018 && v > 0.5 && v < 0.93)) {
+    colour = crown < 1 ? mix([30, 62, 40], [52, 92, 52], clamp01(1 - crown)) : [48, 34, 24];
+    depth = 0.07;
+  }
+
+  return { colour, depth };
+}
+
+/** The stand-in for a real painting: just sky over ground. */
+function plainScene(u, v) {
+  return landscape(u, v);
+}
+
+function paint(scene) {
+  return (u, v) => {
+    const { colour } = scene(u, v);
+    const shade = 1 + 0.07 * brush(u, v) - 0.3 * ((u - 0.5) ** 2 + (v - 0.5) ** 2);
+    return colour.map((c) => Math.max(0, Math.min(255, Math.round(c * shade))));
+  };
+}
+
+function makePlate(id, scene, meta) {
   const dir = path.join(content, "plates", id);
-  const file = path.join(dir, "plate.jpg");
-  if (existsSync(file) && !force) {
-    console.log(`kept     ${path.relative(root, file)} (already there)`);
+  mkdirSync(dir, { recursive: true });
+
+  const metaFile = path.join(dir, "meta.json");
+  if (meta && (!existsSync(metaFile) || force)) {
+    writeFileSync(metaFile, `${JSON.stringify(meta, null, 2)}\n`);
+    console.log(`wrote    ${path.relative(root, metaFile)}`);
+  }
+  const { widthCm, heightCm } = JSON.parse(readFileSync(metaFile, "utf8"));
+
+  const depthFile = path.join(dir, "depth.png");
+  const depthWidth = 960;
+  const depthHeight = Math.round((depthWidth * heightCm) / widthCm);
+  const depth = new Uint16Array(depthWidth * depthHeight);
+  for (let y = 0; y < depthHeight; y++) {
+    for (let x = 0; x < depthWidth; x++) {
+      depth[y * depthWidth + x] = Math.round(clamp01(scene(x / (depthWidth - 1), y / (depthHeight - 1)).depth) * 65535);
+    }
+  }
+  write(depthFile, encodeGrey16Png(depthWidth, depthHeight, depth), `${depthWidth} x ${depthHeight}, 16-bit, white = far`);
+
+  const imageFile = path.join(dir, "plate.jpg");
+  if (existsSync(imageFile) && !force) {
+    console.log(`kept     ${path.relative(root, imageFile)} (already there)`);
     return;
   }
-  const meta = JSON.parse(readFileSync(path.join(dir, "meta.json"), "utf8"));
-  const width = 1600;
-  const height = Math.round((width * meta.heightCm) / meta.widthCm);
-  // A pale sky over dark ground, with a soft band where a horizon would be.
-  const sky = [196, 190, 170];
-  const haze = [214, 196, 160];
-  const ground = [92, 74, 52];
-  const image = png(width, height, (u, v) => {
-    const base = v < 0.55 ? mix(sky, haze, v / 0.55) : mix(haze, ground, (v - 0.55) / 0.45);
-    const vignette = 1 - 0.25 * ((u - 0.5) ** 2 + (v - 0.5) ** 2) * 2;
-    return base.map((c) => Math.max(0, Math.min(255, Math.round(c * vignette))));
-  });
+  const width = 1920;
+  const height = Math.round((width * heightCm) / widthCm);
   const scratch = mkdtempSync(path.join(tmpdir(), "plate-"));
   try {
     const source = path.join(scratch, "plate.png");
-    writeFileSync(source, image);
-    execFileSync("sips", ["-s", "format", "jpeg", "-s", "formatOptions", "85", source, "--out", file], {
-      stdio: "ignore",
-    });
-    console.log(`wrote    ${path.relative(root, file)} (${width} x ${height} gradient)`);
+    writeFileSync(source, encodeRgbPng(width, height, paint(scene)));
+    execFileSync("sips", ["-s", "format", "jpeg", "-s", "formatOptions", "88", source, "--out", imageFile], { stdio: "ignore" });
+    console.log(`wrote    ${path.relative(root, imageFile)} (${width} x ${height})`);
   } catch (err) {
-    console.error(`could not write ${path.relative(root, file)}: this step needs macOS sips. ${err.message}`);
+    console.error(`could not write ${path.relative(root, imageFile)}: this step needs macOS sips. ${err.message}`);
     process.exitCode = 1;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-makePlate(book.plate);
+const depthEntry = { file: "depth.png", bits: 16, whiteIsFar: true };
+
+makePlate("test", testScene, {
+  id: "test",
+  title: "Test plate",
+  artist: "Placeholder",
+  year: 2026,
+  image: "plate.jpg",
+  widthCm: 355,
+  heightCm: 200,
+  scene: "relief",
+  depth: depthEntry,
+  placeholder: true,
+});
+
+// The book's own plate keeps its hand-written meta.json; only its image and depth are stand-ins.
+if (book.plate !== "test") makePlate(book.plate, plainScene, null);
