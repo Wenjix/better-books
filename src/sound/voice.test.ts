@@ -8,14 +8,30 @@ function fakeAudio() {
     currentTime: 0,
     plays: 0,
     refuse: false,
+    /** When set, play() stays in flight until pause() aborts it, the way a still-loading file does. */
+    defer: false,
+    pending: null as null | { resolve(): void; reject(err: unknown): void },
     play(): Promise<void> {
       audio.plays += 1;
       if (audio.refuse) return Promise.reject(new Error("blocked"));
+      if (audio.defer) {
+        return new Promise<void>((resolve, reject) => {
+          audio.pending = {
+            resolve: () => {
+              audio.paused = false;
+              resolve();
+            },
+            reject,
+          };
+        });
+      }
       audio.paused = false;
       return Promise.resolve();
     },
     pause(): void {
       audio.paused = true;
+      audio.pending?.reject(new Error("interrupted"));
+      audio.pending = null;
     },
   };
   return audio;
@@ -44,6 +60,21 @@ describe("PlateVoice", () => {
     voice.update(false);
     expect(audio.plays).toBe(1);
     voice.setHeld(false);
+    voice.update(false);
+    expect(audio.plays).toBe(2);
+    expect(voice.isPlaying).toBe(true);
+  });
+
+  it("carries on after a hold that lands while play() is still in flight", async () => {
+    const audio = fakeAudio();
+    audio.defer = true;
+    const voice = new PlateVoice(audio);
+    voice.update(false);
+    voice.setHeld(true); // The pause aborts the in-flight play, as a browser's does.
+    await Promise.resolve();
+    await Promise.resolve();
+    voice.setHeld(false);
+    audio.defer = false;
     voice.update(false);
     expect(audio.plays).toBe(2);
     expect(voice.isPlaying).toBe(true);

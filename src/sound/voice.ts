@@ -35,7 +35,10 @@ export class PlateVoice {
     if (this.audio.paused && !this.asked) {
       this.asked = true;
       this.audio.play().catch(() => {
-        this.done = true; // Blocked or missing: this plate stays silent.
+        // A pause that lands while the ask is in flight rejects it just the
+        // same: that was a hold, not a refusal, so it may be asked again.
+        this.asked = false;
+        if (!this.held) this.done = true; // Blocked or missing: this plate stays silent.
       });
     }
   }
