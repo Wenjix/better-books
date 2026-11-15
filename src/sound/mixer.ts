@@ -86,7 +86,20 @@ export class Mixer {
   }
 
   play(sound: InterfaceSound): void {
-    if (this.ctx?.state === "running") playInterface(this.ctx, this.ui, sound);
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (ctx.state === "running") {
+      playInterface(ctx, this.ui, sound);
+      return;
+    }
+    // The first gesture is still bringing the context up: sound when it does,
+    // so the pinch tick and the action it announces are not dropped.
+    void ctx
+      .resume()
+      .then(() => {
+        if (this.present && ctx.state === "running") playInterface(ctx, this.ui, sound);
+      })
+      .catch(() => {});
   }
 
   /** Bring the narration back in gently, after a note closes. */
