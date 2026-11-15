@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { anchorPoint, blurDepth, cellTriangles, closePhases, edgeCells, gridDepthAt, normaliseDepth, reliefDistance, sampleGrid, vertexPoint } from "./math.js";
+import { anchorPoint, blurDepth, cellTriangles, closePhases, edgeCells, foldThenFade, gridDepthAt, normaliseDepth, reliefDistance, sampleGrid, vertexPoint } from "./math.js";
 
 const P = { D0: 3, near: 2.4, far: 15, coverageDeg: 110, widthM: 3.55, heightM: 2 };
 const SPOTS: [number, number, number][] = [
@@ -216,5 +216,22 @@ describe("anchorPoint", () => {
     const p = anchorPoint(0.25, 0.5, grid, 2, 1, 0, 1, P);
     expect(p.z).toBeCloseTo(-P.D0);
     expect(p.x).toBeCloseTo(-0.25 * P.widthM);
+  });
+});
+
+describe("foldThenFade", () => {
+  it("folds first, at full light, then goes dark while flat", () => {
+    expect(foldThenFade(0, 1.5, 0.7)).toEqual({ open: 1, light: 1 });
+    expect(foldThenFade(0.75 / 2.2, 1.5, 0.7).open).toBeCloseTo(0.5);
+    expect(foldThenFade(0.75 / 2.2, 1.5, 0.7).light).toBe(1);
+    expect(foldThenFade(1.5 / 2.2, 1.5, 0.7).open).toBeCloseTo(0);
+    expect(foldThenFade(1.5 / 2.2, 1.5, 0.7).light).toBeCloseTo(1);
+    expect(foldThenFade(1.85 / 2.2, 1.5, 0.7).open).toBe(0);
+    expect(foldThenFade(1.85 / 2.2, 1.5, 0.7).light).toBeCloseTo(0.5);
+    expect(foldThenFade(1, 1.5, 0.7)).toEqual({ open: 0, light: 0 });
+  });
+  it("copes with a fold or a fade of no length", () => {
+    expect(foldThenFade(0.5, 0, 1)).toEqual({ open: 0, light: 0.5 });
+    expect(foldThenFade(1, 1, 0)).toEqual({ open: 0, light: 0 });
   });
 });

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "tower",
+    "u": 0.68,
+    "v": 0.5,
+    "text": "A yellow tower. This note belongs to the second test plate and must never show in the first.",
+    "source": "Placeholder written for the second test plate."
+  },
+  {
+    "id": "lake",
+    "u": 0.3,
+    "v": 0.66,
+    "text": "A lake on the far ground.",
+    "source": "Placeholder written for the second test plate."
+  }
+]

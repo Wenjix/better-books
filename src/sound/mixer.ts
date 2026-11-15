@@ -24,6 +24,9 @@ export class Mixer {
   private ui!: GainNode;
   private narrationElement: HTMLAudioElement | null = null;
   private narrationWired = false;
+  /** Clips spoken inside plates. Each joins the narration bus once. */
+  private readonly voices = new Set<HTMLAudioElement>();
+  private readonly wiredVoices = new WeakSet<HTMLAudioElement>();
   private wind: { stop(): void } | null = null;
   private present = true;
   private ctxOps: Promise<void> = Promise.resolve();
@@ -59,6 +62,12 @@ export class Mixer {
   /** Route the narration clip through the narration bus. */
   attachNarration(element: HTMLAudioElement): void {
     this.narrationElement = element;
+    this.wireNarration();
+  }
+
+  /** Route a plate's own clip through the narration bus too. Safe to call again with the same clip. */
+  attachVoice(element: HTMLAudioElement): void {
+    this.voices.add(element);
     this.wireNarration();
   }
 
@@ -171,12 +180,20 @@ export class Mixer {
   }
 
   private wireNarration(): void {
-    if (!this.ctx || !this.narrationElement || this.narrationWired) return;
-    try {
-      this.ctx.createMediaElementSource(this.narrationElement).connect(this.narrationFade);
-      this.narrationWired = true;
-    } catch {
-      // The clip keeps playing straight to the speakers, outside the mixer.
+    if (!this.ctx) return;
+    const wire = (element: HTMLAudioElement): boolean => {
+      try {
+        this.ctx!.createMediaElementSource(element).connect(this.narrationFade);
+      } catch {
+        // The clip keeps playing straight to the speakers, outside the mixer.
+      }
+      return true;
+    };
+    if (this.narrationElement && !this.narrationWired) this.narrationWired = wire(this.narrationElement);
+    for (const voice of this.voices) {
+      if (this.wiredVoices.has(voice)) continue;
+      this.wiredVoices.add(voice);
+      wire(voice);
     }
   }
 

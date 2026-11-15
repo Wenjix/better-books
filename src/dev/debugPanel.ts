@@ -117,7 +117,7 @@ export function createDebugPanel(world: World, experience: Experience, look: Des
     ["lift", () => experience.liftPlate()],
     ["open", () => experience.openPlate()],
     ["close", () => experience.closePlate()],
-    ["reload plate", () => void experience.setPlate(experience.currentPlateId)],
+    ["reload plate", () => void experience.setPlate(experience.bookPlate)],
   ]);
   toggle("depth only (relief distances, no wrap)", () => TUNABLES.depthOnly, (v) => setTunable("depthOnly", v));
   toggle("stretch at depth edges (instead of cut)", () => TUNABLES.edgeMode === "stretch", (v) => setTunable("edgeMode", v ? "stretch" : "cut"));

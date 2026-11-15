@@ -678,7 +678,8 @@ export class MarksLayer implements Activatable {
     const scene = this.scene;
     if (!scene || this.drawn.length === 0 || (this.appear <= 0 && !force)) return;
     const t = TUNABLES;
-    const key = [scene.open, scene.lift, t.coverageDeg, t.near, t.far, t.D0, t.depthOnly, t.blurPx, t.markDeg, t.markApartDeg].join("|");
+    const shape = scene.shape;
+    const key = [scene.open, scene.lift, shape.coverageDeg, shape.near, shape.far, shape.D0, t.depthOnly, t.blurPx, t.markDeg, t.markApartDeg].join("|");
     if (key === this.layoutKey) return;
     this.layoutKey = key;
 

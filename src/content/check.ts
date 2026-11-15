@@ -1,6 +1,6 @@
 import { countWords } from "../book/layout.js";
 import { parseTiming } from "../book/timing.js";
-import { MAX_TEXTURE, NOTES_PER_PLATE, noteProblems } from "./rules.js";
+import { LINKS_PER_PLATE, MAX_TEXTURE, NOTES_PER_PLATE, linkProblems, noteProblems, shapeProblems } from "./rules.js";
 
 /**
  * Checks everything under public/content before it ships. Run it with
@@ -158,12 +158,33 @@ export function checkContent(source: ContentSource): string[] {
       scene?: string;
       depth?: { file?: string; bits?: number };
       notes?: string;
+      links?: unknown;
+      narration?: unknown;
+      coverageDeg?: unknown;
+      near?: unknown;
+      far?: unknown;
+      d0?: unknown;
     } | null;
     if (meta === undefined) continue;
     if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
       problems.push(`${metaFile}: must be a JSON object.`);
       continue;
     }
+
+    // Where the plate leads, how it hangs and opens, and what is said in it.
+    if (meta.links !== undefined) {
+      if (!Array.isArray(meta.links)) problems.push(`${metaFile}: links must be a list.`);
+      else {
+        if (meta.links.length > LINKS_PER_PLATE) {
+          problems.push(`${metaFile}: ${meta.links.length} links; a plate can have at most ${LINKS_PER_PLATE}.`);
+        }
+        for (const link of meta.links) {
+          for (const problem of linkProblems(link, id, plates)) problems.push(`${metaFile}: ${problem}`);
+        }
+      }
+    }
+    for (const problem of shapeProblems(meta)) problems.push(`${metaFile}: ${problem}`);
+    if (meta.narration !== undefined) referenced(metaFile, "narration", `${dir}/${meta.narration}`, meta.narration);
 
     for (const field of ["title", "artist"] as const) {
       if (typeof (meta as Record<string, unknown>)[field] !== "string") problems.push(`${metaFile}: needs "${field}".`);

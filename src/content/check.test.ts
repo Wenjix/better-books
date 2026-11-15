@@ -164,6 +164,39 @@ describe("checkContent", () => {
     expect(problems((f) => { f["plates.json"] = text({}); })).toMatch(/plates\.json.*list/);
   });
 
+  const withMeta = (change: (meta: Record<string, unknown>) => void) => (f: Record<string, Uint8Array>): void => {
+    const meta = JSON.parse(new TextDecoder().decode(f["plates/a/meta.json"]));
+    change(meta);
+    f["plates/a/meta.json"] = text(meta);
+  };
+  /** A second plate, so that links have somewhere to lead. */
+  const second = (f: Record<string, Uint8Array>): void => {
+    f["plates/b/meta.json"] = text({ id: "b", title: "Q", artist: "Y", year: 1822, image: "plate.jpg", widthCm: 264, heightCm: 210, scene: "relief" });
+    f["plates/b/plate.jpg"] = jpeg(1920, 1527);
+    f["plates.json"] = text({ plates: ["a", "b"] });
+  };
+
+  it("passes a plate that links to another, with its own shape and a clip", () => {
+    expect(problems((f) => {
+      second(f);
+      f["plates/a/voice.wav"] = new Uint8Array([1]);
+      withMeta((m) => { m.links = [{ to: "b", label: "The same day, from the other side." }]; m.coverageDeg = 78; m.narration = "voice.wav"; })(f);
+    })).toBe("");
+  });
+
+  it("fails a link that leads nowhere, has no label, or is one too many", () => {
+    expect(problems(withMeta((m) => { m.links = [{ to: "b", label: "Onward." }]; }))).toMatch(/links.*"b"/);
+    expect(problems((f) => { second(f); withMeta((m) => { m.links = [{ to: "b" }]; })(f); })).toMatch(/label/);
+    expect(problems((f) => { second(f); withMeta((m) => { m.links = [{ to: "b", label: "One." }, { to: "b", label: "Two." }]; })(f); })).toMatch(/2 links/);
+    expect(problems(withMeta((m) => { m.links = "b"; }))).toMatch(/links must be a list/);
+  });
+
+  it("fails a shape override that is out of range, and a clip that is missing", () => {
+    expect(problems(withMeta((m) => { m.coverageDeg = 400; }))).toMatch(/coverageDeg/);
+    expect(problems(withMeta((m) => { m.near = 9; m.far = 4; }))).toMatch(/near/);
+    expect(problems(withMeta((m) => { m.narration = "voice.wav"; }))).toMatch(/narration names "voice.wav", which is missing/);
+  });
+
   it("reports every problem, not just the first", () => {
     const out = checkContent(content((f) => {
       delete f["page.wav"];

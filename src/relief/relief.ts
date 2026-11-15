@@ -12,6 +12,7 @@ import {
 } from "three";
 import { SEAT } from "../config.js";
 import type { Plate } from "../content/content.js";
+import { type PlateShape, plateShape } from "../content/rules.js";
 import { TUNABLES } from "../tunables.js";
 import { anchorPoint, blurDepth, cellTriangles, edgeCells, normaliseDepth, sampleGrid } from "./math.js";
 import { pickSurface } from "./pick.js";
@@ -97,6 +98,7 @@ const VERTEX = /* glsl */ `
 const FRAGMENT = /* glsl */ `
   uniform sampler2D map;
   uniform float uOpacity;
+  uniform float uLight;
   varying vec3 vUvw;
   flat varying float vCut;
 
@@ -104,7 +106,7 @@ const FRAGMENT = /* glsl */ `
     // At a depth edge, fall away to the dark room instead of smearing paint across the gap.
     if (vCut > 0.985) discard;
     vec3 paint = texture2D(map, vUvw.xy / vUvw.z).rgb * (1.0 - smoothstep(0.0, 0.985, vCut));
-    gl_FragColor = vec4(paint, uOpacity);
+    gl_FragColor = vec4(paint * uLight, uOpacity);
     #include <colorspace_fragment>
   }
 `;
@@ -129,8 +131,14 @@ export class Relief implements PlateScene {
   private readonly scratch = new Vector3();
   private readonly pickOrigin = new Vector3();
 
-  constructor(private readonly plate: Plate) {
+  /**
+   * `arriving` is for a plate brought in during a dark moment: it starts
+   * solid and unlit, and the caller raises the light. Otherwise the print
+   * fades in on its page by itself.
+   */
+  constructor(private readonly plate: Plate, options: { arriving?: boolean } = {}) {
     const { meta } = plate;
+    if (options.arriving) this.opacity = 1;
     this.width = meta.widthCm / 100;
     this.height = meta.heightCm / 100;
 
@@ -174,12 +182,13 @@ export class Relief implements PlateScene {
         uDepthOnly: { value: 0 },
         uPage: { value: new Matrix4() },
         uCut: { value: new Vector3() },
-        uOpacity: { value: 0 },
+        uOpacity: { value: this.opacity },
+        uLight: { value: options.arriving ? 0 : 1 },
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       side: DoubleSide,
-      transparent: true,
+      transparent: this.opacity < 1,
     });
 
     this.mesh = new Mesh(geometry, material);
@@ -198,6 +207,20 @@ export class Relief implements PlateScene {
 
   get open(): number {
     return this.mesh.material.uniforms.uOpen.value;
+  }
+
+  get light(): number {
+    return this.mesh.material.uniforms.uLight.value;
+  }
+
+  /** This plate's own numbers where its meta.json sets them, the shared tunables where it does not. */
+  get shape(): PlateShape {
+    return plateShape(this.plate.meta, TUNABLES);
+  }
+
+  /** 0 dark, 1 fully lit. */
+  setLight(amount: number): void {
+    this.mesh.material.uniforms.uLight.value = Math.min(1, Math.max(0, amount));
   }
 
   /** 0 on the page, 1 hanging flat at full size. */
@@ -245,7 +268,7 @@ export class Relief implements PlateScene {
       ROWS,
       depthAmount,
       depthAmount > 0 ? wrapAmount / depthAmount : 0,
-      { D0: t.D0, near: t.near, far: t.far, coverageDeg: t.coverageDeg, widthM: this.width, heightM: this.height },
+      { ...this.shape, widthM: this.width, heightM: this.height },
       out,
     ).add(this.eye);
     if (this.lift < 1) {
@@ -263,7 +286,7 @@ export class Relief implements PlateScene {
       this.pickOrigin.copy(origin).sub(this.eye),
       direction,
       t.depthOnly ? 0 : this.open, // depth alone keeps the flat canvas's directions
-      { D0: t.D0, near: t.near, far: t.far, coverageDeg: t.coverageDeg, widthM: this.width, heightM: this.height },
+      { ...this.shape, widthM: this.width, heightM: this.height },
       (u, v) => {
         this.anchor(u, v, position);
         return Math.hypot(position.x - this.eye.x, position.z - this.eye.z);
@@ -282,14 +305,15 @@ export class Relief implements PlateScene {
   /** Push the tunables into the uniforms, and re-bake the depth if what shapes it changed. */
   private sync(): void {
     const t = TUNABLES;
+    const shape = this.shape;
     const u = this.mesh.material.uniforms;
-    u.uCanvas.value.set(t.D0, this.width, this.height);
-    u.uInverse.value.set(1 / t.near, 1 / t.far);
-    u.uCoverage.value = MathUtils.degToRad(t.coverageDeg);
+    u.uCanvas.value.set(shape.D0, this.width, this.height);
+    u.uInverse.value.set(1 / shape.near, 1 / shape.far);
+    u.uCoverage.value = MathUtils.degToRad(shape.coverageDeg);
     u.uDepthOnly.value = t.depthOnly ? 1 : 0;
     u.uCut.value.set(t.edgeMode === "cut" ? 1 : 0, t.cutFromM, Math.max(t.cutFullM, t.cutFromM + 1e-4));
 
-    const recipe = `${t.blurPx}|${t.edgeThreshold}|${t.near}|${t.far}`;
+    const recipe = `${t.blurPx}|${t.edgeThreshold}|${shape.near}|${shape.far}`;
     if (recipe !== this.baked) {
       this.baked = recipe;
       this.bake();
@@ -308,7 +332,8 @@ export class Relief implements PlateScene {
       : new Float32Array(this.vertexCount).fill(0.5);
     this.vertexDepth = perVertex;
     (depthAttribute.array as Float32Array).set(perVertex);
-    (cutAttribute.array as Float32Array).set(edgeCells(perVertex, COLS, ROWS, t.near, t.far, t.edgeThreshold));
+    const { near, far } = this.shape;
+    (cutAttribute.array as Float32Array).set(edgeCells(perVertex, COLS, ROWS, near, far, t.edgeThreshold));
     depthAttribute.needsUpdate = true;
     cutAttribute.needsUpdate = true;
   }
