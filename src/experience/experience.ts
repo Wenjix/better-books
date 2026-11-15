@@ -509,7 +509,7 @@ export class Experience {
         const state = this.machine.destination;
         if (state === "inside") {
           this.applyLift(1);
-          this.relief.setOpen(1);
+          this.relief?.setOpen(1);
         } else if (state === "plate" && !this.machine.isTransitioning) {
           this.applyLift(1);
         }
@@ -521,7 +521,9 @@ export class Experience {
 
   /** Fetch the book's plate afresh and put it back, so edited files show. For the debug panel. */
   reloadPlate(): Promise<void> {
-    this.cache.keep([]);
+    // The plate on the page still owns its texture: the cache only forgets it,
+    // and its relief frees it when the replacement arrives.
+    this.cache.forget();
     return this.setPlate(this.bookPlateId);
   }
 

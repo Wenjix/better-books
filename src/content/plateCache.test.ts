@@ -55,4 +55,32 @@ describe("PlateCache", () => {
     await cache.prepare("b");
     expect(calls).toEqual(["a", "b", "c", "b"]);
   });
+
+  it("forgets every plate without letting it go, so the scene can fetch afresh", async () => {
+    const { calls, load } = loader();
+    const released: string[] = [];
+    const cache = new PlateCache(load, (plate) => released.push(plate.id));
+    const first = await cache.prepare("a");
+    cache.forget();
+    expect(cache.ready("a")).toBeNull();
+    expect(released).toEqual([]);
+    const second = await cache.prepare("a");
+    expect(second).not.toBe(first);
+    expect(calls).toEqual(["a", "a"]);
+    expect(released).toEqual([]);
+  });
+
+  it("lets go a plate it forgot while it was still on its way", async () => {
+    const released: string[] = [];
+    let resolve!: (plate: { id: string }) => void;
+    const cache = new PlateCache(
+      () => new Promise<{ id: string }>((done) => (resolve = done)),
+      (plate) => released.push(plate.id),
+    );
+    const pending = cache.prepare("a");
+    cache.forget();
+    resolve({ id: "a" });
+    await pending;
+    expect(released).toEqual(["a"]);
+  });
 });

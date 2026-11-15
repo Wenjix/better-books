@@ -42,6 +42,16 @@ export class PlateCache<T> {
     return this.loaded.get(id) ?? null;
   }
 
+  /**
+   * Forget every plate, letting none go: what is still in the scene keeps what it
+   * holds, and frees it itself when it leaves. Plates already on their way are
+   * released when they land.
+   */
+  forget(): void {
+    this.loading.clear();
+    this.loaded.clear();
+  }
+
   /** Keep these plates and let every other one go. */
   keep(ids: readonly string[]): void {
     for (const id of [...this.loading.keys()]) {
