@@ -72,7 +72,11 @@ export class LocalStore {
   }
 
   addOwn(mark: Mark): void {
-    (this.data.own[mark.plate] ??= []).push(mark);
+    const list = this.data.own[mark.plate] ??= [];
+    // A repeat post can come back with the mark already stored: keep one.
+    const at = list.findIndex((m) => m.id === mark.id);
+    if (at >= 0) list[at] = mark;
+    else list.push(mark);
     this.save();
   }
 

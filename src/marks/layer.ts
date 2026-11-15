@@ -444,6 +444,9 @@ export class MarksLayer implements Activatable {
   private pinchSurface(info: PinchInfo): void {
     const scene = this.scene;
     if (!scene || !this.enabled) return;
+    // Marks take a pinch once they have faded in, the same wait the rings keep:
+    // before then a spot can hide a mark just left or one still on its way.
+    if (this.appear < 0.5) return;
     // Anything but a glyph closes the row.
     if (this.picker) {
       this.cancelPicker();
@@ -582,7 +585,8 @@ export class MarksLayer implements Activatable {
     const settle = (kept: Mark | null): void => {
       if (token !== this.loadToken) return; // the plate changed while the post was out
       this.placing = this.placing.filter((m) => m !== provisional);
-      if (kept) this.all.push(kept);
+      // A repeat post returns the mark already here: keep one.
+      if (kept && !this.all.some((m) => m.id === kept.id)) this.all.push(kept);
       this.redraw();
     };
     this.client.post(plate, { u, v, kind }).then(

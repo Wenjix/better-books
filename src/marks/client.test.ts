@@ -182,4 +182,15 @@ describe("MarksClient", () => {
     await expect(marks.post("hess", { u: 0.5, v: 0.5, kind: 1 })).rejects.toThrow(/three/);
     expect(calls.length).toBe(3);
   });
+
+  it("keeps one slot when a repeat post comes back with the mark already stored", async () => {
+    const stored = serverMark("hess.id7");
+    const { marks, store } = client(() => json({ mark: stored }, 200));
+    await marks.post("hess", { u: 0.2, v: 0.3, kind: 4 });
+    // The service answers a same-device, same-point, same-kind repeat with the mark it already stored.
+    const again = await marks.post("hess", { u: 0.2, v: 0.3, kind: 4 });
+    expect(again.id).toBe("hess.id7");
+    expect(store.ownMarks("hess").map((m) => m.id)).toEqual(["hess.id7"]);
+    expect(marks.canMark("hess")).toBe(true);
+  });
 });
