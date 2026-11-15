@@ -27,6 +27,14 @@ const SLIDERS: [key: NumericKey, min: number, max: number, step: number, label: 
   ["lampDim", 0, 1, 0.01, "lamp when lifted"],
   ["bookDropM", 0, 0.5, 0.01, "book drop, m"],
   ["bookTiltDeg", 0, 40, 1, "book tilt, deg"],
+  ["hotspotDelaySeconds", 0, 10, 0.5, "hotspots appear after, s"],
+  ["hotspotRingDeg", 0.5, 4, 0.1, "hotspot ring, deg"],
+  ["hotspotHitDeg", 2, 10, 0.5, "hotspot hit area, deg"],
+  ["noteSeconds", 2, 20, 0.5, "note stays open, s"],
+  ["gainMaster", 0, 1.5, 0.01, "gain: master"],
+  ["gainNarration", 0, 1.5, 0.01, "gain: narration"],
+  ["gainAmbient", 0, 1.5, 0.01, "gain: ambient"],
+  ["gainInterface", 0, 1.5, 0.01, "gain: interface"],
 ];
 
 const STYLE = `
@@ -109,7 +117,7 @@ export function createDebugPanel(world: World, experience: Experience, look: Des
     ["lift", () => experience.liftPlate()],
     ["open", () => experience.openPlate()],
     ["close", () => experience.closePlate()],
-    ["reload plate", () => void experience.setPlate(experience.currentPlateId)],
+    ["reload plate", () => void experience.reloadPlate()],
   ]);
   toggle("depth only (relief distances, no wrap)", () => TUNABLES.depthOnly, (v) => setTunable("depthOnly", v));
   toggle("stretch at depth edges (instead of cut)", () => TUNABLES.edgeMode === "stretch", (v) => setTunable("edgeMode", v ? "stretch" : "cut"));
@@ -149,7 +157,8 @@ export function createDebugPanel(world: World, experience: Experience, look: Des
         ? `relief  ${Number(reliefDraws.toFixed(2))} draw call(s) a frame, ${relief.vertexCount.toLocaleString("en")} vertices\n` +
           `        lift ${relief.lift.toFixed(2)}  open ${relief.open.toFixed(2)}\n`
         : "relief  not loaded\n") +
-      `memory  ${memory.geometries} geometries, ${memory.textures} textures`;
+      `memory  ${memory.geometries} geometries, ${memory.textures} textures\n` +
+      `audio   ${experience.mixer.state}${experience.notes.openNote ? `, note "${experience.notes.openNote.id}" open` : ""}`;
     frames = 0;
     last = now;
   }, 250);

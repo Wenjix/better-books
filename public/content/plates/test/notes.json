@@ -1,0 +1,23 @@
+[
+  {
+    "id": "tree",
+    "u": 0.2,
+    "v": 0.4,
+    "text": "The tree is the nearest thing in this picture. A real note would say what the painter put here, in twenty-five words or fewer.",
+    "source": "Placeholder written for the test plate."
+  },
+  {
+    "id": "tent",
+    "u": 0.43,
+    "v": 0.64,
+    "text": "This tent stands in the middle distance. Pinch anywhere to close a note, or wait eight seconds.",
+    "source": "Placeholder written for the test plate."
+  },
+  {
+    "id": "block",
+    "u": 0.76,
+    "v": 0.67,
+    "text": "A red block, nearer than the tent. Only one note is open at a time.",
+    "source": "Placeholder written for the test plate."
+  }
+]

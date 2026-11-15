@@ -38,12 +38,58 @@ export const TUNABLES = {
   closeSeconds: 3,
   returnSeconds: 2,
 
+  // --- From one plate to the next, seconds ----------------------------------
+  /** The open plate folds flat, goes dark, and the next comes up from dark, holds flat, then opens. */
+  foldSeconds: 1.5,
+  fadeSeconds: 0.7,
+  linkHoldSeconds: 2,
+  /** The ribbon to the next plate appears this long after a plate opens, or at once when a mark is left. */
+  ribbonSeconds: 30,
+  /** How far below straight ahead the ribbon hangs, degrees. */
+  ribbonDropDeg: 14,
+
   // --- The room while the plate is up -------------------------------------
   /** Lamp brightness once the plate has lifted. 1 is full. */
   lampDim: 0.3,
   /** How far the book sinks towards the lap, metres, and how much flatter it lies, degrees. */
   bookDropM: 0.4,
   bookTiltDeg: 16,
+
+  // --- Notes ---------------------------------------------------------------
+  /** Hotspots wait this long after the plate has opened, so they do not compete with the reveal. */
+  hotspotDelaySeconds: 3,
+  /** The visible ring and the unseen area that takes the pinch, degrees across. Hand rays jitter. */
+  hotspotRingDeg: 1.5,
+  hotspotHitDeg: 4,
+  /** A note closes by itself after this long. */
+  noteSeconds: 8,
+  /** Where the note panel hangs, and the widest it may be. */
+  noteDistanceM: 2,
+  noteMaxWidthDeg: 22,
+
+  // --- Marks ---------------------------------------------------------------
+  /** A mark's glyph, degrees across. Its reader's emblem sits beside it at half that. */
+  markDeg: 1.5,
+  /** Marks are never drawn closer together than this, degrees. */
+  markApartDeg: 2,
+  /** Pointing within this many degrees of a mark shows its label. */
+  markHitDeg: 2,
+  /** The row of six glyphs to pick from: each glyph's size, the spacing of their centres, the row's distance. */
+  pickerGlyphDeg: 3.2,
+  pickerPitchDeg: 4.2,
+  pickerDistanceM: 2,
+  /** The row closes by itself after this long. */
+  pickerSeconds: 6,
+
+  // --- Sound ---------------------------------------------------------------
+  gainMaster: 1,
+  gainNarration: 1.0,
+  /** The ambient bed at full opening, before it ducks under narration. */
+  gainAmbient: 0.35,
+  gainInterface: 0.5,
+  /** Shortest and longest wait between distant guns, seconds. */
+  gunMinSeconds: 5,
+  gunMaxSeconds: 14,
 
   // --- Debug --------------------------------------------------------------
   /** Apply the relief's distances with no wrap, whatever state the plate is in. */

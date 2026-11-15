@@ -26,18 +26,36 @@ export type PinchSource = "xr" | "screen";
 export interface PinchInfo {
   /** World-space point on the target that was hit. */
   point: Vector3;
+  /** The pointer's ray in world space: from the hand or controller, or from the eye through the mouse. */
+  ray: { origin: Vector3; direction: Vector3 };
   source: PinchSource;
+  /** Which pointer: one hand's ray, the other's, or the mouse. */
+  pointerId: number;
 }
 
 export interface PinchTargetOptions {
   onPinch: (info: PinchInfo) => void;
   onHover?: (hovered: boolean) => void;
+  /** Called as a pointer moves across the target, for a cursor that follows it. */
+  onMove?: (info: PinchInfo) => void;
+  /** Called when one pointer leaves the target. */
+  onLeave?: (pointerId: number) => void;
+  /** False for a target that fills the view: the mouse pointer does not turn into a hand over it. */
+  handCursor?: boolean;
   /** Defaults to true. */
   enabled?: boolean;
 }
 
 function isScreenPointer(e: ScenePointerEvent): boolean {
   return e.pointerType.startsWith("screen-");
+}
+
+const pinchListeners = new Set<(info: PinchInfo) => void>();
+
+/** Hear about every pinch on any target: for the pinch sound, and to start audio on a gesture. */
+export function onAnyPinch(listener: (info: PinchInfo) => void): () => void {
+  pinchListeners.add(listener);
+  return () => pinchListeners.delete(listener);
 }
 
 /** On a desktop, the mouse pointer turns into a hand over anything that can be pinched. */
@@ -60,6 +78,9 @@ export class PinchTarget {
   readonly object: Object3D;
   private readonly onPinch: (info: PinchInfo) => void;
   private readonly onHover?: (hovered: boolean) => void;
+  private readonly onMove?: (info: PinchInfo) => void;
+  private readonly onLeave?: (pointerId: number) => void;
+  private readonly handCursor: boolean;
   private enabled = false;
   private hoverCount = 0;
   private pending: { pointerId: number; x: number; y: number } | null = null;
@@ -68,6 +89,10 @@ export class PinchTarget {
     this.object = object;
     this.onPinch = options.onPinch;
     this.onHover = options.onHover;
+    this.onMove = options.onMove;
+    this.onLeave = options.onLeave;
+    this.handCursor = options.handCursor ?? true;
+    if (this.onMove) object.addEventListener("pointermove", this.handleMove);
     object.addEventListener("pointerenter", this.handleEnter);
     object.addEventListener("pointerleave", this.handleLeave);
     object.addEventListener("pointerdown", this.handleDown);
@@ -88,7 +113,7 @@ export class PinchTarget {
       this.pending = null;
       if (this.hoverCount > 0) {
         this.hoverCount = 0;
-        countHover(-1);
+        if (this.handCursor) countHover(-1);
         this.onHover?.(false);
       }
     }
@@ -97,6 +122,7 @@ export class PinchTarget {
   dispose(): void {
     this.setEnabled(false);
     const o = this.object;
+    o.removeEventListener("pointermove", this.handleMove);
     o.removeEventListener("pointerenter", this.handleEnter);
     o.removeEventListener("pointerleave", this.handleLeave);
     o.removeEventListener("pointerdown", this.handleDown);
@@ -108,25 +134,46 @@ export class PinchTarget {
     return this.enabled && isShown(this.object);
   }
 
-  private fire(e: ScenePointerEvent, source: PinchSource): void {
-    this.onPinch({ point: e.point.clone(), source });
+  private describe(e: ScenePointerEvent): PinchInfo {
+    // The event's own `ray` is right for a hand or controller but not for the
+    // mouse: there the library leaves its direction pointing straight down -Z.
+    // The ray's origin is right in both cases, and the point that was hit lies
+    // on the ray, so the direction is taken from those two.
+    const origin = e.ray.origin.clone();
+    return {
+      point: e.point.clone(),
+      ray: { origin, direction: e.point.clone().sub(origin).normalize() },
+      source: isScreenPointer(e) ? "screen" : "xr",
+      pointerId: e.pointerId,
+    };
   }
+
+  private fire(e: ScenePointerEvent): void {
+    const info = this.describe(e);
+    for (const listener of pinchListeners) listener(info);
+    this.onPinch(info);
+  }
+
+  private handleMove = (e: ScenePointerEvent): void => {
+    if (this.live()) this.onMove?.(this.describe(e));
+  };
 
   private handleEnter = (): void => {
     if (!this.live()) return;
     this.hoverCount += 1;
     if (this.hoverCount === 1) {
-      countHover(1);
+      if (this.handCursor) countHover(1);
       this.onHover?.(true);
     }
   };
 
   private handleLeave = (e: ScenePointerEvent): void => {
     if (this.pending?.pointerId === e.pointerId) this.pending = null;
+    this.onLeave?.(e.pointerId);
     if (this.hoverCount === 0) return;
     this.hoverCount -= 1;
     if (this.hoverCount === 0) {
-      countHover(-1);
+      if (this.handCursor) countHover(-1);
       this.onHover?.(false);
     }
   };
@@ -137,7 +184,7 @@ export class PinchTarget {
       this.pending = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
       return;
     }
-    this.fire(e, "xr");
+    this.fire(e);
   };
 
   private handleUp = (e: ScenePointerEvent): void => {
@@ -146,7 +193,7 @@ export class PinchTarget {
     this.pending = null;
     if (!this.live() || e.button !== 0) return;
     const travel = Math.hypot(e.clientX - pending.x, e.clientY - pending.y);
-    if (travel <= PINCH.screenSlopPx) this.fire(e, "screen");
+    if (travel <= PINCH.screenSlopPx) this.fire(e);
   };
 
   private handleCancel = (e: ScenePointerEvent): void => {

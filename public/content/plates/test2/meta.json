@@ -1,0 +1,25 @@
+{
+  "id": "test2",
+  "title": "Second test plate",
+  "artist": "Stand-in",
+  "year": 2026,
+  "image": "plate.jpg",
+  "widthCm": 264,
+  "heightCm": 210,
+  "scene": "relief",
+  "depth": {
+    "file": "depth.png",
+    "bits": 16,
+    "whiteIsFar": true
+  },
+  "notes": "notes.json",
+  "links": [
+    {
+      "to": "test",
+      "label": "Back to the first test plate."
+    }
+  ],
+  "coverageDeg": 78,
+  "narration": "voice.wav",
+  "placeholder": true
+}

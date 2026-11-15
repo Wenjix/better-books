@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { blurDepth, cellTriangles, closePhases, edgeCells, normaliseDepth, reliefDistance, sampleGrid, vertexPoint } from "./math.js";
+import { anchorPoint, blurDepth, cellTriangles, closePhases, edgeCells, foldThenFade, gridDepthAt, normaliseDepth, reliefDistance, sampleGrid, vertexPoint } from "./math.js";
 
 const P = { D0: 3, near: 2.4, far: 15, coverageDeg: 110, widthM: 3.55, heightM: 2 };
 const SPOTS: [number, number, number][] = [
@@ -176,5 +176,62 @@ describe("closePhases", () => {
     expect(closePhases(0.6, 3, 2)).toEqual({ open: 0, lift: 1 });
     expect(closePhases(0.8, 3, 2).lift).toBeCloseTo(0.5);
     expect(closePhases(1, 3, 2)).toEqual({ open: 0, lift: 0 });
+  });
+});
+
+describe("gridDepthAt", () => {
+  // A 2 x 1 grid: three vertices in the foot row, three in the head row.
+  const grid = new Float32Array([0, 0.5, 1, 0.2, 0.2, 0.2]);
+  it("returns a vertex's own depth at that vertex", () => {
+    expect(gridDepthAt(grid, 2, 1, 0, 0)).toBe(0);
+    expect(gridDepthAt(grid, 2, 1, 0.5, 0)).toBe(0.5);
+    expect(gridDepthAt(grid, 2, 1, 1, 1)).toBeCloseTo(0.2);
+  });
+  it("blends between vertices", () => {
+    expect(gridDepthAt(grid, 2, 1, 0.25, 0)).toBeCloseTo(0.25);
+    expect(gridDepthAt(grid, 2, 1, 0.5, 0.5)).toBeCloseTo(0.35);
+  });
+  it("clamps a point outside the picture to its edge", () => {
+    expect(gridDepthAt(grid, 2, 1, -2, 0)).toBe(0);
+    expect(gridDepthAt(grid, 2, 1, 9, 0)).toBe(1);
+  });
+});
+
+describe("anchorPoint", () => {
+  const grid = new Float32Array([0, 0.5, 1, 0.2, 0.2, 0.2]);
+  it("takes image coordinates, measured from the top left", () => {
+    // v = 1 is the foot of the picture, which is the grid's first row.
+    const foot = anchorPoint(1, 1, grid, 2, 1, 1, 1, P);
+    expect(foot.length()).toBeCloseTo(reliefDistance(1, P.near, P.far));
+    const head = anchorPoint(1, 0, grid, 2, 1, 1, 1, P);
+    expect(head.length()).toBeCloseTo(reliefDistance(0.2, P.near, P.far));
+    expect(head.y).toBeGreaterThan(foot.y);
+  });
+  it("is the same point the relief's vertices use", () => {
+    const a = anchorPoint(0.5, 1, grid, 2, 1, 0.6, 1, P);
+    const b = vertexPoint(0.5, 0, 0.5, 0.6, 1, P);
+    expect(a.distanceTo(b)).toBeLessThan(1e-9);
+  });
+  it("is on the flat canvas when the plate is closed", () => {
+    const p = anchorPoint(0.25, 0.5, grid, 2, 1, 0, 1, P);
+    expect(p.z).toBeCloseTo(-P.D0);
+    expect(p.x).toBeCloseTo(-0.25 * P.widthM);
+  });
+});
+
+describe("foldThenFade", () => {
+  it("folds first, at full light, then goes dark while flat", () => {
+    expect(foldThenFade(0, 1.5, 0.7)).toEqual({ open: 1, light: 1 });
+    expect(foldThenFade(0.75 / 2.2, 1.5, 0.7).open).toBeCloseTo(0.5);
+    expect(foldThenFade(0.75 / 2.2, 1.5, 0.7).light).toBe(1);
+    expect(foldThenFade(1.5 / 2.2, 1.5, 0.7).open).toBeCloseTo(0);
+    expect(foldThenFade(1.5 / 2.2, 1.5, 0.7).light).toBeCloseTo(1);
+    expect(foldThenFade(1.85 / 2.2, 1.5, 0.7).open).toBe(0);
+    expect(foldThenFade(1.85 / 2.2, 1.5, 0.7).light).toBeCloseTo(0.5);
+    expect(foldThenFade(1, 1.5, 0.7)).toEqual({ open: 0, light: 0 });
+  });
+  it("copes with a fold or a fade of no length", () => {
+    expect(foldThenFade(0.5, 0, 1)).toEqual({ open: 0, light: 0.5 });
+    expect(foldThenFade(1, 1, 0)).toEqual({ open: 0, light: 0 });
   });
 });

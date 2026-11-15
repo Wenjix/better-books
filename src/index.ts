@@ -66,6 +66,7 @@ World.create(container, {
         __plate: {
           world,
           experience,
+          marks: experience.marks,
           seat: world.getSystem(SeatSystem),
           look,
           tunables: { values: TUNABLES, set: setTunable },

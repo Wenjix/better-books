@@ -1,0 +1,215 @@
+import type { Camera, Vector3 } from "three";
+import { TUNABLES } from "../tunables.js";
+import { busGains, nextGunDelay } from "./gains.js";
+import { type InterfaceSound, playGun, playInterface, startWind } from "./synth.js";
+
+/**
+ * All sound goes through here: three buses (narration, ambient, interface)
+ * under one master.
+ *
+ * Nothing exists until the reader's first gesture. Browsers refuse audio
+ * before one, and creating the audio context early only earns a console
+ * warning, so `unlock` builds the whole graph the first time it is called
+ * from a gesture. Before that, every method here quietly does nothing.
+ *
+ * When nobody is present the context is suspended, which silences
+ * everything at once.
+ */
+export class Mixer {
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private narration!: GainNode;
+  private narrationFade!: GainNode;
+  private ambient!: GainNode;
+  private ui!: GainNode;
+  private narrationElement: HTMLAudioElement | null = null;
+  private narrationWired = false;
+  /** Clips spoken inside plates. Each joins the narration bus once. */
+  private readonly voices = new Set<HTMLAudioElement>();
+  private readonly wiredVoices = new WeakSet<HTMLAudioElement>();
+  private wind: { stop(): void } | null = null;
+  private present = true;
+  private ctxOps: Promise<void> = Promise.resolve();
+  private gunTimer = 4;
+  private emitters: Vector3[] = [];
+
+  constructor() {
+    // Any real gesture on the page is enough to start.
+    for (const type of ["pointerdown", "keydown", "touchend"]) {
+      window.addEventListener(type, this.unlock, { capture: true, passive: true });
+    }
+  }
+
+  /** The audio context's state, or "none" before the first gesture. For checks and the debug panel. */
+  get state(): AudioContextState | "none" {
+    return this.ctx?.state ?? "none";
+  }
+
+  /** Call from a user gesture, or soon after one. Safe to call again and again. */
+  readonly unlock = (): void => {
+    if (!this.ctx) {
+      const Context = window.AudioContext;
+      if (!Context) return;
+      try {
+        this.build(new Context());
+      } catch {
+        return; // No audio on this device: the experience carries on silent.
+      }
+    }
+    if (this.present && this.ctx?.state === "suspended") void this.ctx.resume().catch(() => {});
+  };
+
+  /** Route the narration clip through the narration bus. */
+  attachNarration(element: HTMLAudioElement): void {
+    this.narrationElement = element;
+    this.wireNarration();
+  }
+
+  /** Route a plate's own clip through the narration bus too. Safe to call again with the same clip. */
+  attachVoice(element: HTMLAudioElement): void {
+    this.voices.add(element);
+    this.wireNarration();
+  }
+
+  /** Where the distant guns can sound from: world positions inside the canvas. */
+  setEmitters(positions: Vector3[]): void {
+    this.emitters = positions;
+  }
+
+  /** The reader left or came back. Leaving silences everything. */
+  setPresent(present: boolean): void {
+    this.present = present;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    // Suspend and resume return promises: queue them, so a quick leave and
+    // return cannot settle with the context in the wrong state.
+    this.ctxOps = this.ctxOps.then(async () => {
+      if (present !== this.present || present === (ctx.state === "running")) return;
+      try {
+        if (present) await ctx.resume();
+        else await ctx.suspend();
+      } catch {
+        // The context is closing; there is nothing to bring back.
+      }
+    });
+  }
+
+  play(sound: InterfaceSound): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (ctx.state === "running") {
+      playInterface(ctx, this.ui, sound);
+      return;
+    }
+    // The first gesture is still bringing the context up: sound when it does,
+    // so the pinch tick and the action it announces are not dropped. Never while
+    // the reader is away: a resume then would wake the silent bed.
+    if (!this.present) return;
+    void ctx
+      .resume()
+      .then(() => {
+        if (this.present && ctx.state === "running") playInterface(ctx, this.ui, sound);
+      })
+      .catch(() => {});
+  }
+
+  /** Bring the narration back in gently, after a note closes. */
+  fadeNarrationIn(seconds = 0.5): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const gain = this.narrationFade.gain;
+    gain.cancelScheduledValues(ctx.currentTime);
+    gain.setValueAtTime(0, ctx.currentTime);
+    gain.linearRampToValueAtTime(1, ctx.currentTime + seconds);
+  }
+
+  /** Call every frame the reader is present. */
+  update(dt: number, scene: { open: number; narrating: boolean }, camera: Camera): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== "running") return;
+    const t = TUNABLES;
+    const levels = busGains({
+      open: scene.open,
+      narrating: scene.narrating,
+      gains: { narration: t.gainNarration, ambient: t.gainAmbient, interface: t.gainInterface },
+    });
+    const now = ctx.currentTime;
+    this.master.gain.setTargetAtTime(t.gainMaster, now, 0.05);
+    this.narration.gain.setTargetAtTime(levels.narration, now, 0.05);
+    this.ambient.gain.setTargetAtTime(levels.ambient, now, 0.25);
+    this.ui.gain.setTargetAtTime(levels.interface, now, 0.05);
+
+    // The ears follow the head, so the guns stay where they are in the room.
+    const e = camera.matrixWorld.elements;
+    const listener = ctx.listener;
+    if (listener.positionX) {
+      listener.positionX.value = e[12];
+      listener.positionY.value = e[13];
+      listener.positionZ.value = e[14];
+      listener.forwardX.value = -e[8];
+      listener.forwardY.value = -e[9];
+      listener.forwardZ.value = -e[10];
+      listener.upX.value = e[4];
+      listener.upY.value = e[5];
+      listener.upZ.value = e[6];
+    }
+
+    // Distant guns, at uneven intervals, once the plate is well open.
+    if (scene.open > 0.6 && this.emitters.length > 0) {
+      this.gunTimer -= dt;
+      if (this.gunTimer <= 0) {
+        this.gunTimer = nextGunDelay(Math.random, t.gunMinSeconds, t.gunMaxSeconds);
+        this.gun(this.emitters[Math.floor(Math.random() * this.emitters.length)]);
+      }
+    }
+  }
+
+  private build(ctx: AudioContext): void {
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.narration = ctx.createGain();
+    this.narrationFade = ctx.createGain();
+    this.ambient = ctx.createGain();
+    this.ui = ctx.createGain();
+    this.ambient.gain.value = 0;
+    this.narrationFade.connect(this.narration);
+    for (const bus of [this.narration, this.ambient, this.ui]) bus.connect(this.master);
+    this.master.connect(ctx.destination);
+    this.wind = startWind(ctx, this.ambient);
+    this.wireNarration();
+  }
+
+  private wireNarration(): void {
+    if (!this.ctx) return;
+    const wire = (element: HTMLAudioElement): boolean => {
+      try {
+        this.ctx!.createMediaElementSource(element).connect(this.narrationFade);
+      } catch {
+        // The clip keeps playing straight to the speakers, outside the mixer.
+      }
+      return true;
+    };
+    if (this.narrationElement && !this.narrationWired) this.narrationWired = wire(this.narrationElement);
+    for (const voice of this.voices) {
+      if (this.wiredVoices.has(voice)) continue;
+      this.wiredVoices.add(voice);
+      wire(voice);
+    }
+  }
+
+  private gun(position: Vector3): void {
+    const ctx = this.ctx!;
+    const panner = ctx.createPanner();
+    panner.panningModel = "HRTF";
+    panner.distanceModel = "inverse";
+    panner.refDistance = 6;
+    panner.rolloffFactor = 0.6;
+    panner.positionX.value = position.x;
+    panner.positionY.value = position.y;
+    panner.positionZ.value = position.z;
+    panner.connect(this.ambient);
+    playGun(ctx, panner);
+    // The panner has nothing left to play after the gun's tail.
+    setTimeout(() => panner.disconnect(), 3000);
+  }
+}
