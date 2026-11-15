@@ -506,17 +506,28 @@ export class Experience {
    * and geometry are disposed. Resolves when the new plate is on the page.
    */
   setPlate(id: string): Promise<void> {
+    return this.swapPlate(id, true);
+  }
+
+  /**
+   * Fetch a fresh copy of a plate and put it where the old one was. `book`
+   * says whether it also takes the book's page: only the plate printed there
+   * may rewrite `bookPlateId` or the page's painting.
+   */
+  private swapPlate(id: string, book: boolean): Promise<void> {
     this.plateId = id;
-    this.bookPlateId = id;
+    if (book) this.bookPlateId = id;
     const load = (this.loading ?? Promise.resolve())
       .then(() => this.cache.prepare(id))
       .then((plate) => {
         this.detachPlate();
-        this.visits.clear();
+        if (book) this.visits.clear();
         this.attachPlate(plate);
-        this.book.setPlate(plate.meta);
-        this.showMargin();
-        void this.askCount(id);
+        if (book) {
+          this.book.setPlate(plate.meta);
+          this.showMargin();
+          void this.askCount(id);
+        }
         // The reader may have moved on while the plate loaded: pose it for the
         // state it lands in, not always flat on the page. A running lift or
         // close drives the lift itself; an open transition animates the relief
@@ -525,6 +536,9 @@ export class Experience {
         if (state === "inside") {
           this.applyLift(1);
           this.relief?.setOpen(1);
+          // A swap landing inside a settled "inside" gets no enter() call:
+          // its seal, links and clip are set up here instead.
+          if (!this.machine.isTransitioning) this.arriveInside();
         } else if (state === "plate" && !this.machine.isTransitioning) {
           this.applyLift(1);
         }
@@ -534,12 +548,13 @@ export class Experience {
     return load;
   }
 
-  /** Fetch the book's plate afresh and put it back, so edited files show. For the debug panel. */
+  /** Fetch the plate on screen afresh and put it back, so edited files show. For the debug panel. */
   reloadPlate(): Promise<void> {
     // The plate on the page still owns its texture: the cache only forgets it,
-    // and its relief frees it when the replacement arrives.
+    // and its relief frees it when the replacement arrives. Inside a linked
+    // plate the plate on screen is not the book's: the page keeps its own.
     this.cache.forget();
-    return this.setPlate(this.bookPlateId);
+    return this.swapPlate(this.plateId, this.plateId === this.bookPlateId);
   }
 
   /** Jump straight to a state, with no animation. For the ?state= debug parameter. */
