@@ -44,10 +44,14 @@ These stand in for assets that have not been supplied yet. They are original, ge
 | `public/content/page.timing.json` | An even 150 words a minute, one anchor per sentence | Timings taken from the real recording |
 | `public/content/plates/hess/plate.jpg` | A plain landscape at 16:9 | A public-domain scan of Peter von Hess, *The Battle of Borodino* (1843); add its source row to the table above |
 | `public/content/plates/hess/depth.png` | Sky over a ground ramp | The depth map made from that scan, converted with `npm run depth`; name the tool that produced it |
+| `public/content/plates/lejeune/plate.jpg` | A plain landscape at 264:210 | A public-domain scan of Louis-François Lejeune's painting of the battle (1822); add its source row to the table above |
+| `public/content/plates/lejeune/depth.png` | Sky over a ground ramp | The depth map made from that scan, converted with `npm run depth`; name the tool that produced it |
 | `public/content/plates/test/` | A test plate: picture, depth map, meta and three notes, all generated | Nothing. It stays as a test fixture, reachable only with `?plate=test` |
 | `public/content/plates/test2/` | A second test plate: picture, depth map, meta, two notes and two seconds of silence, all generated | Nothing. It stays as a test fixture, reached from `test` by its ribbon |
 | The picture and depth map of any other plate whose `meta.json` says `"placeholder": true` | A plain landscape and a matching depth map at the plate's proportions, drawn from the plate's id | A public-domain scan of the painting and the depth map made from it; add the scan's source row to the table above |
 | Every sound except the narration clip | Synthesised in the browser by `src/sound/synth.ts`: oscillators and filtered noise. No audio files. | Final audio for the wind, the guns and the interface sounds, each with its licence |
+
+`public/content/plates/lejeune/meta.json` gives the canvas as 264 × 210 cm, from the build brief, and a working English title; check both against the scan's source when it arrives.
 
 `public/content/plates/hess/meta.json` holds facts about the painting. Its `widthCm` and `heightCm` are 355 × 200, the size of a 16:9 crop of the 355 × 224 cm canvas as reported; set them to match the real scan once it is cropped, because they set the true scale.
 

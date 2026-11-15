@@ -71,6 +71,7 @@ Everything shown or spoken is a static file under `public/content`. None of it i
 | `plates/<id>/depth.png` | Its depth map, 16-bit greyscale. **Placeholder: sky over a ground ramp.** |
 | `plates/<id>/notes.json` | Its notes, if `meta.json` names the file. |
 | `plates.json` | The ids of the plates that may hold marks. A plate folder that is not listed fails the content check. |
+| `plates/lejeune/` | The second painting, reached from Hess by its ribbon: Louis-François Lejeune's view of the same day. **Placeholder picture and depth.** Squarer than Hess, so it wraps to 78° instead of 110°. |
 | `plates/test/` | A test plate: bold shapes standing at three distances, with a matching depth map and three notes. Its ribbon leads to `test2`. |
 | `plates/test2/` | A second test plate, squarer, with its own shapes, two notes, its own coverage and a silent clip. Its ribbon leads back. |
 
