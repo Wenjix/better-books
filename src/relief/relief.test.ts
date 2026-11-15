@@ -10,6 +10,7 @@ const plate = (): Plate => ({
   notes: [],
   depth: null,
   link: null,
+  kind: "flat",
 });
 
 describe("the relief's shaders", () => {

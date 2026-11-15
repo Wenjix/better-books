@@ -12,7 +12,7 @@ import {
 import { SEAT } from "../config.js";
 import type { Plate } from "../content/content.js";
 import { type PlateShape, plateShape } from "../content/rules.js";
-import { TUNABLES } from "../tunables.js";
+import { TUNABLES, forcedTunables } from "../tunables.js";
 import { anchorPoint, blurDepth, cellTriangles, edgeCells, normaliseDepth, sampleGrid } from "./math.js";
 import { pickSurface } from "./pick.js";
 import type { PlateScene } from "./scene.js";
@@ -217,7 +217,7 @@ export class Relief implements PlateScene {
 
   /** This plate's own numbers where its meta.json sets them, the shared tunables where it does not. */
   get shape(): PlateShape {
-    return plateShape(this.plate.meta, TUNABLES);
+    return plateShape(this.plate.meta, TUNABLES, forcedTunables());
   }
 
   /** 0 dark, 1 fully lit. */

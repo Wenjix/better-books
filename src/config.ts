@@ -1,4 +1,7 @@
-// Every tunable number lives here, so a headset session can be tuned from one file.
+// Layout that is fixed when the scene is built. The numbers worth tuning by
+// eye are in tunables.ts; three of the book's are read from there, so that
+// its reach and its type size can be set from the URL in a headset session.
+import { TUNABLES } from "./tunables.js";
 
 /** The seated viewer. The world is laid out around this eye point, facing -Z. */
 export const SEAT = {
@@ -8,18 +11,24 @@ export const SEAT = {
 
 /** Where the open book rests, relative to the eye. */
 export const BOOK = {
-  /** Metres from the eye to the middle of the spine. */
-  distance: 0.48,
-  /** How far below the eye line the middle of the spine sits, degrees. */
-  pitchDownDeg: 24,
+  /** Metres from the eye to the middle of the spine. Tunable: bookDistanceM. */
+  get distance(): number {
+    return TUNABLES.bookDistanceM;
+  },
+  /** How far below the eye line the middle of the spine sits, degrees. Tunable: bookPitchDeg. */
+  get pitchDownDeg(): number {
+    return TUNABLES.bookPitchDeg;
+  },
   /** How far each page is raised from flat, towards the reader, degrees. */
   openingDeg: 18,
 };
 
 /** The printed page. Lengths are in ems unless the name says otherwise. */
 export const PAGE = {
-  /** Size of one em of page type, metres. */
-  emMetres: 0.0125,
+  /** Size of one em of page type, metres. Tunable: pageEmMm. */
+  get emMetres(): number {
+    return TUNABLES.pageEmMm / 1000;
+  },
   /** Legibility floor: metres of em per metre of viewing distance. */
   minEmPerMetre: 0.024,
   /** Width of the text column. */

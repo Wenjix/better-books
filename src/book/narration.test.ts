@@ -143,6 +143,49 @@ describe("Narration with audio", () => {
   });
 });
 
+describe("Narration.seek", () => {
+  it("moves a paused narration to a place without starting it", async () => {
+    const audio = new FakeAudio();
+    const n = new Narration(timing, audio);
+    n.start();
+    await settle();
+    n.pause();
+    n.seek(6.5);
+    await settle();
+    expect(n.time).toBe(6.5);
+    expect(n.isPlaying).toBe(false);
+    expect(audio.paused).toBe(true);
+    // When it is let go, it carries on from there.
+    n.resume();
+    await settle();
+    expect(audio.currentTime).toBe(6.5);
+    expect(audio.paused).toBe(false);
+  });
+
+  it("moves a playing narration and keeps it playing", async () => {
+    const audio = new FakeAudio();
+    const n = new Narration(timing, audio);
+    n.start();
+    await settle();
+    n.seek(3);
+    await settle();
+    expect(n.isPlaying).toBe(true);
+    expect(audio.currentTime).toBe(3);
+    audio.advance(1);
+    n.update(0.016);
+    expect(n.time).toBe(4);
+  });
+
+  it("keeps inside the clip, and does nothing before the narration has started", () => {
+    const n = new Narration(timing, null);
+    n.seek(5);
+    expect(n.time).toBe(0);
+    n.start();
+    n.seek(99);
+    expect(n.time).toBe(10);
+  });
+});
+
 describe("lineStartTime", () => {
   // Ten one-letter words, three to a line: lines start at words 0, 3, 6 and 9.
   const lines = breakLines(["a b c d e f g h i j"], 5, (t) => t.length);

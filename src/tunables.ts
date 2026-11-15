@@ -3,7 +3,11 @@
  *
  * Edit a value here while `npm run dev` is running and it applies at once,
  * without a reload: the relief keeps its state. The same values can be moved
- * with sliders in the debug panel (add ?debug to the URL).
+ * with sliders in the debug panel (add ?debug=1 to the URL).
+ *
+ * Every one of them can also be set from the URL by its own name, with no
+ * rebuild: ?near=2.1&far=12&coverageDeg=96&openSeconds=3. That is how the
+ * build is tuned on a headset. A number set that way wins over a plate's own.
  *
  * Layout that is fixed when the scene is built (the book, the page, the seat)
  * lives in config.ts instead.
@@ -91,12 +95,74 @@ export const TUNABLES = {
   gunMinSeconds: 5,
   gunMaxSeconds: 14,
 
+  // --- The book, read once when it is built: set these from the URL ---------
+  /** Reach to the book: metres from the eye to the middle of its spine. */
+  bookDistanceM: 0.48,
+  /** How far below the eye line the book sits, degrees. */
+  bookPitchDeg: 24,
+  /** Size of the page type: one em, in millimetres. The whole page scales with it. Keep it at or above 24 mm per metre of reach. */
+  pageEmMm: 12.5,
+
+  // --- The headset's picture ------------------------------------------------
+  /** Size of the headset's framebuffer against its native size. Lower is faster and softer. Read when a session starts. */
+  framebufferScale: 1,
+  /** How strongly the edges of the view are drawn at lower resolution: 0 none, 1 the most. */
+  foveation: 1,
+
   // --- Debug --------------------------------------------------------------
   /** Apply the relief's distances with no wrap, whatever state the plate is in. */
   depthOnly: false,
 };
 
 export type Tunables = typeof TUNABLES;
+
+/** The tunables that are a choice between words, and the words. */
+const CHOICES: Partial<Record<TunableKey, readonly string[]>> = { edgeMode: ["cut", "stretch"] };
+
+/**
+ * Read the tunables a URL sets, by name. A value of the wrong kind is refused
+ * and named, never guessed at. Parameters that are not tunables are left alone.
+ */
+export function readTunables(search: string, defaults: Tunables): { values: Partial<Tunables>; refused: string[] } {
+  const values: Record<string, unknown> = {};
+  const refused: string[] = [];
+  for (const [name, text] of new URLSearchParams(search)) {
+    if (!Object.prototype.hasOwnProperty.call(defaults, name)) continue;
+    const kind = typeof defaults[name as TunableKey];
+    if (kind === "number") {
+      const number = Number(text);
+      if (text.trim() !== "" && Number.isFinite(number)) values[name] = number;
+      else refused.push(name);
+    } else if (kind === "boolean") {
+      if (text === "1" || text === "true") values[name] = true;
+      else if (text === "0" || text === "false") values[name] = false;
+      else refused.push(name);
+    } else if (CHOICES[name as TunableKey]?.includes(text)) {
+      values[name] = text;
+    } else {
+      refused.push(name);
+    }
+  }
+  return { values: values as Partial<Tunables>, refused };
+}
+
+const forced = new Set<string>();
+
+/** The tunables that were set from the URL. A plate's own numbers give way to these. */
+export function forcedTunables(): ReadonlySet<string> {
+  return forced;
+}
+
+/** Apply the tunables a URL sets. Returns the names it took and the names it refused. */
+export function applyUrlTunables(search: string): { applied: string[]; refused: string[] } {
+  const { values, refused } = readTunables(search, TUNABLES);
+  for (const [name, value] of Object.entries(values)) {
+    (TUNABLES as Record<string, unknown>)[name] = value;
+    forced.add(name);
+  }
+  if (Object.keys(values).length > 0) for (const listener of listeners) listener();
+  return { applied: Object.keys(values), refused };
+}
 export type TunableKey = keyof Tunables;
 
 const listeners = new Set<() => void>();

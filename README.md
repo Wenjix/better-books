@@ -2,7 +2,7 @@
 
 An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
 
-Status: **M5, the second plate.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. After a while, or once a mark is left, a ribbon appears low in the view; a pinch on it folds the plate away and brings up another painting of the same day. A pinch on the book closes whichever plate is open. The narration, the plate images, their depth maps and every sound are placeholders.
+Status: **M6, hardening.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. After a while, or once a mark is left, a ribbon appears low in the view; a pinch on it folds the plate away and brings up another painting of the same day. A pinch on the book closes whichever plate is open. The narration, the plate images, their depth maps and every sound are placeholders. Every load now has a deadline and a step down, a visit can be picked up where it was left, and every number worth tuning can be set from the address, for one short session on a borrowed headset: see [`docs/headset-check.md`](docs/headset-check.md).
 
 ## Run it
 
@@ -17,9 +17,11 @@ npm run dev          # https://localhost:8081
 
 | Mode | How | Input |
 | --- | --- | --- |
-| Plain desktop | Open the page. Do nothing else. | Drag to look, click to pinch. |
-| Headset simulator | Open the page on `localhost` and press **Enter VR** (or the simulator's own **Enter XR** pill). | The simulator's on-page hands and controllers. |
-| Real headset | Open the `Network` URL from the dev server in the Quest browser and press **Enter VR**. Not yet tried on a device; expect a certificate warning for the local HTTPS address. | Point and pinch, or a controller trigger. |
+| Plain desktop | Open the page with `?mode=desktop` and press **Enter**. (Without it, on `localhost`, the simulator counts as a headset and **Enter** starts a session.) | Drag to look, click to pinch. |
+| Headset simulator | Open the page on `localhost` and press **Enter**. | The simulator's on-page hands and controllers. |
+| Real headset | Open the `Network` URL from the dev server in the headset's browser and press **Enter**. Not yet tried on a device; expect a certificate warning for the local HTTPS address. | Point and pinch, or a controller trigger. |
+
+The page opens on a plain first page: the title, one line, one **Enter** button. Where a headset is on offer the button starts a session; on a desktop it starts the mouse mode. A browser that cannot draw the book gets one plain sentence in place of the button. When a session ends the first page returns.
 
 The simulator is injected by the dev server only. To see exactly what a visitor without a headset gets:
 
@@ -36,6 +38,8 @@ npm run depth -- <file.exr>   # turn a float EXR depth map into the 16-bit PNG t
 npm run check:content         # fail if the content under public/content breaks a rule
 npm run placeholders # write any placeholder asset that is missing
 npm run third-party  # refresh the dependency tables in THIRD_PARTY.md
+npm run bundle:report         # what is in the first bundle, and where the large packages landed
+npm run release -- status     # what is tagged and whether production is locked (see docs/release.md)
 npm run snapshot -- <site>    # save a deployment's marks and counts as the build's fallback
 npm run marks:purge -- dev    # clear every mark in one circle (see Marks)
 ```
@@ -49,13 +53,57 @@ Add these to the URL. None of them is on by default.
 | `?plate=test` | Load `content/plates/test` instead of the plate `book.json` names. Any plate folder works; no code changes. |
 | `?state=inside` | Start in a state (`book`, `page`, `plate`, `inside`), skipping the animations. |
 | `?open=0.5` | Start inside with the relief this far open, 0 to 1. |
-| `?debug` | Desktop only: a panel with a slider for every tunable, a **depth only** switch, cut or stretch at depth edges, head-offset sliders to see parallax without a headset, and a statistics line (frame rate, draw calls, the relief's draw calls and vertex count, GPU resource counts). |
+| `?debug=1` | The panels. On a desktop: a slider for every tunable, a **depth only** switch, cut or stretch at depth edges, head-offset sliders to see parallax without a headset, and a statistics line. In the headset: a panel up and to the left with frame rate, draw calls, triangles, texture count, where the experience is, and the last three things that went wrong. |
+| `?stats=1` | The frame rate alone, in the headset and on a desktop. |
+| `?mode=desktop` | **Enter** starts the mouse mode even where a headset is on offer. |
+| `?fail=depth` | Make a load fail, to watch the build step down: `image`, `depth`, `audio`, `marks`; commas for several. See below. |
 
-They combine: `https://localhost:8081/?plate=test&state=inside&debug`.
+They combine: `https://localhost:8081/?plate=test&state=inside&debug=1`.
 
 ### Tunables
 
-`src/tunables.ts` holds the numbers worth tuning by eye: the canvas distance `D0`, `near`, `far`, the coverage angle, the depth-edge threshold, the blur, every duration in the lift, hold, open and close sequence, and the fold, dark, hold and ribbon timings between plates. Save the file while `npm run dev` is running and the values apply at once, without a reload. The debug panel moves the same values.
+`src/tunables.ts` holds the numbers worth tuning by eye: the canvas distance `D0`, `near`, `far`, the coverage angle, the depth-edge threshold, the blur, every duration in the lift, hold, open and close sequence, the fold, dark, hold and ribbon timings between plates, the gains, the sizes of rings, marks and glyphs, the book's reach and type size, and the headset's framebuffer scale and foveation.
+
+There are three ways to change one, and none needs a rebuild:
+
+- **From the address**, by its own name: `?near=2.1&far=12&coverageDeg=96&openSeconds=3&framebufferScale=0.8&foveation=0.5`. This is how the build is tuned on a headset. A value of the wrong kind is refused and named on the panel, never guessed at. A number set this way wins over a plate's own, so either plate can be tuned on the spot.
+- **In the file**, while `npm run dev` is running: save it and the values apply at once, without a reload.
+- **With the sliders** of the desktop panel.
+
+The book's reach (`bookDistanceM`), pitch (`bookPitchDeg`) and type size (`pageEmMm`) are read once, when the book is built: set them from the address.
+
+In development the console warns when anything the reader must read or pinch is centred more than 20° from straight ahead (`src/dev/panelCheck.ts`).
+
+## When something fails
+
+Nothing in the build can strand a reader. Every load has a deadline, and a load that fails or runs out of time steps down to less instead of stopping. There is no blank scene and no promise left unhandled.
+
+| What fails | Deadline | What the reader gets | To see it |
+| --- | --- | --- | --- |
+| The book's own files (`book.json`) | 8 s | The first page says the book did not arrive and to reload. | |
+| The book face | 6 s | The pages are set in a system serif. | |
+| The narration's timing file | 8 s | An even pace, so the lit line still moves. | |
+| A plate's picture | 20 s | The reader stays on the page. One quiet line says the plate did not arrive; a pinch there asks again. | `?fail=image` (fails once, so the retry can be seen to work) |
+| A plate's depth map | 12 s | The plate opens flat, with no depth. | `?fail=depth` |
+| A plate's world (splat) | | Its relief; then flat if it has no depth. The world scene is not built, so today every world plate takes this step. | |
+| A plate's notes | 6 s | The plate opens without notes. | |
+| The plate a ribbon leads to | | No ribbon. | |
+| Audio | never waited on | Silence, with the lit line on a timer. | `?fail=audio` |
+| The marks service | 2 s | The snapshot and the marks on this device. | `?fail=marks` |
+
+Each step down is written to the console as one line of information beginning `[step down]`, and kept for the in-headset panel. Anything the page fails to catch is counted there too (`uncaught`), so a run can be shown to have had none (`src/platform/problems.ts`). The fault flags make the failure inside the build, not by breaking a request, so nothing else clutters the console.
+
+## Starting, stopping and picking up again
+
+- **Ready in well under five seconds.** On a connection throttled to 20 Mbps with an empty cache, the production build's book is ready about 0.55 s after the page begins to load, having fetched 0.86 MB. The time is logged (`[boot] The book was ready … ms after the page began to load.`) and kept on `<html data-ready-ms>`.
+- **The first bundle is the book.** The splat renderer is reached only through a dynamic import, by a plate whose scene type is `world` (`src/world/world.ts`). `npm run build` prints where it landed and fails if it is ever in the first bundle. The physics engine the framework carries is not fetched either.
+- **A visit can be continued.** The state, the plate, the narration's position and the plates opened are saved as the reader goes (`borodino-plate-progress`, on the device). After a reload, or after a session ends, the first page offers **Continue** and **Start again**. Continue lands in the same state and plate, with the narration within a second or two of where it was.
+- **Everything stops when nobody is there.** Headset off, system menu, or a hidden tab: the animations, timers and sound all stop, and carry on from the start of the line.
+- **The book waits behind the first page.** Before the reader enters, and after a session ends, nothing in the book moves or sounds. Continue picks the voice up at the same word.
+
+## The seat
+
+The world is built round one seat. The viewer is placed on it when a session starts and whenever the headset reports that its reference space was reset. After that the build watches how far the head has moved across the floor. More than half a metre, and the world is put back under the reader, but only where it cannot be seen: in the dark between plates, or as they come back from an absence at the book. Never while a plate is up or open (`src/platform/drift.ts`).
 
 ## Content
 
@@ -99,7 +147,9 @@ Everything shown or spoken is a static file under `public/content`. None of it i
 
 - `image` and `depth` must share the same framing and proportions. `widthCm` and `heightCm` describe the picture as supplied, after any crop; the flat canvas hangs at that size.
 - The picture should be no larger than 4096 px on its long side. A larger one is drawn at 4096 with a console warning.
-- Depth must be 16-bit. An 8-bit depth map is refused at load, because it shows as steps.
+- Depth must be 16-bit. An 8-bit depth map shows as steps, which is worse than no depth: the plate then opens flat, and the content check fails.
+- `credit` says where the picture came from and why it may be used. It is printed on the credits page. A plate that is no longer a placeholder must have one.
+- `scene` is `relief`, `flat` or `world`. A world plate names its splat in `world.file`; the world scene is not built yet, so such a plate opens as its relief.
 - `links` is where the ribbon inside this plate leads, and the one line it carries (12 words at most). One link is shown; the content check fails a second.
 - `coverageDeg`, `near`, `far` and `d0` are optional. They give this plate its own shape where it should differ from the shared tunables: the angle it wraps to, the distances its depth maps to, and how far away it hangs when flat. A squarer canvas wants a smaller coverage, or it towers over the reader. A value out of range is ignored at load and fails the content check.
 - `narration` is optional: a clip in the plate's folder, spoken once after the plate has opened. It waits for the page's narration to finish, and stops for a note or an absence.
@@ -134,7 +184,8 @@ A ring appears on each point three seconds after the plate has opened. The ring 
 - a picture is larger than 4096 px on its long side, or its proportions do not match `widthCm` and `heightCm`;
 - a depth map is not a 16-bit greyscale PNG, or not in the picture's proportions;
 - the timing file does not match the page text;
-- a plate folder is missing from `plates.json`, or `plates.json` lists a plate with no folder.
+- a plate folder is missing from `plates.json`, or `plates.json` lists a plate with no folder;
+- a picture that is not a placeholder has no `credit`, or a world plate names no world file.
 
 ### Sound
 
@@ -235,7 +286,7 @@ Two things learned from the deployed store. A read of a document over about 1 KB
 
 ### When the service fails
 
-Every request has two seconds. If it fails or runs out of time, the page and the scene use `public/marks-snapshot.json` plus the reader's own marks from the device; if there is no snapshot for the plate, the page says nothing about counts rather than claim there are none. A mark that cannot be posted stays on the device, is shown to its owner, and is tried once more at the next launch. A mark the service refuses outright (a `4xx` other than `429`) is dropped and one line says so.
+Every request has two seconds. If it fails or runs out of time, the page and the scene use `public/marks-snapshot.json` plus the reader's own marks from the device; if there is no snapshot for the plate, the page says nothing about counts rather than claim there are none. A mark that cannot be posted stays on the device, is shown to its owner, and is tried once more at the next launch. A mark the service refuses outright (a `4xx` other than `429`) is dropped and one line says so. A count is never less than what this device itself holds, so the page cannot say nobody has marked a plate this reader has; the device's own marks are a floor, not added on, because a post can be stored and its answer lost.
 
 `npm run snapshot -- https://<deployment>` writes the snapshot from a live deployment and records which circle it came from. A production build ships a snapshot only if it came from `competition`; one from any other circle is emptied at build time with a warning, so marks left while testing can never appear on the judged site. The file in the repository is empty until a snapshot of real marks is taken. For a deployment behind Vercel's protection, set `VERCEL_AUTOMATION_BYPASS_SECRET` first.
 
@@ -268,6 +319,8 @@ Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches th
 - **Never wait on sound.** If the browser blocks audio, or the clip is missing, the page still reads along in silence.
 - **Plate assets load in the page state, never before,** so the opening is not held up by them.
 - **No brand names or logos** in the UI or in shipped assets.
+- **Every load has a deadline and a step down.** A failed or slow load never leaves a blank scene or an unhandled promise; it is noted with `problems.note` and the build carries on with less.
+- **A warning in the console means something of ours.** Expected step downs are written as information, and the one deprecation notice the framework raised is silenced in the build.
 - **Every third-party dependency and asset is listed** in [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 ## Layout
@@ -279,6 +332,7 @@ src/
   tunables.ts              numbers to tune by eye, with hot reload: the relief and the sequence
   experience/
     machine.ts             the state machine
+    progress.ts            where the reader had got to, kept on the device so a visit can be continued
     experience.ts          the states (book, page, plate, inside, between) and what they drive
   relief/
     scene.ts               what the experience needs from the inside of a plate: anchor(u, v) and pick(ray)
@@ -315,7 +369,8 @@ src/
     margin.ts              what the foot of the page says: one row per plate opened
     fonts.ts               the book typeface
   content/
-    content.ts             loads the files under public/content
+    content.ts             loads the files under public/content, with a deadline and a step down for each
+    timeout.ts             the deadlines
     plateCache.ts          plates fetched and decoded ahead of need, kept ready
     rules.ts               the rules content must follow: note length, picture size, links, a plate's own shape
     check.ts               checks a whole content folder against them
@@ -325,16 +380,32 @@ src/
     pinch.ts               PinchTarget: the one interaction
     seat.ts                recentre on session start
     presence.ts            is the viewer there? (headset on, tab visible)
+    drift.ts               has the reader moved off the seat, and may the world be put back under them now?
+    landing.ts             the first page: one button, Continue and Start again, the unsupported message
+    problems.ts            what has gone wrong: step downs, and anything nobody caught
+    xrQuality.ts           the headset's framebuffer scale and foveation, from the tunables
     desktopLook.ts         mouse and touch look when there is no headset
     inputVisuals.ts        local hand models, stand-in controllers
-    enterXr.ts             the Enter VR button and the desktop hint
   dev/
     simulatorCompat.ts     lets the desktop simulator start a session
-    debugOptions.ts        the ?plate, ?state, ?open and ?debug switches
-    debugPanel.ts          the desktop tunables and statistics panel, loaded only with ?debug
+    debugOptions.ts        the ?plate, ?state, ?open, ?debug, ?stats, ?mode and ?fail switches
+    debugPanel.ts          the desktop tunables and statistics panel, loaded only with ?debug=1
+    headsetPanel.ts        the panel seen in the headset: frame rate, draws, textures, the last errors
+    faults.ts              the ?fail= switches
+    panelCheck.ts          warns in development when a panel is centred beyond 20 degrees
+  world/
+    world.ts               the seam for the "world" scene type; the only way to the splat renderer
+  pages/
+    credits.ts             the credits page, made from the content files
+    pages.css              the first page, the credits and the privacy note
   gaussianSplatLoader.ts   from the starter kit, unchanged; not loaded until a splat scene needs it
   gaussianSplatAnimator.ts from the starter kit, unchanged
   uiPanel.ts               from the starter kit: keeps UI drawn over splats
+index.html                 the first page and the 3D view
+credits.html, privacy.html the two plain pages linked from it
+docs/
+  headset-check.md         the ten-minute script for the headset session
+  release.md               tagging the submission and locking production to it
 api/                       the three Vercel functions; each is one line that calls server/vercel.ts
 server/
   serve.ts                 Request in, Response out: environment, same-site check, never an error or a device id out
@@ -351,12 +422,35 @@ scripts/
   depth.mjs                npm run depth: float EXR to 16-bit depth PNG
   make-placeholders.mjs    stand-in narration, plate images and depth maps
   marks-purge.mjs          npm run marks:purge
+  release.mjs              npm run release: status, lock, unlock
   snapshot.mjs             npm run snapshot
   third-party.mjs          generates the tables in THIRD_PARTY.md
-  lib/                     EXR reading, PNG writing, depth statistics and the marks commands' rules, with tests
+  lib/                     EXR reading, PNG writing, depth statistics, the bundle report, the release lock and the marks commands' rules, with tests
 ```
 
 Content goes under the `stage` root if it can be pinched and under `backdrop` if it is heavy and only looked at. Only the stage is raycast.
+
+## How it was built
+
+One author, working with an AI coding assistant. The author wrote the briefs: what each milestone must do, the rules it must keep, and how it is to be accepted. The assistant wrote the code, the tests and these documents to those briefs, ran them, and reported; the author reviewed and merged each milestone as its own pull request. Automated reviewers commented on those pull requests and their findings were checked and fixed. The commit history records which was which.
+
+Nothing was copied from an earlier project. The starting point was a public starter kit, imported at one commit and listed in [`THIRD_PARTY.md`](THIRD_PARTY.md) with what remains of it.
+
+### What is AI-generated
+
+- **The code and documents**, as above.
+- **No picture, depth map, text or sound in the build is AI-generated today.** The plate pictures and depth maps are stand-ins drawn by arithmetic in `scripts/make-placeholders.mjs`; the narration clip is silence; the wind, guns and interface sounds are synthesised from oscillators and filtered noise in `src/sound/synth.ts`; the six glyphs and twelve emblems are line drawings made in code. The page text is Tolstoy in a public-domain translation, abridged.
+- **This list must be brought up to date when the real assets arrive.** If a depth map is made by a model from a scan, or any region of a painting is filled in or extended by one, say so here: which file, which regions, and which tool. The credits page prints each plate's `credit` line, which should say the same.
+
+No AI or third-party content service is called while the book is read. Everything a reader sees or hears is a file in the build.
+
+### The pages around the book
+
+`credits.html` is made from the content files when it is opened: the text and its translation, each painting a reader can reach with its `credit`, and every note with its `source`. `privacy.html` says what is kept on the device and on the server. Both are linked from the first page, and all three carry `noindex`.
+
+### Releasing
+
+Hashed assets under `/assets/` are served with a year-long, immutable cache header; everything is served with `X-Robots-Tag: noindex` (`vercel.json`). Tagging the submission and locking production to it is in [`docs/release.md`](docs/release.md).
 
 ## Credits
 

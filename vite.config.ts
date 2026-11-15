@@ -5,6 +5,8 @@ import { defineConfig, type Plugin } from "vite";
 import mkcert from "vite-plugin-mkcert";
 // @ts-expect-error A plain script module, shared with the marks commands.
 import { snapshotForBuild } from "./scripts/lib/marks.mjs";
+// @ts-expect-error A plain script module, tested on its own.
+import { analyseBundle, bundleReport } from "./scripts/lib/bundle.mjs";
 
 const threePkg = path.resolve(__dirname, "node_modules/three");
 
@@ -77,11 +79,73 @@ function snapshotGuard(): Plugin {
   };
 }
 
+/**
+ * The framework still asks Three.js for its HDR loader by an old name, and
+ * Three.js writes a deprecation warning to the console every time the page
+ * starts. Nothing here loads an HDR image. This hands the framework the same
+ * loader under the old name without the notice, so that a warning in the
+ * console always means something of ours.
+ */
+function quietHdrLoader(): Plugin {
+  return {
+    name: "quiet-hdr-loader",
+    apply: "build",
+    load(id) {
+      if (!id.replace(/\\/g, "/").endsWith("/three/examples/jsm/loaders/RGBELoader.js")) return null;
+      return [
+        'import { HDRLoader } from "./HDRLoader.js";',
+        "class RGBELoader extends HDRLoader {}",
+        "export { RGBELoader };",
+      ].join("\n");
+    },
+  };
+}
+
+/**
+ * After a build, say what a reader downloads before the book can be used and
+ * what waits until it is asked for, and where the large packages landed. The
+ * splat renderer must stay outside the first bundle: it is only for a plate
+ * whose scene type is "world". The report is printed and written to
+ * bundle-report.txt.
+ */
+function bundleReporter(): Plugin {
+  return {
+    name: "bundle-report",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle)
+        .filter((file) => file.type === "chunk")
+        .map((chunk) => ({
+          fileName: chunk.fileName,
+          isEntry: chunk.isEntry,
+          facadeModuleId: chunk.facadeModuleId,
+          imports: chunk.imports,
+          dynamicImports: chunk.dynamicImports,
+          modules: Object.keys(chunk.modules),
+          bytes: Buffer.byteLength(chunk.code),
+        }));
+      const found = analyseBundle(chunks, "index.html", {
+        "SparkJS (splat renderer)": "/@sparkjsdev/spark/",
+        "Three.js": "/node_modules/three/",
+        IWSDK: "/@iwsdk/",
+        "Havok physics": "/@babylonjs/havok/",
+      });
+      const text = bundleReport(found);
+      writeFileSync(path.resolve(__dirname, "bundle-report.txt"), `${text}\n`);
+      console.log(`\n${text}\n`);
+      const spark = found.packages.find((p: { name: string }) => p.name.startsWith("SparkJS"));
+      if (spark?.inFirst) this.error("The splat renderer is in the first bundle. It must be reached only through a dynamic import.");
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     deduplicateThree(),
     marksService(),
     snapshotGuard(),
+    quietHdrLoader(),
+    bundleReporter(),
     mkcert(),
     injectIWER({
       device: "metaQuest3",
@@ -100,7 +164,7 @@ export default defineConfig({
     outDir: "dist",
     sourcemap: process.env.NODE_ENV !== "production",
     target: "esnext",
-    rollupOptions: { input: "./index.html" },
+    rollupOptions: { input: { main: "./index.html", credits: "./credits.html", privacy: "./privacy.html" } },
   },
   esbuild: { target: "esnext" },
   optimizeDeps: {

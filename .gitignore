@@ -141,5 +141,6 @@ vite.config.ts.timestamp-*
 # Local tooling
 .playwright-mcp/
 .marks-dev/
+bundle-report.txt
 .vercel
 .DS_Store
