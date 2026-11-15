@@ -213,6 +213,9 @@ export class Experience {
             announce("plate");
             this.holdTimer = 0;
             this.holdFor = from === "between" ? TUNABLES.linkHoldSeconds : TUNABLES.holdSeconds;
+            // Up from the dark the view still points into the plate just left:
+            // aim it at the new canvas, the way lifting from the page does.
+            if (from === "between") look?.easeTo(0, 0);
           },
           update: (dt) => {
             // A narration cue will replace this timer.
