@@ -54,10 +54,10 @@ export type StateId = "book" | "page" | "plate" | "inside" | "between";
 
 /** Where the reader is going once the open plate has folded and gone dark. */
 interface Journey {
-  /** The plate to have loaded on arrival. */
+  /** The plate to have loaded on arrival. Meaningless when `then` is "bare". */
   to: string;
-  /** Hang it flat and open it, or put it back on the page of the book. */
-  then: "plate" | "page";
+  /** Hang it flat and open it, put it back on the page of the book, or return to the page with no plate at all. */
+  then: "plate" | "page" | "bare";
 }
 
 export interface ExperienceOptions {
@@ -426,6 +426,16 @@ export class Experience {
   private arrive(): void {
     const journey = this.journey;
     if (!journey) return;
+    if (journey.then === "bare") {
+      // No plate could be had: come back to a page without one. The machine is
+      // settled here, so the way back can always start — go() in abandon's
+      // place would be refused mid-fold and leave the reader in the dark.
+      this.journey = null;
+      this.detachPlate();
+      this.book.clearPlate();
+      this.machine.go("page", { duration: TUNABLES.returnSeconds, step: (progress) => this.applyRoom(1 - progress) });
+      return;
+    }
     if (journey.to !== this.plateId || !this.relief) {
       const next = this.cache.ready(journey.to);
       if (!next) return;
@@ -464,10 +474,10 @@ export class Experience {
       }
       return;
     }
-    this.journey = null;
-    this.detachPlate();
-    this.book.clearPlate();
-    this.machine.go("page", { duration: TUNABLES.returnSeconds, step: (progress) => this.applyRoom(1 - progress) });
+    // Even the book's plate is gone. Do not go() here: the fold may still be
+    // running, and a refused transition strands the reader in a dark "between"
+    // with nothing to pinch. `arrive` carries the way back once it settles.
+    this.journey = { to: this.bookPlateId, then: "bare" };
   }
 
   /**
