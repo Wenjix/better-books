@@ -2,7 +2,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
-  GLSL3,
   Matrix4,
   MathUtils,
   Mesh,
@@ -168,9 +167,12 @@ export class Relief implements PlateScene {
     geometry.setIndex(new BufferAttribute(cellTriangles(COLS, ROWS), 1));
 
     const material = new ShaderMaterial({
-      // The shader needs GLSL3: `flat` varyings and `transpose` have no GLSL1
-      // spelling. The version also translates the GLSL1-style calls below.
-      glslVersion: GLSL3,
+      // No glslVersion here, on purpose. Three.js already compiles a
+      // ShaderMaterial as GLSL ES 3.00, which is what `flat` varyings and
+      // `transpose` need, and it supplies `gl_FragColor` for it. Saying GLSL3
+      // tells Three.js the shader declares its own output: it then leaves
+      // `gl_FragColor` out, the fragment shader fails to compile, and the
+      // plate is not drawn at all. relief.test.ts holds this together.
       uniforms: {
         map: { value: plate.texture },
         uEye: { value: new Vector3(0, SEAT.eyeHeight, 0) },
