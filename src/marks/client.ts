@@ -59,26 +59,30 @@ export class MarksClient {
       const r = (await this.ask(`${this.base}/api/plates/${plate}/count${query}`)) as { marks: number; readers: number; newSince: number };
       // Only the reader's marks that the service has: one still held on this device is not in its count.
       const ownSince = this.store.ownMarks(plate).filter((m) => !isLocal(m) && (!since || m.createdAt > since)).length;
-      return { ...this.withHeld(plate, r.marks, r.readers), fresh: since ? returnCount(r.newSince, ownSince) : 0, source: "service" };
+      return { ...this.atLeastOwn(plate, r.marks, r.readers), fresh: since ? returnCount(r.newSince, ownSince) : 0, source: "service" };
     } catch {
       const saved = (await this.snapshot())?.plates[plate];
+      // With neither to go by, the source says so; the numbers are this device's own and nothing more.
       return saved
-        ? { ...this.withHeld(plate, saved.count.marks, saved.count.readers), fresh: 0, source: "snapshot" }
-        : { marks: 0, readers: 0, fresh: 0, source: "none" };
+        ? { ...this.atLeastOwn(plate, saved.count.marks, saved.count.readers), fresh: 0, source: "snapshot" }
+        : { ...this.atLeastOwn(plate, 0, 0), fresh: 0, source: "none" };
     }
   }
 
   /**
-   * A count with the marks still held on this device added in. The service
-   * and the snapshot have never heard of those, and without them the page
-   * could say nobody has marked a plate this very reader has. The reader is
-   * counted once: not again if the service already has a mark of theirs.
+   * A count that is never less than what this device itself holds.
+   *
+   * A mark this reader left may or may not be in the number the service (or
+   * the snapshot) gives: a post can be stored and its answer lost, and the
+   * count does not say whose marks it counted. So the held marks are not
+   * added to it, which could count one twice. They only set a floor: a plate
+   * holds at least this device's marks, and at least one reader if it has
+   * any. That is enough to stop the page saying nobody has marked a plate
+   * this very reader has, and it can never say more than is true.
    */
-  private withHeld(plate: string, marks: number, readers: number): { marks: number; readers: number } {
-    const own = this.store.ownMarks(plate);
-    const held = own.filter(isLocal).length;
-    const known = own.some((m) => !isLocal(m));
-    return { marks: marks + held, readers: readers + (held > 0 && !known ? 1 : 0) };
+  private atLeastOwn(plate: string, marks: number, readers: number): { marks: number; readers: number } {
+    const own = this.store.ownMarks(plate).length;
+    return { marks: Math.max(marks, own), readers: Math.max(readers, own > 0 ? 1 : 0) };
   }
 
   /** The marks in a plate. Ask only once the plate has been opened. */

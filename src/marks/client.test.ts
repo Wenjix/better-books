@@ -175,23 +175,37 @@ describe("MarksClient", () => {
     expect((await listing).marks.map((m) => m.id).sort()).toEqual(["hess.justLeft", "hess.other"]);
   });
 
-  it("counts a mark still held on this device, so the page never says nobody has marked the plate when this reader has", async () => {
+  it("never reports fewer marks than this device itself holds, so the page cannot say nobody has marked a plate this reader has", async () => {
     const { marks, store } = client(() => json({ marks: 0, readers: 0, newSince: 0 }));
     store.addOwn(serverMark("local.abc"));
     expect(await marks.count("hess")).toMatchObject({ marks: 1, readers: 1, source: "service" });
   });
 
-  it("does not count this reader twice when the service already knows them", async () => {
+  it("does not count a mark twice when the service stored it but its answer was lost", async () => {
+    // The post timed out, so the device kept a local copy; the service had stored it all the same.
+    const { marks, store } = client(() => json({ marks: 1, readers: 1, newSince: 0 }));
+    store.addOwn(serverMark("local.lostAnswer"));
+    expect(await marks.count("hess")).toMatchObject({ marks: 1, readers: 1 });
+  });
+
+  it("leaves alone a count that already covers this device's marks", async () => {
     const { marks, store } = client(() => json({ marks: 4, readers: 2, newSince: 0 }));
     store.addOwn(serverMark("hess.sent"));
     store.addOwn(serverMark("local.held"));
-    expect(await marks.count("hess")).toMatchObject({ marks: 5, readers: 2 });
+    expect(await marks.count("hess")).toMatchObject({ marks: 4, readers: 2 });
   });
 
-  it("adds held marks to a snapshot's count in the same way", async () => {
+  it("treats a snapshot's count the same way", async () => {
     const { marks, store } = client((url) => (url.includes("marks-snapshot") ? json(SNAPSHOT) : json({}, 500)));
     store.addOwn(serverMark("local.held"));
-    expect(await marks.count("hess")).toMatchObject({ marks: 10, readers: 5, source: "snapshot" });
+    expect(await marks.count("hess")).toMatchObject({ marks: 9, readers: 4, source: "snapshot" });
+  });
+
+  it("still knows what this device holds when neither the service nor a snapshot can be had", async () => {
+    const { marks, store } = client(() => json({}, 500));
+    store.addOwn(serverMark("local.one"));
+    store.addOwn(serverMark("local.two"));
+    expect(await marks.count("hess")).toEqual({ marks: 2, readers: 1, fresh: 0, source: "none" });
   });
 
   it("refuses a fourth mark on a plate without asking the service", async () => {

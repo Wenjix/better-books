@@ -118,7 +118,7 @@ export class Mixer {
       .catch(() => {});
   }
 
-  /** Bring the narration back in gently, after a note closes. */
+  /** Bring the narration back in from silence over `seconds`: see narrationFadeSeconds for how long, and why. */
   fadeNarrationIn(seconds = 0.5): void {
     const ctx = this.ctx;
     if (!ctx) return;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busGains, nextGunDelay } from "./gains.js";
+import { busGains, narrationFadeSeconds, nextGunDelay } from "./gains.js";
 
 const GAINS = { narration: 1, ambient: 0.35, interface: 0.5 };
 
@@ -29,5 +29,15 @@ describe("nextGunDelay", () => {
     expect(nextGunDelay(() => 0, 5, 14)).toBe(5);
     expect(nextGunDelay(() => 0.5, 5, 14)).toBe(9.5);
     expect(nextGunDelay(() => 0.999, 5, 14)).toBeLessThan(14);
+  });
+});
+
+describe("narrationFadeSeconds", () => {
+  it("brings the voice back gently after a note", () => {
+    expect(narrationFadeSeconds("note")).toBe(0.5);
+  });
+  it("picks the voice up at once after the first page: long enough not to click, too short to swallow a word", () => {
+    expect(narrationFadeSeconds("landing")).toBeGreaterThan(0.01);
+    expect(narrationFadeSeconds("landing")).toBeLessThanOrEqual(0.1);
   });
 });

@@ -24,6 +24,7 @@ import { problems } from "../platform/problems.js";
 import type { Stage } from "../platform/stage.js";
 import { ease, foldThenFade } from "../relief/math.js";
 import { Relief } from "../relief/relief.js";
+import { narrationFadeSeconds } from "../sound/gains.js";
 import { Mixer } from "../sound/mixer.js";
 import { PlateVoice } from "../sound/voice.js";
 import { TUNABLES, onTunablesChange } from "../tunables.js";
@@ -894,9 +895,10 @@ export class Experience {
       // Back after an absence: pick the reading up at the start of the line it stopped in.
       this.narration.resume(lineStartTime(this.timing, this.book.lines, this.narration.time));
     } else {
-      // A note closed: carry on from the same word, brought in gently.
+      // A note closed, or the reader came in from the first page: carry on from the
+      // same word. Gently after a note; at once after the first page.
       this.narration.resume();
-      this.mixer.fadeNarrationIn();
+      this.mixer.fadeNarrationIn(narrationFadeSeconds(reason === "landing" ? "landing" : "note"));
     }
   }
 

@@ -28,3 +28,15 @@ export function busGains(input: { open: number; narrating: boolean; gains: BusGa
 export function nextGunDelay(random: () => number, min: number, max: number): number {
   return min + (max - min) * random();
 }
+
+/**
+ * How long the voice takes to come back in, seconds.
+ *
+ * After a note it returns gently. After the first page (the reader pressed
+ * Continue) it should sound like a simple unpause: a fade long enough to
+ * swallow part of a word would make the pick-up miss the very word it is
+ * meant to carry on from. A few hundredths of a second only stops a click.
+ */
+export function narrationFadeSeconds(after: "note" | "landing"): number {
+  return after === "landing" ? 0.06 : 0.5;
+}
