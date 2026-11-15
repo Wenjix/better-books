@@ -25,5 +25,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "m6-hardening": false
+    }
+  }
 }
