@@ -13,7 +13,8 @@ import {
 import { SEAT } from "../config.js";
 import type { Plate } from "../content/content.js";
 import { TUNABLES } from "../tunables.js";
-import { blurDepth, cellTriangles, edgeCells, normaliseDepth, sampleGrid } from "./math.js";
+import { anchorPoint, blurDepth, cellTriangles, edgeCells, normaliseDepth, sampleGrid } from "./math.js";
+import type { PlateScene } from "./scene.js";
 
 /**
  * The plate as a sheet that can lift off the page, hang flat at its real
@@ -107,7 +108,7 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-export class Relief {
+export class Relief implements PlateScene {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   readonly vertexCount = (COLS + 1) * (ROWS + 1);
   /** Real size of the canvas, metres. */
@@ -121,6 +122,10 @@ export class Relief {
   private readonly depthHeight: number = 0;
   private baked = "";
   private opacity = 0;
+  /** Depth at each vertex as last baked: what the surface on screen is made from. */
+  private vertexDepth: Float32Array = new Float32Array(0);
+  private readonly eye = new Vector3(0, SEAT.eyeHeight, 0);
+  private readonly scratch = new Vector3();
 
   constructor(private readonly plate: Plate) {
     const { meta } = plate;
@@ -219,6 +224,35 @@ export class Relief {
     this.sync();
   }
 
+  /**
+   * World position of a point of the picture, where the surface is right now.
+   * `u` and `v` are image coordinates: u from the left, v from the top, 0 to 1.
+   * This is the vertex shader's arithmetic, done once on the CPU.
+   */
+  anchor(u: number, v: number, out = new Vector3()): Vector3 {
+    const t = TUNABLES;
+    const uniforms = this.mesh.material.uniforms;
+    const depthOnly = t.depthOnly ? 1 : 0;
+    const depthAmount = Math.max(this.open, depthOnly);
+    const wrapAmount = this.open * (1 - depthOnly);
+    anchorPoint(
+      u,
+      v,
+      this.vertexDepth,
+      COLS,
+      ROWS,
+      depthAmount,
+      depthAmount > 0 ? wrapAmount / depthAmount : 0,
+      { D0: t.D0, near: t.near, far: t.far, coverageDeg: t.coverageDeg, widthM: this.width, heightM: this.height },
+      out,
+    ).add(this.eye);
+    if (this.lift < 1) {
+      const onPage = this.scratch.set(u - 0.5, 0.5 - v, 0).applyMatrix4(uniforms.uPage.value);
+      out.lerpVectors(onPage, out, this.lift);
+    }
+    return out;
+  }
+
   dispose(): void {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
@@ -253,6 +287,7 @@ export class Relief {
     const perVertex = this.depth
       ? sampleGrid(blurDepth(this.depth, this.depthWidth, this.depthHeight, t.blurPx), this.depthWidth, this.depthHeight, COLS, ROWS)
       : new Float32Array(this.vertexCount).fill(0.5);
+    this.vertexDepth = perVertex;
     (depthAttribute.array as Float32Array).set(perVertex);
     (cutAttribute.array as Float32Array).set(edgeCells(perVertex, COLS, ROWS, t.near, t.far, t.edgeThreshold));
     depthAttribute.needsUpdate = true;

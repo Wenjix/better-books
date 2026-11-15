@@ -1,5 +1,5 @@
 import { World, createSystem } from "@iwsdk/core";
-import { type Group, Mesh, MeshBasicMaterial, PlaneGeometry } from "three";
+import { Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from "three";
 import { Book } from "../book/book.js";
 import { loadBookFonts } from "../book/fonts.js";
 import { countWords, lineOfWord } from "../book/layout.js";
@@ -7,12 +7,14 @@ import { Narration, lineStartTime } from "../book/narration.js";
 import { parseTiming } from "../book/timing.js";
 import { DESKTOP, SEAT, TURN } from "../config.js";
 import { contentUrl, loadBook, loadJson, loadPlate } from "../content/content.js";
+import { Notes } from "../notes/notes.js";
 import type { DesktopLookSystem } from "../platform/desktopLook.js";
-import { PinchTarget } from "../platform/pinch.js";
+import { PinchTarget, onAnyPinch } from "../platform/pinch.js";
 import { Presence } from "../platform/presence.js";
 import type { Stage } from "../platform/stage.js";
 import { closePhases, ease } from "../relief/math.js";
 import { Relief } from "../relief/relief.js";
+import { Mixer } from "../sound/mixer.js";
 import { TUNABLES, onTunablesChange } from "../tunables.js";
 import { StateMachine } from "./machine.js";
 
@@ -23,10 +25,11 @@ import { StateMachine } from "./machine.js";
  *   page    The page has turned. The chapter is read aloud; the plate is on the facing page.
  *   plate   The plate has lifted off the page and hangs flat at its real size.
  *   inside  The plate has opened into a relief round the viewer. The book waits at lap height.
+ *           A few rings glow on details of the painting; a pinch on one opens its note.
  *
  * Between them run timed transitions: the page turn, the lift, the opening,
  * and the close (the relief folds flat, then the canvas returns to the page).
- * Notes, marks and the second plate are not built yet.
+ * Marks and the second plate are not built yet.
  */
 export type StateId = "book" | "page" | "plate" | "inside";
 
@@ -43,13 +46,30 @@ function announce(state: StateId): void {
 /** A frame longer than this is a pause (a hidden tab, a headset coming off), not time passing. */
 const LONGEST_FRAME = 0.1;
 
+/** Points of the picture the distant guns sound from: along the horizon, inside the canvas. */
+const GUN_POINTS: [u: number, v: number][] = [
+  [0.22, 0.5],
+  [0.55, 0.52],
+  [0.82, 0.5],
+];
+const GUN_DISTANCE = 12;
+
+/** Why the narration is being held. It carries on only when no reason is left. */
+type Hold = "absent" | "note";
+
 export class Experience {
   readonly machine: StateMachine<StateId>;
   /** The plate that is loaded, if any. */
   relief: Relief | null = null;
 
+  /** The rings and note panel inside the plate. */
+  readonly notes: Notes;
+
   private session: XRSession | null = null;
-  private pausedForAbsence = false;
+  private readonly holds = new Set<Hold>();
+  private heldNarration = false;
+  private readonly eye = new Vector3(0, SEAT.eyeHeight, 0);
+  private readonly gunPositions = GUN_POINTS.map(() => new Vector3());
   private holdTimer = 0;
   /** How open the relief was when the close began, so a half-open one folds from where it is. */
   private closeFrom = 1;
@@ -67,9 +87,26 @@ export class Experience {
     readonly presence: Presence,
     private readonly timing: ReturnType<typeof parseTiming>,
     private readonly look: DesktopLookSystem | undefined,
+    readonly mixer: Mixer,
     plateId: string,
   ) {
     this.plateId = plateId;
+
+    this.notes = new Notes({
+      // A note stops the voice; the ambient bed carries on under it.
+      onOpen: () => {
+        mixer.play("note");
+        this.hold("note");
+      },
+      onClose: () => this.release("note"),
+    });
+    stage.stage.add(this.notes.root);
+
+    // Every pinch ticks, and any pinch is a gesture that may start the audio.
+    onAnyPinch(() => {
+      mixer.unlock();
+      mixer.play("pinch");
+    });
 
     this.canvasSheet = new Mesh(
       new PlaneGeometry(1, 1),
@@ -93,7 +130,7 @@ export class Experience {
             if (from !== "book") return;
             book.releaseOpeningPages();
             narration.start();
-            if (!presence.isPresent) this.absent();
+            if (!presence.isPresent) this.hold("absent");
             // Plate assets load now, never before: the opening must not wait for them.
             void this.setPlate(this.plateId);
           },
@@ -114,7 +151,7 @@ export class Experience {
           },
         },
         inside: {
-          targets: [book.closeTarget],
+          targets: [book.closeTarget, this.notes],
           enter: () => {
             announce("inside");
             book.setCloseHint(true);
@@ -127,7 +164,11 @@ export class Experience {
       "book",
     );
 
-    presence.onChange((present) => (present ? this.returned() : this.absent()));
+    presence.onChange((present) => {
+      mixer.setPresent(present);
+      if (present) this.release("absent");
+      else this.hold("absent");
+    });
 
     // A tunable changed (the debug panel, or a hot reload): re-pose what is already lifted.
     onTunablesChange(() => {
@@ -156,6 +197,8 @@ export class Experience {
     const audio = new Audio(contentUrl(content.page.audio));
     audio.preload = "auto";
     const narration = new Narration(timing, audio);
+    const mixer = new Mixer();
+    mixer.attachNarration(audio);
 
     let experience: Experience | null = null;
     const book = new Book(content, {
@@ -173,6 +216,7 @@ export class Experience {
       new Presence(document),
       timing,
       look,
+      mixer,
       options.plateId ?? content.plate,
     );
     return experience;
@@ -195,16 +239,24 @@ export class Experience {
       // Keep the skip target where the flat canvas hangs, whatever the tunables say.
       this.canvasSheet.position.set(0, SEAT.eyeHeight, -TUNABLES.D0);
       this.canvasSheet.scale.set(relief.width, relief.height, 1);
+      // The guns sound from fixed points of the picture, well beyond it.
+      GUN_POINTS.forEach(([u, v], i) => {
+        relief.anchor(u, v, this.gunPositions[i]).sub(this.eye).setLength(GUN_DISTANCE).add(this.eye);
+      });
     }
+    this.notes.update(step);
+    this.mixer.setEmitters(relief ? this.gunPositions : []);
+    this.mixer.update(step, { open: relief?.open ?? 0, narrating: this.narration.isPlaying }, this.world.camera);
   }
 
   // --- The page turn --------------------------------------------------------
 
   turnPage(): void {
-    this.machine.go("page", {
+    const started = this.machine.go("page", {
       duration: TURN.seconds,
       step: (progress) => this.book.setTurn(progress),
     });
+    if (started) this.mixer.play("pageTurn");
   }
 
   // --- The plate ------------------------------------------------------------
@@ -216,17 +268,21 @@ export class Experience {
       duration: TUNABLES.liftSeconds,
       step: (progress) => this.applyLift(progress),
     });
-    if (started) this.look?.easeTo(0, 0);
+    if (started) {
+      this.look?.easeTo(0, 0);
+      this.mixer.play("lift");
+    }
   }
 
   /** Plate to inside: the flat canvas opens into depth and wraps round the viewer. */
   openPlate(): void {
     const relief = this.relief;
     if (!relief) return;
-    this.machine.go("inside", {
+    const started = this.machine.go("inside", {
       duration: TUNABLES.openSeconds,
       step: (progress) => relief.setOpen(ease(progress)),
     });
+    if (started) this.mixer.play("open");
   }
 
   /** Inside to page: the relief folds flat, then the canvas goes back to its page. */
@@ -259,6 +315,7 @@ export class Experience {
         this.relief = new Relief(plate);
         this.stage.backdrop.add(this.relief.mesh);
         this.book.setPlate(plate.meta);
+        this.notes.setPlate(this.relief, plate.notes);
         // The reader may have moved on while the plate loaded: pose it for the
         // state it lands in, not always flat on the page. A running lift or
         // close drives the lift itself; an open transition animates the relief
@@ -294,6 +351,7 @@ export class Experience {
   }
 
   private unloadPlate(): void {
+    this.notes.setPlate(null, []);
     this.relief?.dispose();
     this.relief = null;
     this.book.clearPlate();
@@ -311,20 +369,29 @@ export class Experience {
     this.book.setLamp(1 - (1 - TUNABLES.lampDim) * amount);
   }
 
-  // --- Presence -------------------------------------------------------------
+  // --- Holding the narration -------------------------------------------------
 
-  /** The viewer has gone: stop the voice where it is. */
-  private absent(): void {
-    if (!this.narration.isPlaying) return;
-    this.narration.pause();
-    this.pausedForAbsence = true;
+  /** Stop the voice where it is, for a reason. It stays stopped until every reason is gone. */
+  private hold(reason: Hold): void {
+    if (this.holds.size === 0 && this.narration.isPlaying) {
+      this.narration.pause();
+      this.heldNarration = true;
+    }
+    this.holds.add(reason);
   }
 
-  /** The viewer is back: pick the reading up at the start of the line it stopped in. */
-  private returned(): void {
-    if (!this.pausedForAbsence) return;
-    this.pausedForAbsence = false;
-    this.narration.resume(lineStartTime(this.timing, this.book.lines, this.narration.time));
+  /** A reason to hold has gone. If it was the last, the voice carries on. */
+  private release(reason: Hold): void {
+    if (!this.holds.delete(reason) || this.holds.size > 0 || !this.heldNarration) return;
+    this.heldNarration = false;
+    if (reason === "absent") {
+      // Back after an absence: pick the reading up at the start of the line it stopped in.
+      this.narration.resume(lineStartTime(this.timing, this.book.lines, this.narration.time));
+    } else {
+      // A note closed: carry on from the same word, brought in gently.
+      this.narration.resume();
+      this.mixer.fadeNarrationIn();
+    }
   }
 
   /** Tell Presence about the headset session as it starts and ends. */
@@ -334,7 +401,10 @@ export class Experience {
     this.session = session;
     this.presence.attachSession(session);
     // A pinch in the headset is a user gesture; use it to start audio the browser held back.
-    session?.addEventListener("select", () => this.narration.retryAudio());
+    session?.addEventListener("select", () => {
+      this.mixer.unlock();
+      this.narration.retryAudio();
+    });
   }
 }
 

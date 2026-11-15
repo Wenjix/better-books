@@ -210,3 +210,45 @@ export function ease(t: number): number {
   const c = Math.min(1, Math.max(0, t));
   return c * c * c * (c * (c * 6 - 15) + 10);
 }
+
+/**
+ * Depth at a point of the picture, read from the per-vertex depths the relief
+ * is drawn with, so it agrees with the surface on screen. `u` runs left to
+ * right and `vUp` from the foot of the picture to its head.
+ */
+export function gridDepthAt(vertexDepth: Float32Array, cols: number, rows: number, u: number, vUp: number): number {
+  const x = Math.min(1, Math.max(0, u)) * cols;
+  const y = Math.min(1, Math.max(0, vUp)) * rows;
+  const i = Math.min(cols - 1, Math.floor(x));
+  const j = Math.min(rows - 1, Math.floor(y));
+  const tx = x - i;
+  const ty = y - j;
+  const across = cols + 1;
+  const a = vertexDepth[j * across + i];
+  const b = vertexDepth[j * across + i + 1];
+  const c = vertexDepth[(j + 1) * across + i];
+  const d = vertexDepth[(j + 1) * across + i + 1];
+  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+}
+
+/**
+ * Where a point of the picture is in space, relative to the eye.
+ *
+ * `u` and `v` are image coordinates, as you would read them off the picture
+ * in an image editor: u from the left edge, v from the TOP edge, both 0 to 1.
+ * Notes and marks are stored this way.
+ */
+export function anchorPoint(
+  u: number,
+  v: number,
+  vertexDepth: Float32Array,
+  cols: number,
+  rows: number,
+  open: number,
+  wrap: number,
+  p: ReliefParams,
+  out = new Vector3(),
+): Vector3 {
+  const vUp = 1 - v;
+  return vertexPoint(u, vUp, gridDepthAt(vertexDepth, cols, rows, u, vUp), open, wrap, p, out);
+}

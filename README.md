@@ -2,7 +2,7 @@
 
 An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
 
-Status: **M2, plate and relief.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. A pinch on the book closes it again. The narration, the plate images and their depth maps are placeholders. Notes, marks and the second plate are not built yet.
+Status: **M3, notes and sound.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. Wind, distant guns and interface sounds play through one mixer. A pinch on the book closes the plate. The narration, the plate images, their depth maps and every sound are placeholders. Marks and the second plate are not built yet.
 
 ## Run it
 
@@ -33,6 +33,7 @@ Other scripts:
 npm test             # unit tests for the logic and the offline scripts
 npm run typecheck    # tsc, no output
 npm run depth -- <file.exr>   # turn a float EXR depth map into the 16-bit PNG the build reads
+npm run check:content         # fail if the content under public/content breaks a rule
 npm run placeholders # write any placeholder asset that is missing
 npm run third-party  # refresh the dependency tables in THIRD_PARTY.md
 ```
@@ -66,7 +67,8 @@ Everything shown or spoken is a static file under `public/content`. Nothing is f
 | `plates/<id>/meta.json` | The plate: see the contract below. |
 | `plates/<id>/plate.jpg` | The painting. **Placeholder: a plain landscape.** |
 | `plates/<id>/depth.png` | Its depth map, 16-bit greyscale. **Placeholder: sky over a ground ramp.** |
-| `plates/test/` | A test plate: bold shapes standing at three distances, with a matching depth map. |
+| `plates/<id>/notes.json` | Its notes, if `meta.json` names the file. |
+| `plates/test/` | A test plate: bold shapes standing at three distances, with a matching depth map and three notes. |
 
 `npm run placeholders` regenerates any placeholder that is missing. It never overwrites a file unless you pass `--force`.
 
@@ -82,13 +84,42 @@ Everything shown or spoken is a static file under `public/content`. Nothing is f
   "widthCm": 355,
   "heightCm": 200,
   "scene": "relief",
-  "depth": { "file": "depth.png", "bits": 16, "whiteIsFar": true }
+  "depth": { "file": "depth.png", "bits": 16, "whiteIsFar": true },
+  "notes": "notes.json"
 }
 ```
 
 - `image` and `depth` must share the same framing and proportions. `widthCm` and `heightCm` describe the picture as supplied, after any crop; the flat canvas hangs at that size.
 - The picture should be no larger than 4096 px on its long side. A larger one is drawn at 4096 with a console warning.
 - Depth must be 16-bit. An 8-bit depth map is refused at load, because it shows as steps.
+
+### Notes
+
+`notes.json` is a list of at most four notes:
+
+```json
+[{ "id": "tree", "u": 0.2, "v": 0.4, "text": "At most twenty-five words.", "source": "Where the claim comes from." }]
+```
+
+`u` and `v` say where on the picture the note is pinned, from 0 to 1. They are image coordinates, as an image editor shows them: `u` from the left edge, **`v` from the top edge**. `source` is required. It is never shown in the headset; it is for the credits.
+
+A ring appears on each point three seconds after the plate has opened. The ring is about 1.5° across and takes a pinch anywhere within 4°. A note opens about 2 m away, inside 20° of straight ahead, never over its own ring. It closes on a pinch anywhere, a second pinch of its ring, or after 8 seconds. While it is open the voice waits.
+
+### Checking content
+
+`npm run check:content` reads everything under `public/content` and fails, with one line per problem, when:
+
+- a note has no source, runs past 25 words, sits outside the picture, or shares an id; or a plate has more than four notes;
+- a file that another file names is missing;
+- a picture is larger than 4096 px on its long side, or its proportions do not match `widthCm` and `heightCm`;
+- a depth map is not a 16-bit greyscale PNG, or not in the picture's proportions;
+- the timing file does not match the page text.
+
+### Sound
+
+One mixer, three buses under a master: narration, ambient and interface. Their gains are in `src/tunables.ts` (1.0, 0.35 and 0.5). The ambient bed follows how far the plate is open and ducks by half while the voice is speaking. Nothing makes a sound before the reader's first gesture, and everything falls silent when the headset comes off or the tab is hidden.
+
+Every sound except the narration clip is synthesised in code as a placeholder (`src/sound/synth.ts`): wind, distant guns placed inside the canvas, and the page turn, lift, open, pinch and note sounds. No sound file is downloaded.
 
 ### Depth from an EXR
 
@@ -136,8 +167,16 @@ src/
     machine.ts             the state machine
     experience.ts          the states so far (book, page, plate, inside) and what they drive
   relief/
+    scene.ts               what the experience needs from the inside of a plate, including anchor(u, v)
     relief.ts              the plate as one mesh: lifts off the page, hangs flat, opens into depth
-    math.ts                the same geometry on the CPU, tested: the same-ray rule, depth edges
+    math.ts                the same geometry on the CPU, tested: the same-ray rule, depth edges, anchoring
+  notes/
+    notes.ts               the rings on the painting and the note panel
+    placement.ts           angles and sizes; where a note panel may go
+  sound/
+    mixer.ts               three buses under one master; starts on the first gesture
+    gains.ts               the mixing rules as plain arithmetic
+    synth.ts               placeholder sounds made in code
   book/
     book.ts                the book: three sheets, the page turn, the lit line, the plate print
     geometry.ts            where the book and its pages are; the curl of the turning leaf
@@ -149,7 +188,9 @@ src/
     narration.ts           plays the clip, keeps time without it if it must
     fonts.ts               the book typeface
   content/
-    content.ts             loads and checks the files under public/content
+    content.ts             loads the files under public/content
+    rules.ts               the rules content must follow: note length, picture size
+    check.ts               checks a whole content folder against them
     png16.ts               reads 16-bit depth PNGs at full precision
   platform/
     stage.ts               the two scene roots: pinchable content, and heavy backdrop
@@ -169,6 +210,7 @@ src/
 public/content/            text, narration, plates (see Content)
 public/input-profiles/     hand models (MIT)
 scripts/
+  check-content.mjs        npm run check:content
   depth.mjs                npm run depth: float EXR to 16-bit depth PNG
   make-placeholders.mjs    stand-in narration, plate images and depth maps
   third-party.mjs          generates the tables in THIRD_PARTY.md

@@ -40,6 +40,14 @@ function isScreenPointer(e: ScenePointerEvent): boolean {
   return e.pointerType.startsWith("screen-");
 }
 
+const pinchListeners = new Set<(info: PinchInfo) => void>();
+
+/** Hear about every pinch on any target: for the pinch sound, and to start audio on a gesture. */
+export function onAnyPinch(listener: (info: PinchInfo) => void): () => void {
+  pinchListeners.add(listener);
+  return () => pinchListeners.delete(listener);
+}
+
 /** On a desktop, the mouse pointer turns into a hand over anything that can be pinched. */
 let hoveredTargets = 0;
 function countHover(change: 1 | -1): void {
@@ -109,7 +117,9 @@ export class PinchTarget {
   }
 
   private fire(e: ScenePointerEvent, source: PinchSource): void {
-    this.onPinch({ point: e.point.clone(), source });
+    const info = { point: e.point.clone(), source };
+    for (const listener of pinchListeners) listener(info);
+    this.onPinch(info);
   }
 
   private handleEnter = (): void => {

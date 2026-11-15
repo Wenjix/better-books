@@ -1,5 +1,6 @@
 import { SRGBColorSpace, Texture } from "three";
 import { type Grey16, decodeGrey16Png } from "./png16.js";
+import { MAX_TEXTURE, NOTES_PER_PLATE, type Note, noteProblems } from "./rules.js";
 
 /**
  * Everything the experience shows or says is data under /content, fetched as
@@ -45,6 +46,8 @@ export interface PlateMeta {
     bits: number;
     whiteIsFar: boolean;
   };
+  /** The plate's notes file, if it has one. */
+  notes?: string;
   /** True while the picture is a generated stand-in. */
   placeholder?: boolean;
 }
@@ -53,12 +56,11 @@ export interface Plate {
   id: string;
   meta: PlateMeta;
   texture: Texture;
+  /** Checked notes, at most NOTES_PER_PLATE. */
+  notes: Note[];
   /** Null for a plate with no depth map; it then opens as a flat, wrapped canvas. */
   depth: Grey16 | null;
 }
-
-/** Largest picture the headset should be asked to hold, pixels on the long side. */
-const MAX_TEXTURE = 4096;
 
 export const contentUrl = (file: string): string => `./content/${file}`;
 
@@ -118,7 +120,7 @@ export async function loadPlate(id: string): Promise<Plate> {
   // decode() finishes the JPEG work before the texture is first drawn.
   const image = new Image();
   image.src = contentUrl(`plates/${id}/${meta.image}`);
-  const [depth] = await Promise.all([loadDepth(id, meta), image.decode()]);
+  const [depth, notes] = await Promise.all([loadDepth(id, meta), loadNotes(id, meta), image.decode()]);
 
   let source: HTMLImageElement | HTMLCanvasElement = image;
   const longSide = Math.max(image.naturalWidth, image.naturalHeight);
@@ -144,7 +146,26 @@ export async function loadPlate(id: string): Promise<Plate> {
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
   texture.needsUpdate = true;
-  return { id, meta, texture, depth };
+  return { id, meta, texture, depth, notes };
+}
+
+/** A plate's notes. A note that breaks a rule is left out, with a console message; it never stops the plate. */
+async function loadNotes(id: string, meta: PlateMeta): Promise<Note[]> {
+  if (!meta.notes) return [];
+  const file = `plates/${id}/${meta.notes}`;
+  try {
+    const raw = await loadJson(file);
+    if (!Array.isArray(raw)) throw new Error("must be a list of notes.");
+    const good = raw.filter((note) => {
+      const problems = noteProblems(note);
+      for (const problem of problems) console.warn(`[content] ${file}: ${problem}`);
+      return problems.length === 0;
+    }) as Note[];
+    return good.slice(0, NOTES_PER_PLATE);
+  } catch (err) {
+    console.warn(`[content] ${file}: ${(err as Error).message} The plate opens without notes.`);
+    return [];
+  }
 }
 
 async function loadDepth(id: string, meta: PlateMeta): Promise<Grey16 | null> {

@@ -12,5 +12,6 @@
     "bits": 16,
     "whiteIsFar": true
   },
+  "notes": "notes.json",
   "placeholder": true
 }
