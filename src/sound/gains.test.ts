@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { busGains, nextGunDelay } from "./gains.js";
+
+const GAINS = { narration: 1, ambient: 0.35, interface: 0.5 };
+
+describe("busGains", () => {
+  it("keeps the ambient bed silent while the plate is closed", () => {
+    expect(busGains({ open: 0, narrating: false, gains: GAINS }).ambient).toBe(0);
+  });
+  it("opens the ambient bed with the plate", () => {
+    expect(busGains({ open: 0.5, narrating: false, gains: GAINS }).ambient).toBeCloseTo(0.175);
+    expect(busGains({ open: 1, narrating: false, gains: GAINS }).ambient).toBeCloseTo(0.35);
+  });
+  it("ducks the ambient bed by half under narration", () => {
+    expect(busGains({ open: 1, narrating: true, gains: GAINS }).ambient).toBeCloseTo(0.175);
+  });
+  it("passes the narration and interface gains straight through", () => {
+    const g = busGains({ open: 0.2, narrating: true, gains: GAINS });
+    expect([g.narration, g.interface]).toEqual([1, 0.5]);
+  });
+  it("does not let an open amount outside 0..1 push the bed past its gain", () => {
+    expect(busGains({ open: 3, narrating: false, gains: GAINS }).ambient).toBeCloseTo(0.35);
+    expect(busGains({ open: -1, narrating: false, gains: GAINS }).ambient).toBe(0);
+  });
+});
+
+describe("nextGunDelay", () => {
+  it("waits between the shortest and longest gap", () => {
+    expect(nextGunDelay(() => 0, 5, 14)).toBe(5);
+    expect(nextGunDelay(() => 0.5, 5, 14)).toBe(9.5);
+    expect(nextGunDelay(() => 0.999, 5, 14)).toBeLessThan(14);
+  });
+});

@@ -36,7 +36,8 @@ These stand in for assets that have not been supplied yet. They are original, ge
 | `public/content/page.timing.json` | An even 150 words a minute, one anchor per sentence | Timings taken from the real recording |
 | `public/content/plates/hess/plate.jpg` | A plain landscape at 16:9 | A public-domain scan of Peter von Hess, *The Battle of Borodino* (1843); add its source row to the table above |
 | `public/content/plates/hess/depth.png` | Sky over a ground ramp | The depth map made from that scan, converted with `npm run depth`; name the tool that produced it |
-| `public/content/plates/test/` | A test plate: picture, depth map and meta, all generated | Nothing. It stays as a test fixture, reachable only with `?plate=test` |
+| `public/content/plates/test/` | A test plate: picture, depth map, meta and three notes, all generated | Nothing. It stays as a test fixture, reachable only with `?plate=test` |
+| Every sound except the narration clip | Synthesised in the browser by `src/sound/synth.ts`: oscillators and filtered noise. No audio files. | Final audio for the wind, the guns and the interface sounds, each with its licence |
 
 `public/content/plates/hess/meta.json` holds facts about the painting. Its `widthCm` and `heightCm` are 355 × 200, the size of a 16:9 crop of the 355 × 224 cm canvas as reported; set them to match the real scan once it is cropped, because they set the true scale.
 

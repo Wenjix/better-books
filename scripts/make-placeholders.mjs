@@ -204,6 +204,34 @@ function makePlate(id, scene, meta) {
 
 const depthEntry = { file: "depth.png", bits: 16, whiteIsFar: true };
 
+// Three notes for the test plate, one on each shape. u and v are image
+// coordinates: u from the left edge, v from the top. The texts are stand-ins.
+const TEST_NOTES = [
+  {
+    id: "tree",
+    u: 0.2,
+    v: 0.4,
+    text: "The tree is the nearest thing in this picture. A real note would say what the painter put here, in twenty-five words or fewer.",
+    source: "Placeholder written for the test plate.",
+  },
+  {
+    id: "tent",
+    u: 0.43,
+    v: 0.64,
+    text: "This tent stands in the middle distance. Pinch anywhere to close a note, or wait eight seconds.",
+    source: "Placeholder written for the test plate.",
+  },
+  {
+    id: "block",
+    u: 0.76,
+    v: 0.67,
+    text: "A red block, nearer than the tent. Only one note is open at a time.",
+    source: "Placeholder written for the test plate.",
+  },
+];
+mkdirSync(path.join(content, "plates", "test"), { recursive: true });
+write(path.join(content, "plates", "test", "notes.json"), `${JSON.stringify(TEST_NOTES, null, 2)}\n`, "three placeholder notes");
+
 makePlate("test", testScene, {
   id: "test",
   title: "Test plate",
@@ -214,6 +242,7 @@ makePlate("test", testScene, {
   heightCm: 200,
   scene: "relief",
   depth: depthEntry,
+  notes: "notes.json",
   placeholder: true,
 });
 
