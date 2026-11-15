@@ -120,6 +120,8 @@ function readBody(req: ServiceRequest): { value: unknown } | ServiceResponse {
 /**
  * Read, change, write, and start again if someone else wrote first.
  * `change` returns a refusal, or the response to send once the write lands.
+ * `repeated` answers a repeat of a write that already landed; it runs before
+ * the limits, since a repeat writes nothing and cannot spend them.
  */
 async function update(
   store: MarksStore,
@@ -129,6 +131,7 @@ async function update(
   change: (doc: PlateDoc, now: number) => { refuse: ServiceResponse } | { respond: () => ServiceResponse; write: boolean },
   /** The share of the day's budget this kind of write may use up. Marks may use all of it. */
   budgetShare = 1,
+  repeated?: (doc: PlateDoc) => ServiceResponse | null,
 ): Promise<ServiceResponse> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const { doc: found, etag } = await store.read(keyOf(env, plate));
@@ -136,6 +139,8 @@ async function update(
     const doc: PlateDoc = found ?? { marks: [], writes: [] };
     doc.writes = (doc.writes ?? []).filter((w) => now - w.t < DAY);
 
+    const done = repeated?.(doc);
+    if (done) return done;
     if (doc.writes.filter((w) => w.a === address && now - w.t < MINUTE).length >= WRITES_PER_MINUTE) {
       return error(429, "Too many marks from this address. Wait a minute.");
     }
@@ -190,10 +195,6 @@ export async function handle(req: ServiceRequest, store: MarksStore, env: Servic
     const [reader, address, newId] = [await hash(env.salt, device), await hash(env.salt, req.ip), env.newId()];
 
     return update(store, env, plate, address, (doc, now) => {
-      // The same pinch again: a browser that gave up waiting for the first answer and tried once more.
-      // It gets the mark it already left; nothing new is stored.
-      const same = doc.marks.find((m) => m.d === reader && m.u === placed.u && m.v === placed.v && m.kind === placed.kind);
-      if (same) return { write: false, respond: () => ({ status: 200, body: { mark: publicMark(same) } }) };
       if (doc.marks.filter((m) => m.d === reader).length >= MARKS_PER_DEVICE) {
         return { refuse: error(409, "This reader has already left three marks in this plate.") };
       }
@@ -201,6 +202,11 @@ export async function handle(req: ServiceRequest, store: MarksStore, env: Servic
       const mark: StoredMark = { id: `${plate}.${newId}`, plate, ...placed, createdAt: new Date(now).toISOString(), likes: 0, d: reader };
       doc.marks.push(mark);
       return { write: true, respond: () => ({ status: 201, body: { mark: publicMark(mark) } }) };
+    }, 1, (doc) => {
+      // The same pinch again: a browser that gave up waiting for the first answer and tried once more.
+      // It gets the mark it already left; nothing new is stored.
+      const same = doc.marks.find((m) => m.d === reader && m.u === placed.u && m.v === placed.v && m.kind === placed.kind);
+      return same ? { status: 200, body: { mark: publicMark(same) } } : null;
     });
   }
 
@@ -221,14 +227,14 @@ export async function handle(req: ServiceRequest, store: MarksStore, env: Servic
     return update(store, env, plate, address, (doc) => {
       const mark = doc.marks.find((m) => m.id === id);
       if (!mark) return { refuse: error(404, "No such mark.") };
-      const already = (mark.likedBy ?? []).includes(reader);
-      if (!already) {
-        mark.likedBy = [...(mark.likedBy ?? []), reader];
-        mark.likes = mark.likedBy.length;
-      }
-      return { write: !already, respond: () => ({ status: 200, body: { likes: mark.likes } }) };
+      mark.likedBy = [...(mark.likedBy ?? []), reader];
+      mark.likes = mark.likedBy.length;
+      return { write: true, respond: () => ({ status: 200, body: { likes: mark.likes } }) };
       // Likes stop at half the day's budget, so they can never use up the room for marks.
-    }, LIKES_BUDGET_SHARE);
+    }, LIKES_BUDGET_SHARE, (doc) => {
+      const mark = doc.marks.find((m) => m.id === id);
+      return mark && (mark.likedBy ?? []).includes(reader) ? { status: 200, body: { likes: mark.likes } } : null;
+    });
   }
 
   return error(404, "Not found.");

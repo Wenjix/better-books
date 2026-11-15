@@ -611,7 +611,9 @@ export class MarksLayer implements Activatable {
     const token = this.loadToken;
     const { marks, source } = await this.client.list(plate);
     if (token !== this.loadToken) return;
-    this.all = marks;
+    // A mark can have settled while the list was on its way: keep it, and let
+    // the service's own copy win where they both name the same one.
+    this.all = [...new Map([...this.all, ...marks].map((m) => [m.id, m])).values()];
     this.listSource = source;
     this.redraw();
     this.events.onLoaded?.();

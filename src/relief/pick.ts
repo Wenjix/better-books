@@ -81,7 +81,9 @@ export function pickSurface(
   hit ??= pickCanvas(origin, direction, open, p, reliefDistance(1, p.near, p.far));
   for (let pass = 0; hit && pass < passes; pass++) {
     const finer = pickCanvas(origin, direction, open, p, radiusAt(hit.u, hit.v));
-    if (!finer) break;
+    // The stand-in answered, but at the surface's own distance there the ray
+    // meets nothing: the answer so far is a place the ray never reached.
+    if (!finer) return null;
     hit = finer;
   }
   return hit;

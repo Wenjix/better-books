@@ -121,6 +121,23 @@ describe("marks service: posting", () => {
     expect((await call("POST", "/api/plates/hess/marks", { ...body, kind: 5 })).status).toBe(201);
   });
 
+  it("answers a repeat before the limits, so a retried mark is never a second mark", async () => {
+    const { post, call, store, advance } = setup();
+    const body = { u: 0.4217, v: 0.6031, kind: 2, emblem: 3, colour: 4, device: device(1) };
+    const first = await call("POST", "/api/plates/hess/marks", body);
+    expect(first.status).toBe(201);
+    for (let n = 0; n < 9; n++) expect((await post("hess", n + 10)).status).toBe(201); // the address's ten for the minute
+    expect((await post("hess", 99)).status).toBe(429);
+    const again = await call("POST", "/api/plates/hess/marks", body);
+    expect(again.status).toBe(200);
+    expect(again.body.mark).toEqual(first.body.mark);
+    expect(store.docs.get("marks/dev/hess.json")!.doc.marks).toHaveLength(10);
+    advance(61_000);
+    const after = await call("POST", "/api/plates/hess/marks", body);
+    expect(after.status).toBe(200);
+    expect(store.docs.get("marks/dev/hess.json")!.doc.marks).toHaveLength(10);
+  });
+
   it("tries again when another write got in first, and gives up cleanly if it keeps happening", async () => {
     const { post, store } = setup();
     store.conflictsToInject = 2;
@@ -193,6 +210,18 @@ describe("marks service: likes", () => {
     expect((await like(2)).body).toEqual({ likes: 1 });
     expect((await like(3)).body).toEqual({ likes: 2 });
     expect((await call("POST", "/api/marks/hess.nope/like", { device: device(2) })).status).toBe(404);
+  });
+
+  it("answers a repeat of a like before the limits too", async () => {
+    const { post, call } = setup();
+    const { body } = await post("hess", 1);
+    const like = () => call("POST", `/api/marks/${body.mark.id}/like`, { device: device(2) });
+    expect((await like()).body).toEqual({ likes: 1 });
+    for (let n = 0; n < 8; n++) expect((await post("hess", n + 10)).status).toBe(201); // ten writes for the minute
+    expect((await post("hess", 99)).status).toBe(429);
+    const again = await like();
+    expect(again.status).toBe(200);
+    expect(again.body).toEqual({ likes: 1 });
   });
 
   it("lets likes use only half the day's budget, so marks are never starved by them", async () => {

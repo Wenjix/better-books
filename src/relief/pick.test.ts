@@ -91,6 +91,13 @@ describe("pickSurface", () => {
     expect(hit.u).toBeCloseTo(0.012, 3);
   });
 
+  it("gives nothing when the ray meets a stand-in but the surface is out of its reach", () => {
+    const hand = new Vector3(0.3, -0.35, -0.2);
+    const aim = vertexPoint(0.5, 0.5, 0.5, 1, 1, P).sub(hand).normalize();
+    expect(pickCanvas(hand, aim, 1, P)).not.toBeNull();                       // the stand-in answers
+    expect(pickSurface(hand, aim, 1, P, () => 0.1)).toBeNull();               // but the paint is a hand-span across
+  });
+
   it("is null when the ray misses the picture", () => {
     expect(pickSurface(EYE, new Vector3(0, 0, 1), 1, P, radiusAt)).toBeNull();
   });
