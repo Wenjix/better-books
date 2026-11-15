@@ -68,6 +68,8 @@ export class Experience {
   private session: XRSession | null = null;
   private readonly holds = new Set<Hold>();
   private heldNarration = false;
+  /** An absence ended while another hold kept the voice paused: resume at a line start. */
+  private lineStartPending = false;
   private readonly eye = new Vector3(0, SEAT.eyeHeight, 0);
   private readonly gunPositions = GUN_POINTS.map(() => new Vector3());
   private holdTimer = 0;
@@ -98,7 +100,10 @@ export class Experience {
         mixer.play("note");
         this.hold("note");
       },
-      onClose: () => this.release("note"),
+      onClose: (switching) => {
+        // A note swapped for another keeps the hold; the voice stays stopped.
+        if (!switching) this.release("note");
+      },
     });
     stage.stage.add(this.notes.root);
 
@@ -382,9 +387,15 @@ export class Experience {
 
   /** A reason to hold has gone. If it was the last, the voice carries on. */
   private release(reason: Hold): void {
-    if (!this.holds.delete(reason) || this.holds.size > 0 || !this.heldNarration) return;
+    const wasAbsent = this.holds.has("absent");
+    if (!this.holds.delete(reason)) return;
+    // The viewer came back while something else still holds the voice: when it
+    // finally plays, it still picks up at the start of the line it stopped in.
+    if (wasAbsent && !this.holds.has("absent") && this.heldNarration) this.lineStartPending = true;
+    if (this.holds.size > 0 || !this.heldNarration) return;
     this.heldNarration = false;
-    if (reason === "absent") {
+    if (reason === "absent" || this.lineStartPending) {
+      this.lineStartPending = false;
       // Back after an absence: pick the reading up at the start of the line it stopped in.
       this.narration.resume(lineStartTime(this.timing, this.book.lines, this.narration.time));
     } else {

@@ -107,7 +107,7 @@ export class Notes implements Activatable {
   private readonly right = new Vector3();
   private readonly up = new Vector3();
 
-  constructor(private readonly events: { onOpen: (note: Note) => void; onClose: () => void }) {
+  constructor(private readonly events: { onOpen: (note: Note) => void; onClose: (switching: boolean) => void }) {
     this.root.name = "notes";
 
     this.panelTexture.colorSpace = SRGBColorSpace;
@@ -210,11 +210,12 @@ export class Notes implements Activatable {
     }
   }
 
-  closeNote(): void {
+  /** `switching` is true when another note takes this one's place at once. */
+  closeNote(switching = false): void {
     if (!this.openSpot) return;
     this.openSpot = null;
     this.backstop.setEnabled(false);
-    this.events.onClose();
+    this.events.onClose(switching);
   }
 
   update(dt: number): void {
@@ -267,8 +268,9 @@ export class Notes implements Activatable {
       this.closeNote();
       return;
     }
-    // One note at a time: opening another closes the first.
-    this.closeNote();
+    // One note at a time: opening another closes the first, without letting
+    // the held narration think it may go on between them.
+    this.closeNote(true);
     spot.visited = true;
     this.openSpot = spot;
     this.openFor = 0;

@@ -21,13 +21,20 @@ export interface ImageSize {
   /** PNG only. */
   bitDepth?: number;
   colourType?: number;
+  interlaced?: boolean;
 }
 
 /** The size of a PNG or JPEG, read from its header. Null for anything else. */
 export function imageSize(bytes: Uint8Array): ImageSize | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length >= 26 && view.getUint32(0) === 0x89504e47 && view.getUint32(4) === 0x0d0a1a0a) {
-    return { width: view.getUint32(16), height: view.getUint32(20), bitDepth: bytes[24], colourType: bytes[25] };
+  if (bytes.length >= 29 && view.getUint32(0) === 0x89504e47 && view.getUint32(4) === 0x0d0a1a0a) {
+    return {
+      width: view.getUint32(16),
+      height: view.getUint32(20),
+      bitDepth: bytes[24],
+      colourType: bytes[25],
+      interlaced: bytes[28] !== 0,
+    };
   }
   if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
     let offset = 2;
@@ -50,17 +57,19 @@ const differs = (a: number, b: number): boolean => Math.abs(a / b - 1) > 0.02;
 export function checkContent(source: ContentSource): string[] {
   const problems: string[] = [];
 
+  // Undefined means the file is absent or unreadable; a problem was already
+  // recorded. A `null` here is a file that really says "null", and is checked.
   const json = (path: string): unknown => {
     const bytes = source.read(path);
     if (!bytes) {
       problems.push(`${path} is missing.`);
-      return null;
+      return undefined;
     }
     try {
       return JSON.parse(new TextDecoder().decode(bytes));
     } catch {
       problems.push(`${path} is not valid JSON.`);
-      return null;
+      return undefined;
     }
   };
 
@@ -77,26 +86,44 @@ export function checkContent(source: ContentSource): string[] {
 
   // --- The book ---------------------------------------------------------------
   const book = json("book.json") as {
-    page?: { paragraphs?: string[]; audio?: string; timing?: string };
+    title?: string;
+    author?: string;
+    edition?: string[];
+    part?: string;
+    chapter?: string;
+    translator?: string;
+    turnHint?: string;
+    page?: { heading?: string; paragraphs?: string[]; audio?: string; timing?: string };
     plate?: string;
   } | null;
   const plates = source.plates();
-  if (book) {
-    const page = book.page ?? {};
-    if (!Array.isArray(page.paragraphs) || page.paragraphs.length === 0) {
-      problems.push("book.json: page.paragraphs must be a list of paragraphs.");
-    }
-    referenced("book.json", "page.audio", String(page.audio), page.audio);
-    const timingBytes = referenced("book.json", "page.timing", String(page.timing), page.timing);
-    if (timingBytes && Array.isArray(page.paragraphs)) {
-      try {
-        parseTiming(JSON.parse(new TextDecoder().decode(timingBytes)), countWords(page.paragraphs));
-      } catch (err) {
-        problems.push(`${page.timing}: ${(err as Error).message}`);
+  if (book !== undefined) {
+    if (!book || typeof book !== "object" || Array.isArray(book)) {
+      problems.push("book.json: must be a JSON object.");
+    } else {
+      for (const field of ["title", "author", "part", "chapter", "translator", "turnHint"] as const) {
+        if (typeof book[field] !== "string") problems.push(`book.json: needs "${field}".`);
       }
-    }
-    if (typeof book.plate !== "string" || !plates.includes(book.plate)) {
-      problems.push(`book.json: plate names "${book.plate}", but there is no plates/${book.plate} folder.`);
+      if (!Array.isArray(book.edition) || book.edition.length === 0 || !book.edition.every((line) => typeof line === "string")) {
+        problems.push('book.json: "edition" must be a list of lines.');
+      }
+      const page = typeof book.page === "object" && book.page !== null ? book.page : {};
+      if (typeof page.heading !== "string") problems.push('book.json: needs "page.heading".');
+      if (!Array.isArray(page.paragraphs) || page.paragraphs.length === 0) {
+        problems.push("book.json: page.paragraphs must be a list of paragraphs.");
+      }
+      referenced("book.json", "page.audio", String(page.audio), page.audio);
+      const timingBytes = referenced("book.json", "page.timing", String(page.timing), page.timing);
+      if (timingBytes && Array.isArray(page.paragraphs)) {
+        try {
+          parseTiming(JSON.parse(new TextDecoder().decode(timingBytes)), countWords(page.paragraphs));
+        } catch (err) {
+          problems.push(`${page.timing}: ${(err as Error).message}`);
+        }
+      }
+      if (typeof book.plate !== "string" || !plates.includes(book.plate)) {
+        problems.push(`book.json: plate names "${book.plate}", but there is no plates/${book.plate} folder.`);
+      }
     }
   }
 
@@ -108,13 +135,23 @@ export function checkContent(source: ContentSource): string[] {
       image?: string;
       widthCm?: number;
       heightCm?: number;
+      year?: number;
+      scene?: string;
       depth?: { file?: string; bits?: number };
       notes?: string;
     } | null;
-    if (!meta) continue;
+    if (meta === undefined) continue;
+    if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
+      problems.push(`${metaFile}: must be a JSON object.`);
+      continue;
+    }
 
-    for (const field of ["title", "artist", "scene"] as const) {
+    for (const field of ["title", "artist"] as const) {
       if (typeof (meta as Record<string, unknown>)[field] !== "string") problems.push(`${metaFile}: needs "${field}".`);
+    }
+    if (!Number.isFinite(meta.year)) problems.push(`${metaFile}: "year" must be a number.`);
+    if (meta.scene !== "flat" && meta.scene !== "relief" && meta.scene !== "world") {
+      problems.push(`${metaFile}: "scene" must be "flat", "relief" or "world".`);
     }
     const sized = typeof meta.widthCm === "number" && typeof meta.heightCm === "number" && meta.widthCm > 0 && meta.heightCm > 0;
     if (!sized) problems.push(`${metaFile}: widthCm and heightCm must be positive numbers.`);
@@ -143,6 +180,8 @@ export function checkContent(source: ContentSource): string[] {
         const path = `${dir}/${meta.depth.file}`;
         if (!depth || depth.bitDepth !== 16 || depth.colourType !== 0) {
           problems.push(`${path}: must be a 16-bit greyscale PNG. Make it with npm run depth.`);
+        } else if (depth.interlaced) {
+          problems.push(`${path}: must not be interlaced; the decoder reads plain rows only.`);
         } else if (picture && differs(depth.width / depth.height, picture.width / picture.height)) {
           problems.push(
             `${path}: its proportions (${ratio(depth.width, depth.height)}) differ from the picture's (${ratio(picture.width, picture.height)}). They must share the same framing.`,
@@ -156,7 +195,7 @@ export function checkContent(source: ContentSource): string[] {
       if (referenced(metaFile, "notes", notesFile, meta.notes)) {
         const notes = json(notesFile);
         if (!Array.isArray(notes)) {
-          if (notes !== null) problems.push(`${notesFile}: must be a list of notes.`);
+          if (notes !== undefined) problems.push(`${notesFile}: must be a list of notes.`);
           continue;
         }
         if (notes.length > NOTES_PER_PLATE) {

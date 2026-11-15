@@ -12,13 +12,13 @@ function jpeg(width: number, height: number): Uint8Array {
 }
 
 /** The first bytes of a PNG: signature and header chunk. */
-function png(width: number, height: number, bitDepth = 16, colourType = 0): Uint8Array {
+function png(width: number, height: number, bitDepth = 16, colourType = 0, interlace = 0): Uint8Array {
   const bytes = new Uint8Array(33);
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
   const view = new DataView(bytes.buffer);
   view.setUint32(16, width);
   view.setUint32(20, height);
-  bytes.set([bitDepth, colourType, 0, 0, 0], 24);
+  bytes.set([bitDepth, colourType, 0, 0, interlace], 24);
   return bytes;
 }
 
@@ -102,6 +102,38 @@ describe("checkContent", () => {
     expect(problems((f) => delete f["plates/a/depth.png"])).toMatch(/depth\.png.*missing/);
     expect(problems((f) => delete f["plates/a/notes.json"])).toMatch(/notes\.json.*missing/);
     expect(problems((f) => delete f["plates/a/meta.json"])).toMatch(/plates\/a\/meta\.json.*missing/);
+  });
+
+  it("fails a file that parses to null or to a scalar", () => {
+    expect(problems((f) => (f["book.json"] = text(null)))).toMatch(/book\.json.*JSON object/);
+    expect(problems((f) => (f["book.json"] = text(false)))).toMatch(/book\.json.*JSON object/);
+    expect(problems((f) => (f["plates/a/meta.json"] = text(null)))).toMatch(/meta\.json.*JSON object/);
+    expect(problems((f) => (f["plates/a/notes.json"] = text(null)))).toMatch(/notes\.json.*list of notes/);
+  });
+
+  it("fails when a field the loader requires is missing", () => {
+    const book = problems((f) => {
+      const content = JSON.parse(new TextDecoder().decode(f["book.json"]));
+      delete content.author;
+      delete content.page.heading;
+      f["book.json"] = text(content);
+    });
+    expect(book).toMatch(/"author"/);
+    expect(book).toMatch(/page\.heading/);
+    expect(problems((f) => {
+      const meta = JSON.parse(new TextDecoder().decode(f["plates/a/meta.json"]));
+      delete meta.year;
+      f["plates/a/meta.json"] = text(meta);
+    })).toMatch(/meta\.json.*"year"/);
+    expect(problems((f) => {
+      const meta = JSON.parse(new TextDecoder().decode(f["plates/a/meta.json"]));
+      meta.scene = "diorama";
+      f["plates/a/meta.json"] = text(meta);
+    })).toMatch(/meta\.json.*"scene"/);
+  });
+
+  it("fails an interlaced depth map", () => {
+    expect(problems((f) => (f["plates/a/depth.png"] = png(960, 541, 16, 0, 1)))).toMatch(/depth\.png.*interlaced/);
   });
 
   it("fails a picture larger than 4096 px", () => {

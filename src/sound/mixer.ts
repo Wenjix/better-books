@@ -26,6 +26,7 @@ export class Mixer {
   private narrationWired = false;
   private wind: { stop(): void } | null = null;
   private present = true;
+  private ctxOps: Promise<void> = Promise.resolve();
   private gunTimer = 4;
   private emitters: Vector3[] = [];
 
@@ -71,8 +72,17 @@ export class Mixer {
     this.present = present;
     const ctx = this.ctx;
     if (!ctx) return;
-    if (!present && ctx.state === "running") void ctx.suspend().catch(() => {});
-    if (present && ctx.state === "suspended") void ctx.resume().catch(() => {});
+    // Suspend and resume return promises: queue them, so a quick leave and
+    // return cannot settle with the context in the wrong state.
+    this.ctxOps = this.ctxOps.then(async () => {
+      if (present !== this.present || present === (ctx.state === "running")) return;
+      try {
+        if (present) await ctx.resume();
+        else await ctx.suspend();
+      } catch {
+        // The context is closing; there is nothing to bring back.
+      }
+    });
   }
 
   play(sound: InterfaceSound): void {
