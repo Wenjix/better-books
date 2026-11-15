@@ -77,8 +77,8 @@ describe("marks service: posting", () => {
   it("allows three marks per device per plate, then answers 409", async () => {
     const { call } = setup();
     const body = { u: 0.3, v: 0.3, kind: 0, emblem: 0, colour: 0, device: DEVICE };
-    for (let i = 0; i < 3; i++) expect((await call("POST", "/api/plates/hess/marks", body)).status).toBe(201);
-    const fourth = await call("POST", "/api/plates/hess/marks", body);
+    for (let i = 0; i < 3; i++) expect((await call("POST", "/api/plates/hess/marks", { ...body, u: 0.3 + i * 0.1 })).status).toBe(201);
+    const fourth = await call("POST", "/api/plates/hess/marks", { ...body, u: 0.9 });
     expect(fourth.status).toBe(409);
     expect(fourth.body.error).toMatch(/three/i);
     expect((await call("POST", "/api/plates/test/marks", body)).status).toBe(201); // another plate has its own three
@@ -105,6 +105,20 @@ describe("marks service: posting", () => {
     expect((await budgeted.post("hess", 3, { ip: "198.51.100.3" })).status).toBe(429);
     budgeted.advance(24 * 3600_000);
     expect((await budgeted.post("hess", 4, { ip: "198.51.100.4" })).status).toBe(201);
+  });
+
+  it("answers a repeat of the same pinch with the mark it already has, and stores nothing new", async () => {
+    const { call, store } = setup();
+    const body = { u: 0.4217, v: 0.6031, kind: 2, emblem: 3, colour: 4, device: device(1) };
+    const first = await call("POST", "/api/plates/hess/marks", body);
+    const again = await call("POST", "/api/plates/hess/marks", body);
+    expect(first.status).toBe(201);
+    expect(again.status).toBe(200);
+    expect(again.body.mark).toEqual(first.body.mark);
+    expect(store.docs.get("marks/dev/hess.json")!.doc.marks).toHaveLength(1);
+    // The same point from another reader, or another glyph from the same one, is a new mark.
+    expect((await call("POST", "/api/plates/hess/marks", { ...body, device: device(2) })).status).toBe(201);
+    expect((await call("POST", "/api/plates/hess/marks", { ...body, kind: 5 })).status).toBe(201);
   });
 
   it("tries again when another write got in first, and gives up cleanly if it keeps happening", async () => {
@@ -135,7 +149,7 @@ describe("marks service: reading", () => {
   it("counts marks and readers, and the marks since a given time", async () => {
     const { post, call, advance } = setup();
     await post("hess", 1);
-    await post("hess", 1);
+    await call("POST", "/api/plates/hess/marks", { u: 0.8, v: 0.2, kind: 1, emblem: 1, colour: 1, device: device(1) }); // the same reader, another spot
     advance(120_000);
     await post("hess", 2);
     const all = await call("GET", "/api/plates/hess/count");
@@ -179,6 +193,19 @@ describe("marks service: likes", () => {
     expect((await like(2)).body).toEqual({ likes: 1 });
     expect((await like(3)).body).toEqual({ likes: 2 });
     expect((await call("POST", "/api/marks/hess.nope/like", { device: device(2) })).status).toBe(404);
+  });
+
+  it("lets likes use only half the day's budget, so marks are never starved by them", async () => {
+    const { call, post } = setup({ dailyBudget: 6 });
+    const id = (await post("hess", 1)).body.mark.id;                      // write 1
+    const like = (n: number) => call("POST", `/api/marks/${id}/like`, { device: device(100 + n) }, { ip: `198.51.100.${n}` });
+    expect((await like(1)).status).toBe(200);                              // write 2
+    expect((await like(2)).status).toBe(200);                              // write 3: half the budget is used
+    expect((await like(3)).status).toBe(429);
+    expect((await post("hess", 2, { ip: "198.51.100.50" })).status).toBe(201);   // marks still go through
+    expect((await post("hess", 3, { ip: "198.51.100.51" })).status).toBe(201);
+    expect((await post("hess", 4, { ip: "198.51.100.52" })).status).toBe(201);   // write 6: the budget is spent
+    expect((await post("hess", 5, { ip: "198.51.100.53" })).status).toBe(429);
   });
 
   it("does not exist when likes are switched off", async () => {

@@ -177,7 +177,7 @@ Three functions on Vercel (`api/`), all thin: the rules are in `src/marks/servic
 | `POST /api/plates/:plate/marks` with `{ u, v, kind, emblem, colour, device }` | `201 { mark }` |
 | `POST /api/marks/:id/like` with `{ device }` | `{ likes }`, once per device; `404` unless likes are switched on |
 
-What the server enforces: the plate must be listed in `public/content/plates.json`; `u` and `v` are numbers from 0 to 1; the enums are whole numbers in range; `device` is a UUID; unknown fields and bodies over 1 KB are refused; the server sets `id` and `createdAt`; three marks per device per plate; ten writes a minute per address (`429`); 5,000 marks per plate; writes only from this site's own pages, and no cross-origin headers on anything. The device id and the address are stored only as salted hashes and are never in a response.
+What the server enforces: the plate must be listed in `public/content/plates.json`; `u` and `v` are numbers from 0 to 1; the enums are whole numbers in range; `device` is a UUID; unknown fields and bodies over 1 KB are refused; the server sets `id` and `createdAt`; three marks per device per plate; ten writes a minute per address (`429`); 5,000 marks per plate; writes only from this site's own pages, and no cross-origin headers on anything. The device id and the address are stored only as salted hashes and are never in a response. A post that repeats a mark the same device already left (same point, same glyph) is answered with that mark and stores nothing: a browser that gave up waiting and tried again cannot leave two.
 
 **Circles.** Marks live in a circle, a namespace: production uses `competition`, everything else uses `dev`. `MARKS_CIRCLE` can name another, but nothing except a production deployment can ever name `competition` (`resolveCircle` in `src/marks/service.ts`). The dev server always runs as a development deployment. Each response carries an `x-marks-circle` header saying which circle answered.
 
@@ -214,7 +214,7 @@ npm run marks:purge -- competition --yes-delete-competition   # needs the produc
 
 ### Likes
 
-Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches them on in the build and the service together: a pinch on a mark likes it, once per device, and its label shows the count. Off, there is no trace of them in the scene and the endpoint answers `404`.
+Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches them on in the build and the service together: a pinch on a mark likes it, once per device, and its label shows the count. Off, there is no trace of them in the scene and the endpoint answers `404`. Each like is a write, so likes share the plate's daily budget; they stop at half of it, which leaves the other half for marks.
 
 ### Marks tunables
 

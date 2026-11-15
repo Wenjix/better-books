@@ -31,6 +31,9 @@ export class Refusal extends Error {
   }
 }
 
+/** A mark kept on this device only: its post has not reached the service. */
+const isLocal = (mark: Mark): boolean => mark.id.startsWith("local.");
+
 /** A refusal that will not change by asking again: the request itself is not acceptable. */
 const isFinal = (err: unknown): boolean => err instanceof Refusal && err.status >= 400 && err.status < 500 && err.status !== 429;
 
@@ -54,7 +57,8 @@ export class MarksClient {
     const query = since ? `?since=${encodeURIComponent(since)}` : "";
     try {
       const r = (await this.ask(`${this.base}/api/plates/${plate}/count${query}`)) as { marks: number; readers: number; newSince: number };
-      const ownSince = this.store.ownMarks(plate).filter((m) => !since || m.createdAt > since).length;
+      // Only the reader's marks that the service has: one still held on this device is not in its count.
+      const ownSince = this.store.ownMarks(plate).filter((m) => !isLocal(m) && (!since || m.createdAt > since)).length;
       return { marks: r.marks, readers: r.readers, fresh: since ? returnCount(r.newSince, ownSince) : 0, source: "service" };
     } catch {
       const saved = (await this.snapshot())?.plates[plate];
@@ -66,14 +70,15 @@ export class MarksClient {
 
   /** The marks in a plate. Ask only once the plate has been opened. */
   async list(plate: string): Promise<{ marks: Mark[]; source: Source }> {
-    const own = this.store.ownMarks(plate);
-    const merged = (others: Mark[]): Mark[] => [...new Map([...others, ...own].map((m) => [m.id, m])).values()];
+    // The reader's own marks are read once the answer is in, so one left while waiting is not lost.
+    // Where both have a mark, the service's copy wins: it carries the likes.
+    const merged = (others: Mark[]): Mark[] => [...new Map([...this.store.ownMarks(plate), ...others].map((m) => [m.id, m])).values()];
     try {
       const r = (await this.ask(`${this.base}/api/plates/${plate}/marks`)) as { marks: Mark[] };
       return { marks: merged(r.marks), source: "service" };
     } catch {
       const saved = (await this.snapshot())?.plates[plate];
-      return saved ? { marks: merged(saved.marks), source: "snapshot" } : { marks: own, source: "none" };
+      return saved ? { marks: merged(saved.marks), source: "snapshot" } : { marks: this.store.ownMarks(plate), source: "none" };
     }
   }
 

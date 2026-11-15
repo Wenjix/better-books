@@ -81,6 +81,16 @@ describe("pickSurface", () => {
     expect(hit).not.toBeNull();
   });
 
+  it("finds near paint at the edge of the picture, where the stand-in cylinder alone would miss", () => {
+    const hand = new Vector3(0.3, -0.35, -0.2);
+    const nearAt = (): number => Math.hypot(vertexPoint(0.5, 0.5, 0, 1, 1, P).x, vertexPoint(0.5, 0.5, 0, 1, 1, P).z);
+    const aim = vertexPoint(0.012, 0.5, 0, 1, 1, P).sub(hand).normalize();   // near-depth paint by the left edge
+    expect(pickCanvas(hand, aim, 1, P)).toBeNull();                          // the mid-depth stand-in says "off the picture"
+    const hit = pickSurface(hand, aim, 1, P, nearAt)!;
+    expect(hit).not.toBeNull();
+    expect(hit.u).toBeCloseTo(0.012, 3);
+  });
+
   it("is null when the ray misses the picture", () => {
     expect(pickSurface(EYE, new Vector3(0, 0, 1), 1, P, radiusAt)).toBeNull();
   });

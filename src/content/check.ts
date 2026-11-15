@@ -129,8 +129,9 @@ export function checkContent(source: ContentSource): string[] {
 
   // --- The list of plates -------------------------------------------------------
   // The marks service accepts marks only for the plates listed here.
-  const listed = (json("plates.json") as { plates?: unknown } | null)?.plates;
-  if (listed !== undefined) {
+  const plateList = json("plates.json") as { plates?: unknown } | null;
+  if (plateList !== null) {
+    const listed = plateList.plates;
     if (!Array.isArray(listed)) problems.push("plates.json: plates must be a list of plate ids.");
     else {
       for (const id of plates) {

@@ -94,6 +94,7 @@ export function returnCount(newSince: number, ownSince: number): number {
  * one already drawn, move it straight away from that one, out to `minDeg`.
  */
 export function nudgeApart(direction: Direction, others: Direction[], minDeg: number): Direction {
+  const clear = (c: Direction): boolean => others.every((o) => Math.hypot(c.az - o.az, c.el - o.el) >= minDeg - 1e-9);
   let d = direction;
   for (let pass = 0; pass < 6; pass++) {
     const crowding = others.find((o) => Math.hypot(d.az - o.az, d.el - o.el) < minDeg - 1e-9);
@@ -109,6 +110,17 @@ export function nudgeApart(direction: Direction, others: Direction[], minDeg: nu
       el /= length;
     }
     d = { az: crowding.az + az * minDeg, el: crowding.el + el * minDeg };
+  }
+  if (clear(d)) return d;
+  // Pushed from one neighbour into another and back. Look outwards from where it
+  // was meant to go, ring by ring, and take the first place with room.
+  for (let ring = 1; ring <= 16; ring++) {
+    const radius = ring * minDeg * 0.5;
+    for (let step = 0; step < 16; step++) {
+      const angle = (step / 16) * Math.PI * 2;
+      const candidate = { az: direction.az + radius * Math.cos(angle), el: direction.el + radius * Math.sin(angle) };
+      if (clear(candidate)) return candidate;
+    }
   }
   return d;
 }

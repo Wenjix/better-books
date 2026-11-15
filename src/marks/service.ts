@@ -69,6 +69,7 @@ const LIST_LIMIT = 200;
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const ATTEMPTS = 5;
+const LIKES_BUDGET_SHARE = 0.5;
 
 const CIRCLE_NAME = /^[a-z0-9-]{1,32}$/;
 
@@ -126,6 +127,8 @@ async function update(
   plate: string,
   address: string,
   change: (doc: PlateDoc, now: number) => { refuse: ServiceResponse } | { respond: () => ServiceResponse; write: boolean },
+  /** The share of the day's budget this kind of write may use up. Marks may use all of it. */
+  budgetShare = 1,
 ): Promise<ServiceResponse> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const { doc: found, etag } = await store.read(keyOf(env, plate));
@@ -136,7 +139,7 @@ async function update(
     if (doc.writes.filter((w) => w.a === address && now - w.t < MINUTE).length >= WRITES_PER_MINUTE) {
       return error(429, "Too many marks from this address. Wait a minute.");
     }
-    if (doc.writes.length >= env.dailyBudget) return error(429, "This plate has taken all the marks it can today.");
+    if (doc.writes.length >= env.dailyBudget * budgetShare) return error(429, "This plate has taken all the marks it can today.");
 
     const outcome = change(doc, now);
     if ("refuse" in outcome) return outcome.refuse;
@@ -187,6 +190,10 @@ export async function handle(req: ServiceRequest, store: MarksStore, env: Servic
     const [reader, address, newId] = [await hash(env.salt, device), await hash(env.salt, req.ip), env.newId()];
 
     return update(store, env, plate, address, (doc, now) => {
+      // The same pinch again: a browser that gave up waiting for the first answer and tried once more.
+      // It gets the mark it already left; nothing new is stored.
+      const same = doc.marks.find((m) => m.d === reader && m.u === placed.u && m.v === placed.v && m.kind === placed.kind);
+      if (same) return { write: false, respond: () => ({ status: 200, body: { mark: publicMark(same) } }) };
       if (doc.marks.filter((m) => m.d === reader).length >= MARKS_PER_DEVICE) {
         return { refuse: error(409, "This reader has already left three marks in this plate.") };
       }
@@ -220,7 +227,8 @@ export async function handle(req: ServiceRequest, store: MarksStore, env: Servic
         mark.likes = mark.likedBy.length;
       }
       return { write: !already, respond: () => ({ status: 200, body: { likes: mark.likes } }) };
-    });
+      // Likes stop at half the day's budget, so they can never use up the room for marks.
+    }, LIKES_BUDGET_SHARE);
   }
 
   return error(404, "Not found.");

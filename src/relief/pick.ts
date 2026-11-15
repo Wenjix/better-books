@@ -75,6 +75,10 @@ export function pickSurface(
 ): { u: number; v: number } | null {
   let hit = pickCanvas(origin, direction, open, p);
   if (open < 0.999) return hit;
+  // A ray from a hand can pass outside the middle-depth stand-in and still meet
+  // nearer or farther paint by the picture's edge. Try those depths before giving up.
+  hit ??= pickCanvas(origin, direction, open, p, reliefDistance(0, p.near, p.far));
+  hit ??= pickCanvas(origin, direction, open, p, reliefDistance(1, p.near, p.far));
   for (let pass = 0; hit && pass < passes; pass++) {
     const finer = pickCanvas(origin, direction, open, p, radiusAt(hit.u, hit.v));
     if (!finer) break;

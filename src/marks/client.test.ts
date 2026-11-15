@@ -151,6 +151,30 @@ describe("MarksClient", () => {
     expect(store.pending).toHaveLength(1);
   });
 
+  it("does not take a mark the service never saw off the count of new ones", async () => {
+    const { marks, store } = client(() => json({ marks: 5, readers: 3, newSince: 2 }));
+    store.setLastSeen("hess", "2026-11-15T10:00:00.000Z");
+    store.addOwn({ ...serverMark("local.abc"), createdAt: "2026-11-15T11:00:00.000Z" });
+    expect((await marks.count("hess")).fresh).toBe(2);
+  });
+
+  it("shows the service's copy of the reader's own mark, with the likes it has gathered", async () => {
+    const { marks, store } = client(() => json({ marks: [{ ...serverMark("hess.mine"), likes: 4 }] }));
+    store.addOwn(serverMark("hess.mine"));
+    const listed = await marks.list("hess");
+    expect(listed.marks).toHaveLength(1);
+    expect(listed.marks[0].likes).toBe(4);
+  });
+
+  it("includes a mark the reader left while the list was on its way", async () => {
+    let release: (r: Response) => void = () => {};
+    const { marks, store } = client(() => new Promise<Response>((resolve) => { release = resolve; }));
+    const listing = marks.list("hess");
+    store.addOwn(serverMark("hess.justLeft"));
+    release(json({ marks: [serverMark("hess.other")] }));
+    expect((await listing).marks.map((m) => m.id).sort()).toEqual(["hess.justLeft", "hess.other"]);
+  });
+
   it("refuses a fourth mark on a plate without asking the service", async () => {
     const { marks, calls } = client(() => json({ mark: serverMark(`hess.${Math.random()}`) }, 201));
     for (let i = 0; i < 3; i++) await marks.post("hess", { u: 0.1 * i, v: 0.3, kind: 1 });

@@ -72,6 +72,22 @@ describe("nudgeApart", () => {
   });
 });
 
+describe("nudgeApart in a crowd", () => {
+  const apart = (a: { az: number; el: number }, b: { az: number; el: number }): number => Math.hypot(a.az - b.az, a.el - b.el);
+  it("finds room when pushed from one neighbour into another", () => {
+    const others = [{ az: 0, el: 0 }, { az: 2, el: 0 }];
+    const placed = nudgeApart({ az: 1, el: 0.1 }, others, 2);
+    for (const other of others) expect(apart(placed, other)).toBeGreaterThanOrEqual(2 - 1e-6);
+    expect(apart(placed, { az: 1, el: 0.1 })).toBeLessThan(4);
+  });
+  it("finds room inside a ring of neighbours", () => {
+    const others = [0, 60, 120, 180, 240, 300].map((deg) => ({ az: 10 + 2 * Math.cos((deg * Math.PI) / 180), el: 2 * Math.sin((deg * Math.PI) / 180) }));
+    others.push({ az: 10, el: 0 });
+    const placed = nudgeApart({ az: 10.2, el: 0.1 }, others, 2);
+    for (const other of others) expect(apart(placed, other)).toBeGreaterThanOrEqual(2 - 1e-6);
+  });
+});
+
 describe("countLine", () => {
   it("says so when nobody has marked the plate", () => {
     expect(countLine(0, 0)).toBe("No reader has marked the plate ahead yet");

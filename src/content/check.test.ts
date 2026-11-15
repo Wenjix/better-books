@@ -161,6 +161,7 @@ describe("checkContent", () => {
     expect(problems((f) => { f["plates.json"] = text({ plates: ["a", "ghost"] }); })).toMatch(/plates\.json.*"ghost"/);
     expect(problems((f) => { delete f["plates.json"]; })).toMatch(/plates\.json is missing/);
     expect(problems((f) => { f["plates.json"] = text({ plates: "a" }); })).toMatch(/plates\.json.*list/);
+    expect(problems((f) => { f["plates.json"] = text({}); })).toMatch(/plates\.json.*list/);
   });
 
   it("reports every problem, not just the first", () => {
