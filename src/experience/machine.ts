@@ -51,6 +51,11 @@ export class StateMachine<Id extends string> {
     return this.pending !== null;
   }
 
+  /** Where the machine rests next: the pending transition's target, or the current state. */
+  get destination(): Id {
+    return this.pending?.to ?? this.current;
+  }
+
   /** Returns false, and does nothing, if a transition is running or `to` is the current state. */
   go(to: Id, transition?: Transition): boolean {
     if (this.pending || to === this.current || !(to in this.states)) return false;

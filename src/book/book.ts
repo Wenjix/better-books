@@ -230,7 +230,7 @@ export class Book {
 
     this.caption = new Mesh(
       new PlaneGeometry(width, captionHeight),
-      new MeshBasicMaterial({ map: pageTexture(caption.canvas), transparent: true, opacity: 0, depthWrite: false }),
+      this.lit.add(new MeshBasicMaterial({ map: pageTexture(caption.canvas), transparent: true, opacity: 0, depthWrite: false })),
     );
     this.caption.position.set(x, top - height - gap - captionHeight / 2, PRINT_CLEARANCE);
     this.rightBase.add(this.caption);
@@ -240,6 +240,7 @@ export class Book {
   /** Take the caption away again, when a plate is unloaded. */
   clearPlate(): void {
     if (!this.caption) return;
+    this.lit.remove(this.caption.material);
     this.fading = this.fading.filter((fade) => fade.material !== this.caption?.material);
     this.caption.removeFromParent();
     this.caption.geometry.dispose();

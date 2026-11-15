@@ -259,6 +259,17 @@ export class Experience {
         this.relief = new Relief(plate);
         this.stage.backdrop.add(this.relief.mesh);
         this.book.setPlate(plate.meta);
+        // The reader may have moved on while the plate loaded: pose it for the
+        // state it lands in, not always flat on the page. A running lift or
+        // close drives the lift itself; an open transition animates the relief
+        // it captured — the one this replaces — so this one arrives open.
+        const state = this.machine.destination;
+        if (state === "inside") {
+          this.applyLift(1);
+          this.relief.setOpen(1);
+        } else if (state === "plate" && !this.machine.isTransitioning) {
+          this.applyLift(1);
+        }
       })
       .catch((err) => console.error(`[experience] Plate "${id}" did not load.`, err));
     this.loading = load;

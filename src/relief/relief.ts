@@ -2,6 +2,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
+  GLSL3,
   Matrix4,
   MathUtils,
   Mesh,
@@ -152,6 +153,9 @@ export class Relief {
     geometry.setIndex(new BufferAttribute(cellTriangles(COLS, ROWS), 1));
 
     const material = new ShaderMaterial({
+      // The shader needs GLSL3: `flat` varyings and `transpose` have no GLSL1
+      // spelling. The version also translates the GLSL1-style calls below.
+      glslVersion: GLSL3,
       uniforms: {
         map: { value: plate.texture },
         uEye: { value: new Vector3(0, SEAT.eyeHeight, 0) },

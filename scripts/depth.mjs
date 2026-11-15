@@ -4,7 +4,8 @@
 //
 //   --plate <id>      write public/content/plates/<id>/depth.png and put the
 //                     "depth" entry into that plate's meta.json
-//   --out <file.png>  write here instead (default: next to the EXR)
+//   --out <file.png>  write here instead (default: next to the EXR; with
+//                     --plate it must stay inside the plate's folder)
 //   --channel <name>  which EXR channel holds depth, if the file has several
 //   --flip            the source has LARGER = NEARER; turn it over
 //   --low <n> --high <n>   normalise between these values instead of the
@@ -78,7 +79,21 @@ try {
   if (plateDir && !existsSync(path.join(plateDir, "meta.json"))) {
     throw new Error(`No plate "${plate}": ${path.relative(root, plateDir)}/meta.json does not exist.`);
   }
-  const output = option("out") ?? (plateDir ? path.join(plateDir, "depth.png") : input.replace(/\.exr$/i, "") + ".depth.png");
+  const out = option("out");
+  const output = out
+    ? path.resolve(out)
+    : plateDir
+      ? path.join(plateDir, "depth.png")
+      : input.replace(/\.exr$/i, "") + ".depth.png";
+  if (plateDir && out) {
+    // The meta.json entry must name the file that was actually written, or the
+    // build looks for depth.png and does not find it.
+    const rel = path.relative(plateDir, output);
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+      throw new Error(`with --plate, --out must name a file inside ${path.relative(root, plateDir)}.`);
+    }
+    converted.entry.file = rel.split(path.sep).join("/");
+  }
   writeFileSync(output, converted.png);
   console.log(`  wrote         ${path.relative(process.cwd(), output)}  (${converted.png.length} bytes, 16-bit greyscale, white = far)`);
 

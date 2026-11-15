@@ -85,6 +85,12 @@ export class LampLit {
     return material;
   }
 
+  /** Forget a material that is being disposed. */
+  remove(material: MeshBasicMaterial): void {
+    const at = this.entries.findIndex((entry) => entry.material === material);
+    if (at >= 0) this.entries.splice(at, 1);
+  }
+
   /** 1 is the lamp at full brightness. */
   set(level: number): void {
     for (const e of this.entries) {
