@@ -73,6 +73,13 @@ export class Narration {
     this.playAudio();
   }
 
+  /** Move to a place in the clip. A paused narration stays paused there; a playing one carries on from it. */
+  seek(time: number): void {
+    if (!this.started) return;
+    this.clock = Math.min(this.timing.duration, Math.max(0, time));
+    if (!this.paused) this.playAudio();
+  }
+
   /** Try the audio again after the browser blocked it. Call this from a user gesture. */
   retryAudio(): void {
     if (this.isPlaying && this.audio?.paused) this.playAudio();

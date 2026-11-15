@@ -18,4 +18,6 @@ export function followXrQuality(world: World): void {
   };
   apply();
   onTunablesChange(apply);
+  // A scale changed while a session was running could not be applied then: do it as the session ends.
+  xr.addEventListener("sessionend", apply);
 }

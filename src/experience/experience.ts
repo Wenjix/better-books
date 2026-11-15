@@ -96,7 +96,7 @@ const GUN_DISTANCE = 12;
 const RECENT_READERS = 6;
 
 /** Why the narration is being held. It carries on only when no reason is left. */
-type Hold = "absent" | "note";
+type Hold = "absent" | "note" | "landing";
 
 export class Experience {
   readonly machine: StateMachine<StateId>;
@@ -136,6 +136,8 @@ export class Experience {
   private readonly clips = new Map<string, HTMLAudioElement>();
   private readonly spoken = new Set<string>();
   private sinceSaved = 0;
+  /** The reader is at the first page, not in the book: nothing moves and nothing sounds. */
+  private atFirstPage = false;
   /** An unseen sheet where the flat canvas hangs: pinch it to skip the wait. */
   private readonly canvasSheet: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly canvasTarget: PinchTarget;
@@ -213,6 +215,8 @@ export class Experience {
             book.releaseOpeningPages();
             narration.start();
             if (!presence.isPresent) this.hold("absent");
+            // A hold taken before the voice began (the reader is still at the first page) holds it now.
+            this.pauseIfHeld();
             // Plate assets load now, never before: the opening must not wait for them.
             void this.setPlate(this.bookPlateId);
           },
@@ -263,7 +267,7 @@ export class Experience {
     );
 
     presence.onChange((present) => {
-      mixer.setPresent(present);
+      mixer.setPresent(present && !this.atFirstPage);
       if (present) {
         this.reanchorIfDrifted(true);
         this.release("absent");
@@ -356,8 +360,9 @@ export class Experience {
   update(dt: number): void {
     this.followSession();
     // Nobody is watching: hold everything. A hidden session stops sending frames
-    // by itself, but one under the system menu may keep going.
-    if (!this.presence.isPresent) return;
+    // by itself, but one under the system menu may keep going. The same goes for
+    // a reader who is at the first page, with the book behind it.
+    if (!this.presence.isPresent || this.atFirstPage) return;
     const step = Math.min(dt, LONGEST_FRAME);
     this.narration.update(step);
     this.machine.update(step);
@@ -646,7 +651,8 @@ export class Experience {
     if (saved.book !== this.bookPlateId) return; // Saved against other content: nothing to continue.
     this.book.setTurn(1);
     this.machine.go("page");
-    this.narration.resume(saved.narration);
+    // The page has started the voice, or is holding it until the reader is in the book: either way, from here.
+    this.narration.seek(saved.narration);
     await this.loading;
 
     // The plates opened before are opened still: their rows return to the page margin.
@@ -679,6 +685,24 @@ export class Experience {
     if (saved.state === "plate") return;
     this.relief?.setOpen(1);
     this.machine.go("inside");
+  }
+
+  /**
+   * The first page is up, or has gone. While it is up the book behind it is
+   * held exactly as it is: no animation, no timer and no sound moves on, so
+   * that a session which ended is picked up where it ended. When it goes the
+   * voice carries on from the same word.
+   */
+  setAtFirstPage(waiting: boolean): void {
+    if (waiting === this.atFirstPage) return;
+    this.atFirstPage = waiting;
+    this.mixer.setPresent(!waiting && this.presence.isPresent);
+    if (waiting) {
+      this.hold("landing");
+      this.saveProgress();
+    } else {
+      this.release("landing");
+    }
   }
 
   /** Put the world back under a reader who has drifted off the seat, if this is a moment when it cannot be seen. */
@@ -842,12 +866,16 @@ export class Experience {
 
   /** Stop the voice where it is, for a reason. It stays stopped until every reason is gone. */
   private hold(reason: Hold): void {
-    if (this.holds.size === 0 && this.narration.isPlaying) {
-      this.narration.pause();
-      this.heldNarration = true;
-    }
     this.holds.add(reason);
+    this.pauseIfHeld();
     this.voice?.setHeld(true);
+  }
+
+  /** Stop the voice if anything holds it. Also called when the voice starts under a hold taken earlier. */
+  private pauseIfHeld(): void {
+    if (this.holds.size === 0 || !this.narration.isPlaying) return;
+    this.narration.pause();
+    this.heldNarration = true;
   }
 
   /** A reason to hold has gone. If it was the last, the voice carries on. */

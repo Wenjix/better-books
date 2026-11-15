@@ -85,6 +85,8 @@ async function boot(): Promise<void> {
     return;
   }
   world.getSystem(ExperienceSystem)!.experience = experience;
+  // The reader is at the first page: the book behind it waits.
+  experience.setAtFirstPage(true);
 
   // Where the reader left off, if anywhere. A debug jump takes its place.
   const saved = debug.state ? null : progress.load();
@@ -110,8 +112,13 @@ async function boot(): Promise<void> {
       void experience.resume(saved);
     }
     entered = true;
-    if (useHeadset) world.launchXR();
-    else landing.hide(true);
+    if (useHeadset) {
+      // The book stays held until the session is really up: nothing plays on the page meanwhile.
+      world.launchXR();
+    } else {
+      landing.hide(true);
+      experience.setAtFirstPage(false);
+    }
   };
 
   landing.setResume(saved !== null);
@@ -135,8 +142,10 @@ async function boot(): Promise<void> {
       // Before the first entry the offer is what was saved last time; after it, wherever this visit has got to.
       landing.setResume(entered ? experience.progress() !== null : saved !== null && !resumed);
       landing.show();
+      experience.setAtFirstPage(true);
     } else {
       landing.hide(false);
+      experience.setAtFirstPage(false);
     }
   });
 

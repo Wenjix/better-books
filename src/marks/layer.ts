@@ -282,6 +282,9 @@ export class MarksLayer implements Activatable {
     this.loaded = false;
     this.listSource = "none";
     this.notice = null;
+    // A plate swapped in while this one is open (a reload from the debug panel)
+    // gets no new "enabled" from the state machine: ask for its marks here.
+    if (this.enabled && scene && plate) this.setEnabled(true);
   }
 
   /** The state machine: on while the plate is open and settled. */

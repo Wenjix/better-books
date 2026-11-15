@@ -175,6 +175,25 @@ describe("MarksClient", () => {
     expect((await listing).marks.map((m) => m.id).sort()).toEqual(["hess.justLeft", "hess.other"]);
   });
 
+  it("counts a mark still held on this device, so the page never says nobody has marked the plate when this reader has", async () => {
+    const { marks, store } = client(() => json({ marks: 0, readers: 0, newSince: 0 }));
+    store.addOwn(serverMark("local.abc"));
+    expect(await marks.count("hess")).toMatchObject({ marks: 1, readers: 1, source: "service" });
+  });
+
+  it("does not count this reader twice when the service already knows them", async () => {
+    const { marks, store } = client(() => json({ marks: 4, readers: 2, newSince: 0 }));
+    store.addOwn(serverMark("hess.sent"));
+    store.addOwn(serverMark("local.held"));
+    expect(await marks.count("hess")).toMatchObject({ marks: 5, readers: 2 });
+  });
+
+  it("adds held marks to a snapshot's count in the same way", async () => {
+    const { marks, store } = client((url) => (url.includes("marks-snapshot") ? json(SNAPSHOT) : json({}, 500)));
+    store.addOwn(serverMark("local.held"));
+    expect(await marks.count("hess")).toMatchObject({ marks: 10, readers: 5, source: "snapshot" });
+  });
+
   it("refuses a fourth mark on a plate without asking the service", async () => {
     const { marks, calls } = client(() => json({ mark: serverMark(`hess.${Math.random()}`) }, 201));
     for (let i = 0; i < 3; i++) await marks.post("hess", { u: 0.1 * i, v: 0.3, kind: 1 });

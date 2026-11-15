@@ -99,6 +99,7 @@ Each step down is written to the console as one line of information beginning `[
 - **The first bundle is the book.** The splat renderer is reached only through a dynamic import, by a plate whose scene type is `world` (`src/world/world.ts`). `npm run build` prints where it landed and fails if it is ever in the first bundle. The physics engine the framework carries is not fetched either.
 - **A visit can be continued.** The state, the plate, the narration's position and the plates opened are saved as the reader goes (`borodino-plate-progress`, on the device). After a reload, or after a session ends, the first page offers **Continue** and **Start again**. Continue lands in the same state and plate, with the narration within a second or two of where it was.
 - **Everything stops when nobody is there.** Headset off, system menu, or a hidden tab: the animations, timers and sound all stop, and carry on from the start of the line.
+- **The book waits behind the first page.** Before the reader enters, and after a session ends, nothing in the book moves or sounds. Continue picks the voice up at the same word.
 
 ## The seat
 
