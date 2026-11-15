@@ -56,6 +56,8 @@ export const DESKTOP = {
   fov: 60,
   /** Opening pitch, degrees. Negative looks down; this frames the book on its stand. */
   startPitchDeg: -22,
+  /** Pitch once the plate has opened: a little down, so the book waiting at lap height shows at the foot of the view. */
+  insidePitchDeg: -18,
   /** How far the mouse can pitch the view up or down, degrees. */
   pitchLimitDeg: 60,
   /** Pointer travel, in CSS pixels, before a press becomes a look-drag. */

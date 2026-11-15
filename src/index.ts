@@ -2,12 +2,14 @@ import "./dev/simulatorCompat.js";
 import { SessionMode, World } from "@iwsdk/core";
 import { Color } from "three";
 import { DESKTOP } from "./config.js";
+import { readDebugOptions } from "./dev/debugOptions.js";
 import { Experience, ExperienceSystem } from "./experience/experience.js";
 import { DesktopLookSystem } from "./platform/desktopLook.js";
 import { setupPageControls } from "./platform/enterXr.js";
 import { useLocalInputVisuals } from "./platform/inputVisuals.js";
 import { SeatSystem } from "./platform/seat.js";
 import { createStage } from "./platform/stage.js";
+import { TUNABLES, setTunable } from "./tunables.js";
 
 // The splat loader (gaussianSplatLoader.ts) is deliberately not imported here.
 // It pulls in the splat renderer, which the opening states do not need; the
@@ -45,11 +47,18 @@ World.create(container, {
       .registerSystem(DesktopLookSystem)
       .registerSystem(ExperienceSystem);
 
-    const { stage } = createStage(world);
+    const stage = createStage(world);
     void setupPageControls(world);
 
-    const experience = await Experience.create(world, stage);
+    const debug = readDebugOptions(location.search);
+    const look = world.getSystem(DesktopLookSystem);
+    const experience = await Experience.create(world, stage, look, { plateId: debug.plate });
     world.getSystem(ExperienceSystem)!.experience = experience;
+
+    if (debug.state) void experience.jumpTo(debug.state, debug.open);
+    if (debug.panel && look) {
+      void import("./dev/debugPanel.js").then((m) => m.createDebugPanel(world, experience, look));
+    }
 
     if (import.meta.env.DEV) {
       // Handles for poking at the build from the browser console and from tests.
@@ -58,7 +67,8 @@ World.create(container, {
           world,
           experience,
           seat: world.getSystem(SeatSystem),
-          look: world.getSystem(DesktopLookSystem),
+          look,
+          tunables: { values: TUNABLES, set: setTunable },
         },
       });
     }

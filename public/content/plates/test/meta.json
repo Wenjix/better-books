@@ -1,0 +1,16 @@
+{
+  "id": "test",
+  "title": "Test plate",
+  "artist": "Placeholder",
+  "year": 2026,
+  "image": "plate.jpg",
+  "widthCm": 355,
+  "heightCm": 200,
+  "scene": "relief",
+  "depth": {
+    "file": "depth.png",
+    "bits": 16,
+    "whiteIsFar": true
+  },
+  "placeholder": true
+}

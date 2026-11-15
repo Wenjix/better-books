@@ -2,7 +2,7 @@
 
 An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
 
-Status: **M1, book and page.** A book lies open on a lamp-lit stand. A pinch turns the page, the chapter is read aloud while the line being read lights up, and the reading pauses when the headset comes off. The narration and the plate image are placeholders. The plate cannot be opened yet.
+Status: **M2, plate and relief.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. A pinch on the book closes it again. The narration, the plate images and their depth maps are placeholders. Notes, marks and the second plate are not built yet.
 
 ## Run it
 
@@ -30,10 +30,29 @@ npm run build && npm run preview
 Other scripts:
 
 ```bash
-npm test             # unit tests for the logic: state machine, timing, layout, narration, presence, geometry
+npm test             # unit tests for the logic and the offline scripts
 npm run typecheck    # tsc, no output
+npm run depth -- <file.exr>   # turn a float EXR depth map into the 16-bit PNG the build reads
+npm run placeholders # write any placeholder asset that is missing
 npm run third-party  # refresh the dependency tables in THIRD_PARTY.md
 ```
+
+### Debug switches
+
+Add these to the URL. None of them is on by default.
+
+| Parameter | What it does |
+| --- | --- |
+| `?plate=test` | Load `content/plates/test` instead of the plate `book.json` names. Any plate folder works; no code changes. |
+| `?state=inside` | Start in a state (`book`, `page`, `plate`, `inside`), skipping the animations. |
+| `?open=0.5` | Start inside with the relief this far open, 0 to 1. |
+| `?debug` | Desktop only: a panel with a slider for every tunable, a **depth only** switch, cut or stretch at depth edges, head-offset sliders to see parallax without a headset, and a statistics line (frame rate, draw calls, the relief's draw calls and vertex count, GPU resource counts). |
+
+They combine: `https://localhost:8081/?plate=test&state=inside&debug`.
+
+### Tunables
+
+`src/tunables.ts` holds the numbers worth tuning by eye: the canvas distance `D0`, `near`, `far`, the coverage angle, the depth-edge threshold, the blur, and every duration in the lift, hold, open and close sequence. Save the file while `npm run dev` is running and the values apply at once, without a reload. The debug panel moves the same values.
 
 ## Content
 
@@ -44,10 +63,41 @@ Everything shown or spoken is a static file under `public/content`. Nothing is f
 | `book.json` | Every string on the pages: title page, half-title, the page text as paragraphs, and which plate faces it. |
 | `page.wav` | The narration for the page. **Placeholder: silence.** Any format the browser plays will do; name it in `book.json`. |
 | `page.timing.json` | When words begin, so the right line lights up. **Placeholder: an even pace.** |
-| `plates/<id>/meta.json` | Title, painter, year, real canvas size in cm, scene type. |
-| `plates/<id>/plate.jpg` | The painting. **Placeholder: a gradient.** |
+| `plates/<id>/meta.json` | The plate: see the contract below. |
+| `plates/<id>/plate.jpg` | The painting. **Placeholder: a plain landscape.** |
+| `plates/<id>/depth.png` | Its depth map, 16-bit greyscale. **Placeholder: sky over a ground ramp.** |
+| `plates/test/` | A test plate: bold shapes standing at three distances, with a matching depth map. |
 
-`node scripts/make-placeholders.mjs` regenerates any placeholder that is missing. It never overwrites a file unless you pass `--force`.
+`npm run placeholders` regenerates any placeholder that is missing. It never overwrites a file unless you pass `--force`.
+
+### A plate
+
+```json
+{
+  "id": "hess",
+  "title": "The Battle of Borodino",
+  "artist": "Peter von Hess",
+  "year": 1843,
+  "image": "plate.jpg",
+  "widthCm": 355,
+  "heightCm": 200,
+  "scene": "relief",
+  "depth": { "file": "depth.png", "bits": 16, "whiteIsFar": true }
+}
+```
+
+- `image` and `depth` must share the same framing and proportions. `widthCm` and `heightCm` describe the picture as supplied, after any crop; the flat canvas hangs at that size.
+- The picture should be no larger than 4096 px on its long side. A larger one is drawn at 4096 with a console warning.
+- Depth must be 16-bit. An 8-bit depth map is refused at load, because it shows as steps.
+
+### Depth from an EXR
+
+```bash
+npm run depth -- path/to/depth.exr                # writes path/to/depth.depth.png and prints the "depth" entry
+npm run depth -- path/to/depth.exr --plate hess   # writes the plate's depth.png and updates its meta.json
+```
+
+The command prints the size, channels, compression, minimum and maximum, mean, median, the 2nd and 98th percentiles, how many values are zero or not finite, and the medians of the top and bottom rows with a guess at which way depth runs. It normalises between the two percentiles, clamps the rest, and always writes white as far. If larger numbers in your file mean nearer, add `--flip`. `--channel <name>` picks a channel when the file has several; `--low` and `--high` set the range by hand. It reads scanline files in the compressions three.js's EXR reader supports (uncompressed, ZIP, RLE, PIZ, DWA); uncompressed and ZIP are covered by tests here.
 
 ### Timing a real recording
 
@@ -69,6 +119,7 @@ The legibility rule is 24 mm of em per metre of viewing distance. About 105 word
 - **One state machine** (`src/experience/machine.ts`) owns the states, the timed transitions between them, and which targets can be pinched. Nothing can be pinched during a transition.
 - **Seated and fixed.** No locomotion, no grabbing. `SeatSystem` recentres the viewer on the seat when a session starts.
 - **Nothing from third-party servers at runtime.** Hand models, fonts and content are served from this build.
+- **From the seat, depth changes nothing.** Every vertex of the relief moves only along the line from the seated eye through its place on the flat canvas, so depth shows through head movement and stereo alone (`src/relief/math.ts`). The relief is one mesh and one draw call, driven by two uniforms.
 - **Never wait on sound.** If the browser blocks audio, or the clip is missing, the page still reads along in silence.
 - **Plate assets load in the page state, never before,** so the opening is not held up by them.
 - **No brand names or logos** in the UI or in shipped assets.
@@ -79,10 +130,14 @@ The legibility rule is 24 mm of em per metre of viewing distance. About 105 word
 ```
 src/
   index.ts                 boot: world options, systems, the experience
-  config.ts                every tunable number
+  config.ts                layout fixed when the scene is built: seat, book, page
+  tunables.ts              numbers to tune by eye, with hot reload: the relief and the sequence
   experience/
     machine.ts             the state machine
-    experience.ts          the states so far (book, page) and what they drive
+    experience.ts          the states so far (book, page, plate, inside) and what they drive
+  relief/
+    relief.ts              the plate as one mesh: lifts off the page, hangs flat, opens into depth
+    math.ts                the same geometry on the CPU, tested: the same-ray rule, depth edges
   book/
     book.ts                the book: three sheets, the page turn, the lit line, the plate print
     geometry.ts            where the book and its pages are; the curl of the turning leaf
@@ -95,6 +150,7 @@ src/
     fonts.ts               the book typeface
   content/
     content.ts             loads and checks the files under public/content
+    png16.ts               reads 16-bit depth PNGs at full precision
   platform/
     stage.ts               the two scene roots: pinchable content, and heavy backdrop
     pinch.ts               PinchTarget: the one interaction
@@ -105,14 +161,18 @@ src/
     enterXr.ts             the Enter VR button and the desktop hint
   dev/
     simulatorCompat.ts     lets the desktop simulator start a session
+    debugOptions.ts        the ?plate, ?state, ?open and ?debug switches
+    debugPanel.ts          the desktop tunables and statistics panel, loaded only with ?debug
   gaussianSplatLoader.ts   from the starter kit, unchanged; not loaded until a splat scene needs it
   gaussianSplatAnimator.ts from the starter kit, unchanged
   uiPanel.ts               from the starter kit: keeps UI drawn over splats
 public/content/            text, narration, plates (see Content)
 public/input-profiles/     hand models (MIT)
 scripts/
-  make-placeholders.mjs    stand-in narration and plate image
+  depth.mjs                npm run depth: float EXR to 16-bit depth PNG
+  make-placeholders.mjs    stand-in narration, plate images and depth maps
   third-party.mjs          generates the tables in THIRD_PARTY.md
+  lib/                     EXR reading, PNG writing and depth statistics, with tests
 ```
 
 Content goes under the `stage` root if it can be pinched and under `backdrop` if it is heavy and only looked at. Only the stage is raycast.

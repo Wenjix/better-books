@@ -54,7 +54,16 @@ describe("StateMachine", () => {
     machine.go("page", { duration: 2 });
     expect(machine.isTransitioning).toBe(true);
     expect(machine.state).toBe("book");
+    expect(machine.destination).toBe("page");
     expect([a.enabled, b.enabled, shared.enabled]).toEqual([false, false, false]);
+  });
+
+  it("reports the current state as its destination once settled", () => {
+    const { machine } = setup();
+    expect(machine.destination).toBe("book");
+    machine.go("page", { duration: 1 });
+    machine.update(1);
+    expect(machine.destination).toBe("page");
   });
 
   it("steps a transition from 0 to exactly 1, then enters the next state", () => {

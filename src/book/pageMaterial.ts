@@ -1,4 +1,4 @@
-import { DoubleSide, FrontSide, ShaderMaterial, type Side, type Texture, Vector3 } from "three";
+import { FrontSide, ShaderMaterial, type Side, type Texture, Vector3 } from "three";
 
 /**
  * Unlit paper. The page art is a canvas texture; this adds the one moving
@@ -12,6 +12,8 @@ export interface PageMaterial extends ShaderMaterial {
     uFlipX: { value: number };
     /** x: centre of the lit band, y: its half height (both in v, 0 at the foot of the page), z: strength 0 to 1. */
     uBand: { value: Vector3 };
+    /** Lamp level, 1 at full brightness. */
+    uLight: { value: number };
   };
 }
 
@@ -27,6 +29,7 @@ const FRAGMENT = /* glsl */ `
   uniform sampler2D map;
   uniform float uFlipX;
   uniform vec3 uBand;
+  uniform float uLight;
   varying vec2 vUv;
 
   // How far the rest of the page dims, and how far the lit line lifts, at full strength.
@@ -38,7 +41,7 @@ const FRAGMENT = /* glsl */ `
     vec3 paper = texture2D(map, uv).rgb;
     float inBand = 1.0 - smoothstep(uBand.y, uBand.y * 1.5, abs(uv.y - uBand.x));
     float light = mix(1.0 - DIM * uBand.z, 1.0 + LIFT * uBand.z, inBand);
-    gl_FragColor = vec4(paper * light, 1.0);
+    gl_FragColor = vec4(paper * light * uLight, 1.0);
     #include <colorspace_fragment>
   }
 `;
@@ -52,6 +55,7 @@ export function createPageMaterial(
       map: { value: map },
       uFlipX: { value: options.flipX ? 1 : 0 },
       uBand: { value: new Vector3(0.5, 0.02, 0) },
+      uLight: { value: 1 },
     },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
@@ -59,4 +63,3 @@ export function createPageMaterial(
   }) as PageMaterial;
 }
 
-export { DoubleSide };

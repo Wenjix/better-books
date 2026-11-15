@@ -74,11 +74,38 @@ export function createGlow(
   return glow;
 }
 
+/** Unlit materials that should darken and brighten with the lamp. */
+export class LampLit {
+  private readonly entries: { material: MeshBasicMaterial; r: number; g: number; b: number; opacity: number; glow: boolean }[] = [];
+
+  /** Register a material. A `glow` fades its opacity instead of its colour. */
+  add<T extends MeshBasicMaterial>(material: T, glow = false): T {
+    const { r, g, b } = material.color;
+    this.entries.push({ material, r, g, b, opacity: material.opacity, glow });
+    return material;
+  }
+
+  /** Forget a material that is being disposed. */
+  remove(material: MeshBasicMaterial): void {
+    const at = this.entries.findIndex((entry) => entry.material === material);
+    if (at >= 0) this.entries.splice(at, 1);
+  }
+
+  /** 1 is the lamp at full brightness. */
+  set(level: number): void {
+    for (const e of this.entries) {
+      if (e.glow) e.material.opacity = e.opacity * level;
+      else e.material.color.setRGB(e.r * level, e.g * level, e.b * level);
+    }
+  }
+}
+
 /**
  * @param spread Width of the open book, edge to edge, metres.
  * @param height Height of a page, metres.
+ * @param lit    Everything the lamp lights is registered here.
  */
-export function createStand(spread: number, height: number): Group {
+export function createStand(spread: number, height: number, lit: LampLit): Group {
   const stand = new Group();
   stand.name = "stand";
 
@@ -88,21 +115,21 @@ export function createStand(spread: number, height: number): Group {
   // The slope the book rests on: lamp-lit at the top, falling into the dark.
   const board = new Mesh(
     new PlaneGeometry(boardWidth, boardHeight),
-    new MeshBasicMaterial({ map: gradientTexture([[0, "#3a2414"], [0.55, "#22140b"], [1, "#0c0704"]]) }),
+    lit.add(new MeshBasicMaterial({ map: gradientTexture([[0, "#3a2414"], [0.55, "#22140b"], [1, "#0c0704"]]) })),
   );
   board.position.set(0, 0, -0.012);
   stand.add(board);
 
   const ledge = new Mesh(
     new BoxGeometry(boardWidth, 0.022, 0.05),
-    new MeshBasicMaterial({ color: 0x1a0f08 }),
+    lit.add(new MeshBasicMaterial({ color: 0x1a0f08 })),
   );
   ledge.position.set(0, -height / 2 - 0.02, 0.012);
   stand.add(ledge);
 
   const post = new Mesh(
     new BoxGeometry(0.07, 0.9, 0.05),
-    new MeshBasicMaterial({ map: gradientTexture([[0, "#1c1109"], [0.5, "#080503"], [1, "#000000"]]) }),
+    lit.add(new MeshBasicMaterial({ map: gradientTexture([[0, "#1c1109"], [0.5, "#080503"], [1, "#000000"]]) })),
   );
   post.position.set(0, -height / 2 - 0.45, -0.045);
   stand.add(post);
@@ -115,27 +142,28 @@ export function createStand(spread: number, height: number): Group {
   const barLength = Math.min(0.42, spread * 0.7);
   const shade = new Mesh(
     new CylinderGeometry(0.016, 0.016, barLength, 20, 1, false),
-    new MeshBasicMaterial({ color: 0x241a0e }),
+    lit.add(new MeshBasicMaterial({ color: 0x241a0e })),
   );
   shade.rotation.z = Math.PI / 2;
   lamp.add(shade);
 
   const strip = new Mesh(
     new PlaneGeometry(barLength * 0.94, 0.014),
-    new MeshBasicMaterial({ color: 0xffdfae }),
+    lit.add(new MeshBasicMaterial({ color: 0xffdfae })),
   );
   strip.position.set(0, -0.0165, 0);
   strip.rotation.x = Math.PI / 2;
   lamp.add(strip);
 
   const glow = createGlow(barLength * 1.5, 0.16, 0.5);
+  lit.add(glow.material, true);
   glow.position.set(0, -0.03, 0.004);
   lamp.add(glow);
 
   for (const side of [-1, 1]) {
     const arm = new Mesh(
       new BoxGeometry(0.008, 0.008, 0.1),
-      new MeshBasicMaterial({ color: 0x1c140b }),
+      lit.add(new MeshBasicMaterial({ color: 0x1c140b })),
     );
     arm.position.set(side * barLength * 0.42, height / 2 + 0.065, 0.036);
     stand.add(arm);

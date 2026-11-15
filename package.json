@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "third-party": "node scripts/third-party.mjs"
+    "third-party": "node scripts/third-party.mjs",
+    "depth": "node scripts/depth.mjs",
+    "placeholders": "node scripts/make-placeholders.mjs"
   },
   "dependencies": {
     "@fontsource/eb-garamond": "^5.3.0",

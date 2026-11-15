@@ -1,5 +1,5 @@
 import { createSystem } from "@iwsdk/core";
-import { MathUtils } from "three";
+import { MathUtils, Vector3 } from "three";
 import { DESKTOP, SEAT } from "../config.js";
 
 /**
@@ -15,6 +15,11 @@ export class DesktopLookSystem extends createSystem({}, {}) {
   /** Radians. Positive yaw looks left, positive pitch looks up. */
   yaw = 0;
   pitch = MathUtils.degToRad(DESKTOP.startPitchDeg);
+  /** Debug only: moves the desktop eye off the seat, metres, to show parallax without a headset. */
+  readonly headOffset = new Vector3();
+
+  /** Where the view is easing to, if anywhere. A drag cancels it. */
+  private aim: { yaw: number; pitch: number } | null = null;
 
   private drag: {
     pointerId: number;
@@ -50,6 +55,7 @@ export class DesktopLookSystem extends createSystem({}, {}) {
         const travel = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
         if (travel <= DESKTOP.dragSlopPx) return;
         drag.looking = true;
+        this.aim = null;
         canvas.style.cursor = "grabbing";
       }
       // One screen-height of drag turns the view by one vertical field of view.
@@ -84,12 +90,17 @@ export class DesktopLookSystem extends createSystem({}, {}) {
     });
   }
 
+  /** Turn the view gently to face something. The reader can still drag away at any time. */
+  easeTo(yawDeg: number, pitchDeg: number): void {
+    this.aim = { yaw: MathUtils.degToRad(yawDeg), pitch: MathUtils.degToRad(pitchDeg) };
+  }
+
   /** True while a look-drag is in progress. */
   get isLooking(): boolean {
     return !!this.drag?.looking;
   }
 
-  update(): void {
+  update(dt: number): void {
     if (this.xrManager.isPresenting) {
       this.wasPresenting = true;
       this.drag = null;
@@ -106,7 +117,14 @@ export class DesktopLookSystem extends createSystem({}, {}) {
       camera.updateProjectionMatrix();
     }
 
-    this.camera.position.set(0, SEAT.eyeHeight, 0);
+    if (this.aim) {
+      const k = 1 - Math.exp(-Math.min(dt, 0.1) * 2.2);
+      this.yaw += (this.aim.yaw - this.yaw) * k;
+      this.pitch += (this.aim.pitch - this.pitch) * k;
+      if (Math.abs(this.aim.yaw - this.yaw) + Math.abs(this.aim.pitch - this.pitch) < 1e-4) this.aim = null;
+    }
+
+    this.camera.position.set(0, SEAT.eyeHeight, 0).add(this.headOffset);
     this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
   }
 }
