@@ -35,6 +35,7 @@ function content(change: (files: Record<string, Uint8Array>) => void = () => {})
       page: { heading: "h", paragraphs: ["one two three four", "five six"], audio: "page.wav", timing: "page.timing.json" },
       plate: "a",
     }),
+    "plates.json": text({ plates: ["a"] }),
     "page.wav": new Uint8Array([1]),
     "page.timing.json": text({ duration: 5, anchors: [[0.5, 0], [3, 4]] }),
     "plates/a/meta.json": text({
@@ -153,6 +154,14 @@ describe("checkContent", () => {
   it("fails a plate whose stated size does not match its picture", () => {
     const out = problems((f) => (f["plates/a/plate.jpg"] = jpeg(1600, 1600)));
     expect(out).toMatch(/widthCm.*heightCm/);
+  });
+
+  it("fails a plate that is missing from the list of plates, and a listed plate with no folder", () => {
+    expect(problems((f) => { f["plates.json"] = text({ plates: [] }); })).toMatch(/plates\.json.*"a"/);
+    expect(problems((f) => { f["plates.json"] = text({ plates: ["a", "ghost"] }); })).toMatch(/plates\.json.*"ghost"/);
+    expect(problems((f) => { delete f["plates.json"]; })).toMatch(/plates\.json is missing/);
+    expect(problems((f) => { f["plates.json"] = text({ plates: "a" }); })).toMatch(/plates\.json.*list/);
+    expect(problems((f) => { f["plates.json"] = text({}); })).toMatch(/plates\.json.*list/);
   });
 
   it("reports every problem, not just the first", () => {

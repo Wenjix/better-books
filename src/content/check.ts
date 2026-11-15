@@ -127,6 +127,25 @@ export function checkContent(source: ContentSource): string[] {
     }
   }
 
+  // --- The list of plates -------------------------------------------------------
+  // The marks service accepts marks only for the plates listed here.
+  const plateList = json("plates.json") as { plates?: unknown } | null;
+  if (plateList !== undefined) {
+    if (!plateList || typeof plateList !== "object" || Array.isArray(plateList)) {
+      problems.push("plates.json: must be a JSON object.");
+    } else if (!Array.isArray(plateList.plates)) {
+      problems.push("plates.json: plates must be a list of plate ids.");
+    } else {
+      const listed = plateList.plates;
+      for (const id of plates) {
+        if (!listed.includes(id)) problems.push(`plates.json: "${id}" has a folder but is not listed, so it could hold no marks.`);
+      }
+      for (const id of listed) {
+        if (!plates.includes(id)) problems.push(`plates.json: lists "${id}", but there is no plates/${id} folder.`);
+      }
+    }
+  }
+
   // --- Every plate ------------------------------------------------------------
   for (const id of plates) {
     const dir = `plates/${id}`;

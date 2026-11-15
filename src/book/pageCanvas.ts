@@ -1,5 +1,7 @@
 import { PAGE } from "../config.js";
 import type { BookContent, PlateMeta } from "../content/content.js";
+import { INKS, drawEmblem } from "../marks/glyphs.js";
+import type { Bookplate } from "../marks/storage.js";
 import { fontSpec } from "./fonts.js";
 import { type Line, breakLines, wordOffsets } from "./layout.js";
 
@@ -159,6 +161,20 @@ export function drawBlankPage(spine: Spine): HTMLCanvasElement {
   return sheet(spine, 0.25).canvas;
 }
 
+/** What the foot margin of the chapter page says about the plate ahead and its readers. */
+export interface PageMargin {
+  /** A wax seal before the line: the plate has not been opened in this visit. */
+  sealed: boolean;
+  /** One short line, or null for none. */
+  line: string | null;
+  /** Other readers' bookplates, drawn after the line. */
+  recent: Bookplate[];
+  /** The reader's own bookplate, at the outer end of the foot. */
+  bookplate: Bookplate | null;
+  /** Pressed in as a stamp, once the reader has been inside the plate. */
+  stamped: boolean;
+}
+
 export interface TextPage {
   canvas: HTMLCanvasElement;
   lines: Line[];
@@ -166,14 +182,77 @@ export interface TextPage {
   bands: { centre: number; half: number }[];
   /** How many lines did not fit the page. 0 when the text fits. */
   overflow: number;
-  /** Redraw with a new sealed count. Null leaves the foot of the page empty. */
-  setSealedCount(count: number | null): void;
+  /** Redraw with a new foot margin. Null leaves the foot of the page empty. */
+  setMargin(margin: PageMargin | null): void;
 }
 
-function sealedLine(count: number): string {
-  if (count === 0) return "No reader has marked the plate ahead yet";
-  if (count === 1) return "1 reader left marks in the plate ahead";
-  return `${count} readers left marks in the plate ahead`;
+/**
+ * The foot margin: a seal and a line about the plate ahead, then other
+ * readers' emblems, with the reader's own bookplate at the end of the line.
+ */
+function drawFoot(s: Sheet, margin: PageMargin): void {
+  const { ctx, em } = s;
+  const baseline = (PAGE_HEIGHT_EM - PAGE.marginBottomEm - 0.2) * em;
+  const middle = baseline - 0.3 * em;
+  let x = s.columnX;
+  let end = s.columnX + s.measure;
+
+  const plate = margin.bookplate;
+  if (plate) {
+    const ink = INKS[plate.colour % INKS.length];
+    const cx = end - 0.7 * em;
+    if (margin.stamped) {
+      // Pressed in: a disc of the reader's ink with the emblem left as bare paper.
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(cx, middle, 0.68 * em, 0, Math.PI * 2);
+      ctx.fill();
+      drawEmblem(ctx, plate.emblem, cx, middle, 0.36 * em, PAPER);
+    } else {
+      // Not yet used: the emblem inside a ruled frame, as a bookplate is printed.
+      ctx.strokeStyle = INK_SOFT;
+      ctx.lineWidth = Math.max(1, em * 0.04);
+      ctx.beginPath();
+      ctx.roundRect(cx - 0.66 * em, middle - 0.66 * em, 1.32 * em, 1.32 * em, 0.14 * em);
+      ctx.stroke();
+      drawEmblem(ctx, plate.emblem, cx, middle, 0.38 * em, ink);
+    }
+    end = cx - 1.1 * em;
+  }
+
+  if (margin.sealed && margin.line) {
+    const r = 0.36 * em;
+    ctx.fillStyle = SEAL;
+    ctx.beginPath();
+    ctx.arc(x + r, middle, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PAPER;
+    ctx.lineWidth = em * 0.05;
+    ctx.beginPath();
+    ctx.arc(x + r, middle, r * 0.58, 0, Math.PI * 2);
+    ctx.stroke();
+    x += r * 2 + 0.45 * em;
+  }
+
+  if (margin.line) {
+    ctx.font = fontSpec(em, "italic");
+    ctx.fillStyle = INK_SOFT;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(margin.line, x, baseline);
+    x += ctx.measureText(margin.line).width + 0.55 * em;
+  }
+
+  const r = 0.4 * em;
+  for (const reader of margin.recent) {
+    if (x + r * 2 > end) break;
+    drawEmblem(ctx, reader.emblem, x + r, middle, r, INKS[reader.colour % INKS.length]);
+    x += r * 2 + 0.34 * em;
+  }
+
+  if (import.meta.env?.DEV && x - 0.55 * em > end) {
+    console.warn(`[book] The foot margin runs ${((x - end) / em).toFixed(1)} em too long: "${margin.line}"`);
+  }
 }
 
 /** The chapter page: heading, justified text, and the sealed count in the foot margin. */
@@ -198,9 +277,9 @@ export function drawTextPage(content: BookContent): TextPage {
     half: (PAGE.leadingEm * 0.42) / PAGE_HEIGHT_EM,
   }));
 
-  const page: TextPage = { canvas: probe.canvas, lines, bands, overflow, setSealedCount: draw };
+  const page: TextPage = { canvas: probe.canvas, lines, bands, overflow, setMargin: draw };
 
-  function draw(sealedCount: number | null): void {
+  function draw(margin: PageMargin | null): void {
     const s = sheet("right");
     const { ctx, em } = s;
     centred(s, content.page.heading, PAGE.marginTopEm + PAGE.leadingEm * 0.8, { italic: true, color: INK_SOFT });
@@ -216,22 +295,7 @@ export function drawTextPage(content: BookContent): TextPage {
       line.words.forEach((word, w) => ctx.fillText(word, x + offsets[w], y));
     });
 
-    if (sealedCount !== null) {
-      const y = (PAGE_HEIGHT_EM - PAGE.marginBottomEm - 0.2) * em;
-      const r = 0.36 * em;
-      ctx.fillStyle = SEAL;
-      ctx.beginPath();
-      ctx.arc(s.columnX + r, y - 0.3 * em, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = PAPER;
-      ctx.lineWidth = em * 0.05;
-      ctx.beginPath();
-      ctx.arc(s.columnX + r, y - 0.3 * em, r * 0.58, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.font = fontSpec(em, "italic");
-      ctx.fillStyle = INK_SOFT;
-      ctx.fillText(sealedLine(sealedCount), s.columnX + r * 2 + 0.45 * em, y);
-    }
+    if (margin) drawFoot(s, margin);
 
     // Keep the same canvas object, so the texture made from it stays valid.
     page.canvas.getContext("2d")!.drawImage(s.canvas, 0, 0);

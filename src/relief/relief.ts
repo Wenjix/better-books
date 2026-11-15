@@ -14,6 +14,7 @@ import { SEAT } from "../config.js";
 import type { Plate } from "../content/content.js";
 import { TUNABLES } from "../tunables.js";
 import { anchorPoint, blurDepth, cellTriangles, edgeCells, normaliseDepth, sampleGrid } from "./math.js";
+import { pickSurface } from "./pick.js";
 import type { PlateScene } from "./scene.js";
 
 /**
@@ -126,6 +127,7 @@ export class Relief implements PlateScene {
   private vertexDepth: Float32Array = new Float32Array(0);
   private readonly eye = new Vector3(0, SEAT.eyeHeight, 0);
   private readonly scratch = new Vector3();
+  private readonly pickOrigin = new Vector3();
 
   constructor(private readonly plate: Plate) {
     const { meta } = plate;
@@ -251,6 +253,23 @@ export class Relief implements PlateScene {
       out.lerpVectors(onPage, out, this.lift);
     }
     return out;
+  }
+
+  pick(origin: Vector3, direction: Vector3): { u: number; v: number; position: Vector3 } | null {
+    if (this.lift < 0.999) return null;
+    const t = TUNABLES;
+    const position = new Vector3();
+    const hit = pickSurface(
+      this.pickOrigin.copy(origin).sub(this.eye),
+      direction,
+      t.depthOnly ? 0 : this.open, // depth alone keeps the flat canvas's directions
+      { D0: t.D0, near: t.near, far: t.far, coverageDeg: t.coverageDeg, widthM: this.width, heightM: this.height },
+      (u, v) => {
+        this.anchor(u, v, position);
+        return Math.hypot(position.x - this.eye.x, position.z - this.eye.z);
+      },
+    );
+    return hit && { ...hit, position: this.anchor(hit.u, hit.v, position) };
   }
 
   dispose(): void {

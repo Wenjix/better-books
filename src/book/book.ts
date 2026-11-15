@@ -22,6 +22,7 @@ import { TUNABLES } from "../tunables.js";
 import { bookPosition, bookQuaternion, leafColumns, pageMetrics, pagePoint } from "./geometry.js";
 import type { Line } from "./layout.js";
 import {
+  type PageMargin,
   type TextPage,
   drawBlankPage,
   drawHalfTitlePage,
@@ -203,9 +204,9 @@ export class Book {
     this.bandLine = index;
   }
 
-  /** Show how many readers left marks in the plate ahead. Null shows nothing. */
-  setSealedCount(count: number | null): void {
-    this.textPage.setSealedCount(count);
+  /** Print the foot margin of the chapter page: the count, the readers, the bookplate. Null clears it. */
+  setMargin(margin: PageMargin | null): void {
+    this.textPage.setMargin(margin);
     this.textTexture.needsUpdate = true;
   }
 

@@ -23,6 +23,11 @@ export interface PlateScene {
    * the top edge, both 0 to 1. Notes and marks are pinned with this.
    */
   anchor(u: number, v: number, out?: Vector3): Vector3;
+  /**
+   * Which point of the picture a pointer's ray lands on, and where that point
+   * is on the real surface. Null when the ray misses, or the plate is moving.
+   */
+  pick(origin: Vector3, direction: Vector3): { u: number; v: number; position: Vector3 } | null;
   /** Free the textures and geometry. */
   dispose(): void;
 }
