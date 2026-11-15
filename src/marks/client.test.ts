@@ -196,16 +196,38 @@ describe("MarksClient", () => {
 
   it("shows one copy when a timed-out post turns out to have reached the service", async () => {
     let committed: Mark | null = null;
-    const { marks } = client((url) => {
+    const { marks, store } = client((url) => {
       if (url.includes("snapshot")) return "hang";
       if (committed) return json({ marks: [committed] });
       return "hang";
     });
     // The post times out, so the device keeps a local.* copy — but the mark had
-    // in fact committed under a server id.
+    // in fact committed under a server id, and the service says it is this device's.
     const placed = await marks.post("hess", { u: 0.2, v: 0.3, kind: 4 });
-    committed = { ...placed, id: "hess.9" };
+    const localId = placed.id;
+    committed = { ...placed, id: "hess.9", own: true };
     const list = await marks.list("hess");
     expect(list.marks.map((m) => m.id)).toEqual(["hess.9"]);
+    // The device learns the real id: the visible mark keeps its owner status
+    // and the held retry is let go.
+    expect(store.ownMarks("hess").map((m) => m.id)).toEqual(["hess.9"]);
+    expect(store.pending).toEqual([]);
+    expect(store.ownMarks("hess")[0].id).not.toBe(localId);
+  });
+
+  it("keeps an unsent mark that another reader's identical mark does not own", async () => {
+    const { marks, store } = client((url, init) => {
+      if (init?.method === "POST") return json({ error: "down" }, 500);
+      if (url.includes("snapshot")) return "hang";
+      return json({ marks: [{ ...serverMark("hess.other"), u: 0.2, v: 0.3, kind: 4, emblem: 0, colour: 0 }] });
+    });
+    // The post fails, leaving a local.* copy; the list brings back another
+    // reader's mark at the same spot, same glyph, same bookplate — no `own`.
+    store.setBookplate({ emblem: 0, colour: 0 });
+    const placed = await marks.post("hess", { u: 0.2, v: 0.3, kind: 4 });
+    expect(placed.id).toMatch(/^local\./);
+    const list = await marks.list("hess");
+    expect(list.marks.map((m) => m.id).sort()).toEqual(["hess.other", placed.id]);
+    expect(store.pending.map((p) => p.localId)).toEqual([placed.id]);
   });
 });

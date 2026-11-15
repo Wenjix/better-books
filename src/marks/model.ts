@@ -16,6 +16,8 @@ export interface Mark {
   colour: number;
   createdAt: string;
   likes: number;
+  /** Set only by the service, only when the asking device left this mark. Display fields alone cannot prove ownership. */
+  own?: boolean;
 }
 
 /** What a browser sends to leave a mark. The server adds the id and the time. */

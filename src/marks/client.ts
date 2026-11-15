@@ -74,17 +74,25 @@ export class MarksClient {
     // Where both have a mark, the service's copy wins: it carries the likes.
     const merged = (others: Mark[]): Mark[] => {
       // A timed-out post keeps a local.* copy on this device while the service
-      // may already have stored the same mark under its own id: the service's
-      // copy then stands for both, so the reader does not see their mark twice.
+      // may already have stored the same mark under its own id. Only a mark the
+      // service itself calls this device's may stand for the local one: display
+      // fields alone cannot prove ownership — another reader can leave the same
+      // glyph at the same spot, and the service omits who left any mark.
       const twin = (a: Mark, b: Mark) =>
         a.u === b.u && a.v === b.v && a.kind === b.kind && a.emblem === b.emblem && a.colour === b.colour;
-      const own = this.store
-        .ownMarks(plate)
-        .filter((m) => !(isLocal(m) && others.some((o) => twin(o, m))));
+      const own = this.store.ownMarks(plate).filter((m) => {
+        if (!isLocal(m)) return true;
+        const committed = others.find((o) => o.own === true && twin(o, m));
+        if (!committed) return true;
+        // It reached the service after all: learn its real id and stop waiting to retry.
+        this.store.replaceOwn(m.id, committed);
+        this.store.removePending(m.id);
+        return false;
+      });
       return [...new Map([...own, ...others].map((m) => [m.id, m])).values()];
     };
     try {
-      const r = (await this.ask(`${this.base}/api/plates/${plate}/marks`)) as { marks: Mark[] };
+      const r = (await this.ask(`${this.base}/api/plates/${plate}/marks?device=${encodeURIComponent(this.store.device)}`)) as { marks: Mark[] };
       return { marks: merged(r.marks), source: "service" };
     } catch {
       const saved = (await this.snapshot())?.plates[plate];

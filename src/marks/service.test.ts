@@ -190,8 +190,18 @@ describe("marks service: reading", () => {
     const res = await call("GET", "/api/plates/hess/marks");
     expect(res.body.marks.length).toBe(200);
     expect(res.body.marks[0].id).toBe("hess.id205");
-    expect(Object.keys(res.body.marks[0]).sort()).toEqual(["colour", "createdAt", "emblem", "id", "kind", "likes", "plate", "u", "v"]);
-    expect(JSON.stringify(res.body)).not.toMatch(/device|"d"/);
+    expect(Object.keys(res.body.marks[0]).sort()).toEqual(["colour", "createdAt", "emblem", "id", "kind", "likes", "own", "plate", "u", "v"]);
+  });
+
+  it("flags only the asking device's marks as its own, and none without a device", async () => {
+    const { post, call } = setup();
+    await post("hess", 1);
+    await post("hess", 2);
+    const res = await call("GET", `/api/plates/hess/marks?device=${device(1)}`);
+    expect(res.body.marks.map((m: { own: boolean }) => m.own).sort()).toEqual([false, true]);
+    const anonymous = await call("GET", "/api/plates/hess/marks");
+    expect(anonymous.body.marks.every((m: { own: boolean }) => m.own === false)).toBe(true);
+    expect(JSON.stringify(res.body)).not.toMatch(/3f2b6c1e/);
   });
 
   it("answers 404 to paths and methods it does not serve", async () => {

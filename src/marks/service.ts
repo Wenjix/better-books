@@ -93,9 +93,9 @@ async function hash(salt: string, value: string): Promise<string> {
   return Array.from(digest.subarray(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** What a reader is allowed to see of a mark: never who left it. */
-function publicMark(m: StoredMark): Mark {
-  return { id: m.id, plate: m.plate, u: m.u, v: m.v, kind: m.kind, emblem: m.emblem, colour: m.colour, createdAt: m.createdAt, likes: m.likes };
+/** What a reader is allowed to see of a mark: never who left it, only whether they did. */
+function publicMark(m: StoredMark, own = false): Mark {
+  return { id: m.id, plate: m.plate, u: m.u, v: m.v, kind: m.kind, emblem: m.emblem, colour: m.colour, createdAt: m.createdAt, likes: m.likes, own };
 }
 
 const keyOf = (env: ServiceEnv, plate: string): string => `marks/${env.circle}/${plate}.json`;
@@ -171,8 +171,12 @@ export async function handle(req: ServiceRequest, store: MarksStore, env: Servic
     if (reading) {
       const marks = (await store.read(keyOf(env, plate))).doc?.marks ?? [];
       if (action === "marks") {
+        // `?device=` lets the service say which marks the asking reader left:
+        // nothing else in the public view can, so a client must not guess.
+        const device = url.searchParams.get("device");
+        const reader = device !== null && isDeviceId(device) ? await hash(env.salt, device) : null;
         const newest = [...marks].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, LIST_LIMIT);
-        return { status: 200, body: { marks: newest.map(publicMark) } };
+        return { status: 200, body: { marks: newest.map((m) => publicMark(m, m.d === reader)) } };
       }
       const since = url.searchParams.get("since");
       const sinceTime = since === null ? Number.NEGATIVE_INFINITY : Date.parse(since);
@@ -201,12 +205,12 @@ export async function handle(req: ServiceRequest, store: MarksStore, env: Servic
       if (doc.marks.length >= (env.plateCap ?? PLATE_CAP)) return { refuse: error(409, "This plate is full.") };
       const mark: StoredMark = { id: `${plate}.${newId}`, plate, ...placed, createdAt: new Date(now).toISOString(), likes: 0, d: reader };
       doc.marks.push(mark);
-      return { write: true, respond: () => ({ status: 201, body: { mark: publicMark(mark) } }) };
+      return { write: true, respond: () => ({ status: 201, body: { mark: publicMark(mark, true) } }) };
     }, 1, (doc) => {
       // The same pinch again: a browser that gave up waiting for the first answer and tried once more.
       // It gets the mark it already left; nothing new is stored.
       const same = doc.marks.find((m) => m.d === reader && m.u === placed.u && m.v === placed.v && m.kind === placed.kind);
-      return same ? { status: 200, body: { mark: publicMark(same) } } : null;
+      return same ? { status: 200, body: { mark: publicMark(same, true) } } : null;
     });
   }
 
