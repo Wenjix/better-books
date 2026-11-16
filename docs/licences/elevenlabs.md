@@ -33,14 +33,14 @@ Generated from the written descriptions in `public/content/audio/sfx.json`. Each
 | ambient_field | `audio/ambient_field.wav` | 30 s | -24 dB (lufs) | -7.1 dB | `eleven_text_to_sound_v3` | `ambient_field__v3__v3.wav` | kept by ear | Open field ambience, light wind through tall grass, very distant muffled cannon rumble, no voices, no music, seamless loop |
 | cannon_1 | `audio/cannon_1.mp3` | 5 s | -20.4 dB (lufs) | -3.8 dB | `eleven_text_to_sound_v2` | `cannon_1__v2__v3.mp3` | kept by ear | Single distant cannon shot, muffled, long rolling echo across open country |
 | cannon_2 | `audio/cannon_2.mp3` | 5 s | -20.4 dB (lufs) | -3.4 dB | `eleven_text_to_sound_v2` | `cannon_2__v2__v2.mp3` | kept by ear | Single distant cannon shot, muffled, long rolling echo across open country |
-| cannon_3 | `audio/cannon_3.mp3` | 5 s | -20.5 dB (lufs) | -3.4 dB | `eleven_text_to_sound_v2` | `cannon_3__v2__v2.mp3` | picked by measurement; not yet heard | Single distant cannon shot, muffled, long rolling echo across open country |
-| cannon_4 | `audio/cannon_4.mp3` | 4.978 s | -21.5 dB (lufs) | -3.4 dB | `eleven_text_to_sound_v2` | `cannon_4__v2__v2.mp3` | picked by measurement; not yet heard | Single distant cannon shot, muffled, long rolling echo across open country |
-| page_turn | `audio/page_turn.mp3` | 1.46 s | -22.5 dB (active) | -3.4 dB | `eleven_text_to_sound_v3` | `page_turn__v3__v2.mp3` | picked by measurement; not yet heard | Heavy paper book page turning slowly, close, dry |
-| plate_lift | `audio/plate_lift.mp3` | 2.463 s | -22.7 dB (lufs) | -3.4 dB | `eleven_text_to_sound_v3` | `plate_lift__v3__v3.mp3` | picked by measurement; not yet heard | Large canvas lifting, soft cloth movement, low airy swell |
-| plate_open | `audio/plate_open.mp3` | 3.934 s | -22.5 dB (lufs) | -3.4 dB | `eleven_text_to_sound_v2` | `plate_open__v2__v2.mp3` | picked by measurement; not yet heard | Slow deep airy swell opening into a wide outdoor space, wind rising gently |
-| plate_close | `audio/plate_close.mp3` | 2.966 s | -22.4 dB (lufs) | -7.7 dB | `eleven_text_to_sound_v3` | `plate_close__v3__v2.mp3` | picked by measurement; not yet heard | Soft airy swell settling down into a quiet room |
-| pinch | `audio/pinch.mp3` | 0.48 s | -26.6 dB (active) | -7.1 dB | `eleven_text_to_sound_v2` | `pinch__v2__v3.mp3` | picked by measurement; not yet heard | Very soft small wooden click |
-| note_open | `audio/note_open.mp3` | 1 s | -26.5 dB (active) | -10.5 dB | `eleven_text_to_sound_v2` | `note_open__v2__v1.mp3` | picked by measurement; not yet heard | Thin paper slip sliding out |
-| mark_place | `audio/mark_place.mp3` | 0.968 s | -26.5 dB (active) | -8.9 dB | `eleven_text_to_sound_v3` | `mark_place__v3__v1.mp3` | picked by measurement; not yet heard | Wax seal pressed onto thick paper, soft thud |
+| cannon_3 | `audio/cannon_3.mp3` | 5 s | -20.5 dB (lufs) | -3.4 dB | `eleven_text_to_sound_v2` | `cannon_3__v2__v2.mp3` | kept by ear | Single distant cannon shot, muffled, long rolling echo across open country |
+| cannon_4 | `audio/cannon_4.mp3` | 4.978 s | -21.5 dB (lufs) | -3.4 dB | `eleven_text_to_sound_v2` | `cannon_4__v2__v2.mp3` | kept by ear | Single distant cannon shot, muffled, long rolling echo across open country |
+| page_turn | `audio/page_turn.mp3` | 1.46 s | -22.5 dB (active) | -3.4 dB | `eleven_text_to_sound_v3` | `page_turn__v3__v2.mp3` | kept by ear | Heavy paper book page turning slowly, close, dry |
+| plate_lift | `audio/plate_lift.mp3` | 2.463 s | -22.7 dB (lufs) | -3.4 dB | `eleven_text_to_sound_v3` | `plate_lift__v3__v3.mp3` | kept by ear | Large canvas lifting, soft cloth movement, low airy swell |
+| plate_open | `audio/plate_open.mp3` | 3.981 s | -22.5 dB (lufs) | -4.9 dB | `eleven_text_to_sound_v2` | `plate_open__v2__v3.mp3` | kept by ear | Slow deep airy swell opening into a wide outdoor space, wind rising gently |
+| plate_close | `audio/plate_close.mp3` | 2.924 s | -22.4 dB (lufs) | -5.8 dB | `eleven_text_to_sound_v3` | `plate_close__v3__v1.mp3` | kept by ear | Soft airy swell settling down into a quiet room |
+| pinch | `audio/pinch.mp3` | 0.48 s | -26.6 dB (active) | -7.1 dB | `eleven_text_to_sound_v2` | `pinch__v2__v3.mp3` | kept by ear | Very soft small wooden click |
+| note_open | `audio/note_open.mp3` | 0.977 s | -26.2 dB (active) | -8.1 dB | `eleven_text_to_sound_v3` | `note_open__v3__v1.mp3` | kept by ear | Thin paper slip sliding out |
+| mark_place | `audio/mark_place.mp3` | 0.968 s | -26.5 dB (active) | -8.9 dB | `eleven_text_to_sound_v3` | `mark_place__v3__v1.mp3` | kept by ear | Wax seal pressed onto thick paper, soft thud |
 
 Every take that was generated, including those not used, is kept in `auditions/`, which is not committed. `auditions/ledger.json` lists each request.

@@ -32,6 +32,14 @@
     "ambient_field": "ambient_field__v3__v3.wav",
     "cannon_1": "cannon_1__v2__v3.mp3",
     "cannon_2": "cannon_2__v2__v2.mp3",
-    "cannon_3": "cannon_3__v2__v2.mp3"
+    "cannon_3": "cannon_3__v2__v2.mp3",
+    "cannon_4": "cannon_4__v2__v2.mp3",
+    "page_turn": "page_turn__v3__v2.mp3",
+    "plate_lift": "plate_lift__v3__v3.mp3",
+    "plate_open": "plate_open__v2__v3.mp3",
+    "plate_close": "plate_close__v3__v1.mp3",
+    "pinch": "pinch__v2__v3.mp3",
+    "note_open": "note_open__v3__v1.mp3",
+    "mark_place": "mark_place__v3__v1.mp3"
   }
 }
