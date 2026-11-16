@@ -1,7 +1,10 @@
 {
   "title": "War and Peace",
   "author": "Leo Tolstoy",
-  "edition": ["An illustrated edition", "in which the plates open"],
+  "edition": [
+    "An illustrated edition",
+    "in which the plates open"
+  ],
   "part": "Book Ten · 1812",
   "chapter": "Chapter XXX",
   "translator": "Translated by Louise and Aylmer Maude",
@@ -12,7 +15,7 @@
       "Mounting the steps to the knoll Pierre looked at the scene before him, spellbound by beauty. It was the same panorama he had admired from that spot the day before, but now the whole place was full of troops and covered by smoke clouds from the guns, and the slanting rays of the bright sun, rising slightly to the left behind Pierre, cast upon it through the clear morning air penetrating streaks of rosy, golden-tinted light and long dark shadows.",
       "Nearer at hand glittered golden cornfields interspersed with copses. There were troops to be seen everywhere, in front and to the right and left."
     ],
-    "audio": "page.wav",
+    "audio": "page.mp3",
     "timing": "page.timing.json"
   },
   "plate": "hess",

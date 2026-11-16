@@ -1,6 +1,9 @@
 import type { Camera, Vector3 } from "three";
+import { faultOn } from "../dev/faults.js";
+import { problems } from "../platform/problems.js";
 import { TUNABLES } from "../tunables.js";
 import { busGains, nextGunDelay } from "./gains.js";
+import { AMBIENT, SAMPLE_FOR, Samples } from "./samples.js";
 import { type InterfaceSound, playGun, playInterface, startWind } from "./synth.js";
 
 /**
@@ -14,6 +17,11 @@ import { type InterfaceSound, playGun, playInterface, startWind } from "./synth.
  *
  * When nobody is present the context is suspended, which silences
  * everything at once.
+ *
+ * The bed, the guns and the interface sounds are recorded files (samples.ts),
+ * fetched in the background once the graph exists. Each takes over from its
+ * synthesised stand-in (synth.ts) when it has arrived; one that never arrives
+ * leaves the stand-in in place. Nothing here waits for a file.
  */
 export class Mixer {
   private ctx: AudioContext | null = null;
@@ -28,6 +36,10 @@ export class Mixer {
   private readonly voices = new Set<HTMLAudioElement>();
   private readonly wiredVoices = new WeakSet<HTMLAudioElement>();
   private wind: { stop(): void } | null = null;
+  /** The synthesised wind plays through this, so it can give way to the recorded bed. */
+  private windOut!: GainNode;
+  private samples: Samples | null = null;
+  private bedStarted = false;
   private present = true;
   private ctxOps: Promise<void> = Promise.resolve();
   private gunTimer = 4;
@@ -103,7 +115,7 @@ export class Mixer {
     const ctx = this.ctx;
     if (!ctx) return;
     if (ctx.state === "running") {
-      playInterface(ctx, this.ui, sound);
+      this.sound(ctx, sound);
       return;
     }
     // The first gesture is still bringing the context up: sound when it does,
@@ -113,7 +125,7 @@ export class Mixer {
     void ctx
       .resume()
       .then(() => {
-        if (this.present && ctx.state === "running") playInterface(ctx, this.ui, sound);
+        if (this.present && ctx.state === "running") this.sound(ctx, sound);
       })
       .catch(() => {});
   }
@@ -180,8 +192,61 @@ export class Mixer {
     this.narrationFade.connect(this.narration);
     for (const bus of [this.narration, this.ambient, this.ui]) bus.connect(this.master);
     this.master.connect(ctx.destination);
-    this.wind = startWind(ctx, this.ambient);
+    this.windOut = ctx.createGain();
+    this.windOut.connect(this.ambient);
+    this.wind = startWind(ctx, this.windOut);
     this.wireNarration();
+
+    // The recorded sounds, in the background. With ?fail=sounds none is asked for, to show the step down.
+    if (faultOn("sounds")) {
+      problems.note("Recorded sounds are off (?fail=sounds); the synthesised ones are used.");
+      return;
+    }
+    this.samples = new Samples(ctx, (id) => {
+      if (id === AMBIENT) this.startBed();
+    });
+    void this.samples.load();
+  }
+
+  /** The recorded bed has arrived: bring it up as the synthesised wind goes down, then let the wind go. */
+  private startBed(): void {
+    const ctx = this.ctx;
+    const buffer = this.samples?.get(AMBIENT);
+    if (!ctx || !buffer || this.bedStarted) return;
+    this.bedStarted = true;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const level = ctx.createGain();
+    const now = ctx.currentTime;
+    const cross = 1.5;
+    level.gain.setValueAtTime(0, now);
+    level.gain.linearRampToValueAtTime(1, now + cross);
+    this.windOut.gain.setValueAtTime(this.windOut.gain.value, now);
+    this.windOut.gain.linearRampToValueAtTime(0, now + cross);
+    source.connect(level).connect(this.ambient);
+    source.start();
+    const wind = this.wind;
+    this.wind = null;
+    setTimeout(() => wind?.stop(), (cross + 0.5) * 1000);
+  }
+
+  /** One sound of the interface: its recording if that has arrived, its synthesised stand-in if not. */
+  private sound(ctx: AudioContext, sound: InterfaceSound): void {
+    const id = SAMPLE_FOR[sound];
+    const buffer = this.samples?.get(id);
+    if (!buffer) {
+      playInterface(ctx, this.ui, sound);
+      return;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const level = ctx.createGain();
+    // The long swells are set against the small clicks by one number.
+    level.gain.value = this.samples?.groupOf(id) === "transition" ? TUNABLES.gainSwells : 1;
+    source.connect(level).connect(this.ui);
+    source.onended = () => level.disconnect();
+    source.start();
   }
 
   private wireNarration(): void {
@@ -213,8 +278,19 @@ export class Mixer {
     panner.positionY.value = position.y;
     panner.positionZ.value = position.z;
     panner.connect(this.ambient);
-    playGun(ctx, panner);
-    // The panner has nothing left to play after the gun's tail.
-    setTimeout(() => panner.disconnect(), 3000);
+    const buffer = this.samples?.cannon();
+    if (!buffer) {
+      playGun(ctx, panner);
+      // The panner has nothing left to play after the gun's tail.
+      setTimeout(() => panner.disconnect(), 3000);
+      return;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const level = ctx.createGain();
+    level.gain.value = TUNABLES.gainGuns;
+    source.connect(level).connect(panner);
+    source.onended = () => panner.disconnect();
+    source.start();
   }
 }

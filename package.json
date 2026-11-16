@@ -12,6 +12,8 @@
     "test": "vitest run",
     "third-party": "node scripts/third-party.mjs",
     "depth": "node scripts/depth.mjs",
+    "narration": "node scripts/narration.mjs",
+    "sfx": "node scripts/sfx.mjs",
     "placeholders": "node scripts/make-placeholders.mjs",
     "check:content": "node scripts/check-content.mjs",
     "marks:purge": "node scripts/marks-purge.mjs",

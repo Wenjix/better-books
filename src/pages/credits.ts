@@ -6,6 +6,8 @@
  * paintings a reader can reach and no test fixtures.
  */
 
+import { audioCredits } from "./audioCredits.js";
+
 interface Book {
   title?: string;
   author?: string;
@@ -89,6 +91,13 @@ async function build(): Promise<HTMLElement[]> {
       }
       out.push(list);
     }
+  }
+
+  // The voice and the sounds, if they have been generated: said plainly, from the record the audio scripts keep.
+  const audio = audioCredits(await json<unknown>("audio/audio.json").catch(() => null));
+  if (audio.length > 0) {
+    out.push(element("h2", "The voice and the sounds"));
+    for (const line of audio) out.push(element("p", line));
   }
 
   out.push(element("h2", "Type and software"));

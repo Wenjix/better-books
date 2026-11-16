@@ -177,7 +177,7 @@ export class Experience {
 
     this.marks = new MarksLayer(client, store, {
       onPlace: () => {
-        mixer.play("note");
+        mixer.play("mark");
         // A reader who has left a mark is ready to be shown the way on.
         this.ribbon.noteMark();
       },
@@ -488,6 +488,7 @@ export class Experience {
       },
     });
     if (!started) return;
+    this.mixer.play("close");
     this.journey = journey;
     if (journey.to !== this.plateId) {
       // It should be ready already. If it is not, the dark waits for it; if it cannot be had, the book comes back.

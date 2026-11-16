@@ -31,4 +31,6 @@ export const DEADLINES = {
   notes: 6000,
   /** The book face. Without it the pages are set in a system serif. */
   fonts: 6000,
+  /** One recorded sound. Without it the synthesised sound it replaces is used. */
+  sound: 15000,
 } as const;

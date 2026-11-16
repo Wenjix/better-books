@@ -1,4 +1,5 @@
 import { countWords } from "../book/layout.js";
+import { checkAudio } from "./checkAudio.js";
 import { parseTiming } from "../book/timing.js";
 import { LINKS_PER_PLATE, MAX_TEXTURE, NOTES_PER_PLATE, type PlateShape, linkProblems, noteProblems, shapeProblems } from "./rules.js";
 
@@ -13,6 +14,8 @@ export interface ContentSource {
   read(path: string): Uint8Array | null;
   /** The names of the folders under plates/. */
   plates(): string[];
+  /** The SHA-256 of a file, in hex, if this source can give it. Used to tell that a file is the one that was measured. */
+  digest?(path: string): string | null;
 }
 
 export interface ImageSize {
@@ -124,6 +127,10 @@ export function checkContent(source: ContentSource, shape?: PlateShape): string[
           problems.push(`${page.timing}: ${(err as Error).message}`);
         }
       }
+      // The generated audio: what was made matches what is wanted, and the page's timing is its reading's own.
+      problems.push(
+        ...checkAudio(source, (shape ?? {}) as unknown as Record<string, unknown>, Array.isArray(page.paragraphs) ? countWords(page.paragraphs) : null, typeof page.audio === "string" ? page.audio : null),
+      );
       if (typeof book.plate !== "string" || !plates.includes(book.plate)) {
         problems.push(`book.json: plate names "${book.plate}", but there is no plates/${book.plate} folder.`);
       }

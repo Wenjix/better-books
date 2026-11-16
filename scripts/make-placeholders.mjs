@@ -64,11 +64,19 @@ words.forEach((word, index) => {
   chars += word.length + 1;
 });
 
-write(
-  path.join(content, book.page.timing),
-  `${JSON.stringify({ placeholder: true, duration, anchors }, null, 2)}\n`,
-  `${words.length} words at ${WORDS_PER_MINUTE} a minute, ${duration} s`,
-);
+// A real reading has its own timing file, with no "placeholder" in it (npm run narration writes it).
+// Once there is one, the narration and its timing are left alone here, --force or not.
+const timingFile = path.join(content, book.page.timing);
+const realNarration = existsSync(timingFile) && JSON.parse(readFileSync(timingFile, "utf8")).placeholder !== true;
+if (realNarration) {
+  console.log(`kept     ${book.page.audio} and ${book.page.timing} (a real reading, not a placeholder)`);
+} else {
+  write(
+    timingFile,
+    `${JSON.stringify({ placeholder: true, duration, anchors }, null, 2)}\n`,
+    `${words.length} words at ${WORDS_PER_MINUTE} a minute, ${duration} s`,
+  );
+}
 
 /** A WAV file of silence, `seconds` long. */
 function silence(seconds) {
@@ -88,7 +96,7 @@ function silence(seconds) {
   wav.writeUInt32LE(samples, 40);
   return wav;
 }
-write(path.join(content, book.page.audio), silence(duration), `${duration} s of silence`);
+if (!realNarration) write(path.join(content, book.page.audio), silence(duration), `${duration} s of silence`);
 
 // --- Plates ---------------------------------------------------------------
 //

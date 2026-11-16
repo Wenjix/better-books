@@ -2,7 +2,7 @@
 
 An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
 
-Status: **M6, hardening.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. After a while, or once a mark is left, a ribbon appears low in the view; a pinch on it folds the plate away and brings up another painting of the same day. A pinch on the book closes whichever plate is open. Hess uses a user-supplied painting image and an Atlas depth map. The other plate images and depth maps, the narration and every sound remain placeholders. Every load now has a deadline and a step down, a visit can be picked up where it was left, and every number worth tuning can be set from the address, for one short session on a borrowed headset: see [`docs/headset-check.md`](docs/headset-check.md).
+Status: **M6, hardening.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. After a while, or once a mark is left, a ribbon appears low in the view; a pinch on it folds the plate away and brings up another painting of the same day. A pinch on the book closes whichever plate is open. Hess uses a user-supplied painting image and an Atlas depth map. The narration is a synthetic voice and the sounds were generated, both with ElevenLabs. The second plate's picture and depth map remain placeholders. Every load now has a deadline and a step down, a visit can be picked up where it was left, and every number worth tuning can be set from the address, for one short session on a borrowed headset: see [`docs/headset-check.md`](docs/headset-check.md).
 
 ## Run it
 
@@ -56,7 +56,7 @@ Add these to the URL. None of them is on by default.
 | `?debug=1` | The panels. On a desktop: a slider for every tunable, a **depth only** switch, cut or stretch at depth edges, head-offset sliders to see parallax without a headset, and a statistics line. In the headset: a panel up and to the left with frame rate, draw calls, triangles, texture count, where the experience is, and the last three things that went wrong. |
 | `?stats=1` | The frame rate alone, in the headset and on a desktop. |
 | `?mode=desktop` | **Enter** starts the mouse mode even where a headset is on offer. |
-| `?fail=depth` | Make a load fail, to watch the build step down: `image`, `depth`, `audio`, `marks`; commas for several. See below. |
+| `?fail=depth` | Make a load fail, to watch the build step down: `image`, `depth`, `audio`, `sounds`, `marks`; commas for several. See below. |
 
 They combine: `https://localhost:8081/?plate=test&state=inside&debug=1`.
 
@@ -89,6 +89,7 @@ Nothing in the build can strand a reader. Every load has a deadline, and a load 
 | A plate's notes | 6 s | The plate opens without notes. | |
 | The plate a ribbon leads to | | No ribbon. | |
 | Audio | never waited on | Silence, with the lit line on a timer. | `?fail=audio` |
+| A recorded sound (the bed, a gun, a sound of the interface) | 15 s each, never waited on | The synthesised sound it replaces is used. | `?fail=sounds` (none is asked for) |
 | The marks service | 2 s | The snapshot and the marks on this device. | `?fail=marks` |
 
 Each step down is written to the console as one line of information beginning `[step down]`, and kept for the in-headset panel. Anything the page fails to catch is counted there too (`uncaught`), so a run can be shown to have had none (`src/platform/problems.ts`). The fault flags make the failure inside the build, not by breaking a request, so nothing else clutters the console.
@@ -112,8 +113,11 @@ Everything shown or spoken is a static file under `public/content`. None of it i
 | File | What it holds |
 | --- | --- |
 | `book.json` | Every string on the pages: title page, half-title, the page text as paragraphs, and which plate faces it. |
-| `page.wav` | The narration for the page. **Placeholder: silence.** Any format the browser plays will do; name it in `book.json`. |
-| `page.timing.json` | When words begin, so the right line lights up. **Placeholder: an even pace.** |
+| `page.mp3` | The narration for the page: a synthetic voice, made by `npm run narration`. Named in `book.json`. |
+| `page.timing.json` | When each word begins, so the right line lights up. Made with the narration, from the times the voice came back with. |
+| `audio/narration.json`, `audio/sfx.json` | What is wanted of the audio: the voice, model and settings; each sound's description, length and level. |
+| `audio/audio.json` | What was made: every audio file with its size, hash, length and level. Written by the scripts; read by the book, the credits page and the content check. |
+| `audio/*.wav`, `audio/*.mp3` | The ambient bed (a WAV, because it loops), the four guns and the sounds of the interface. |
 | `plates/<id>/meta.json` | The plate: see the contract below. |
 | `plates/<id>/plate.jpg` | The painting. Hess uses the image returned by Atlas; the other plates retain their stand-ins. |
 | `plates/<id>/depth.png` | Its depth map, 16-bit greyscale. Hess uses Atlas linear depth; the other plates retain their stand-ins. |
@@ -191,9 +195,33 @@ A ring appears on each point three seconds after the plate has opened. The ring 
 
 ### Sound
 
-One mixer, three buses under a master: narration, ambient and interface. Their gains are in `src/tunables.ts` (1.0, 0.35 and 0.5). The ambient bed follows how far the plate is open and ducks by half while the voice is speaking. Nothing makes a sound before the reader's first gesture, and everything falls silent when the headset comes off or the tab is hidden.
+One mixer, three buses under a master: narration, ambient and interface. Their gains are in `src/tunables.ts` (1.0, 0.45 and 0.5). The ambient bed follows how far the plate is open and ducks by half while the voice is speaking. Nothing makes a sound before the reader's first gesture, and everything falls silent when the headset comes off or the tab is hidden.
 
-Every sound except the narration clip is synthesised in code as a placeholder (`src/sound/synth.ts`): wind, distant guns placed inside the canvas, and the page turn, lift, open, pinch and note sounds. No sound file is downloaded.
+The bed, the four distant guns and the sounds of the interface (page turn, lift, open, close, pinch, note, mark) are recorded files in `content/audio`, listed in `audio/audio.json`. They are fetched in the background after the reader's first gesture, the short ones first, and never waited on (`src/sound/samples.ts`). Each has a synthesised stand-in (`src/sound/synth.ts`) which plays until its file has arrived and stays if the file never does: the wind crossfades to the recorded bed over a second and a half. The bed is read sample for sample and played at its own rate, so that the browser's decoder cannot smear the two ends it loops at.
+
+### Generating the audio
+
+The narration and the sounds are generated with the ElevenLabs CLI (`@elevenlabs/cli`), which must be installed and signed in (`elevenlabs auth login`). The scripts call it as a program and never see a key. They refuse to run on a free account, and stop before passing a credit limit (400,000 unless `ELEVEN_CREDIT_LIMIT` says otherwise). Every generation is kept in `auditions/`, which is not committed, and is never asked for twice: a rerun costs nothing unless the text, voice, model, settings or descriptions changed.
+
+```sh
+npm run narration                     # every clip in audio/narration.json, with its timing file
+npm run narration -- --voice Bill     # the same in another listed voice, which becomes the default
+npm run narration -- --auditions      # the first sentence in every listed voice
+npm run narration -- --estimate       # what it would cost; spends nothing
+npm run sfx                           # generate what is missing, then make the shipped files
+npm run sfx -- --only pinch --more 2  # two more takes of one sound
+npm run sfx -- --no-generate          # only remake the shipped files from what is in auditions/
+```
+
+**The narration.** The text is read from `book.json` and is never rewritten. `audio/narration.json` names the voice (stock voices only), the model and the settings. The model is `eleven_multilingual_v2`: it returns the time of every character, follows the speed setting, and takes the text before and after a clip as context, so a second clip continues from the first. The newer `eleven_v4` also returns times but ignores the speed setting, so it cannot be made to read slowly. The times come back for the text as sent, not as the service normalised it; the script fails loudly if they are for any other text, and writes one `[seconds, wordIndex]` anchor for each displayed word. A `"pronunciation"` map, such as `{ "Pierre": "Pee-air" }`, respells a word for the voice only: the displayed text is untouched and the times follow it by word order. The clip is brought to about −18 LUFS with its peaks held under −1.5 dB by a limiter that only changes gain, so nothing is trimmed or moved and the times stay true. The script ends by listing the proper nouns to check by ear.
+
+**The sounds.** `audio/sfx.json` gives each sound a description, a length (a number, or the name of the tunable it must match, such as `liftSeconds`) and a group. Each take has its leading silence trimmed, is cut to its length, faded at both ends and brought to its group's level: loudness for the longer sounds, and the level of the sounding part for the short ones, which are too short for a loudness reading. The loop is asked for as plain samples, checked at its join, mended by a crossfade if it does not meet itself, and shipped as a WAV; everything else ships as MP3. Until a keeper is named under `"keep"`, the script picks a take by measurement (the steadiest bed, the gun with one shot and the least brightness, the click soonest over) and says that nobody has heard it.
+
+**Auditions.** With `npm run dev` running, `https://localhost:8081/audition.html` lists every take with a play button and its file name, and a button to mark the keeper for each sound; the shipped file is remade from it at once. It can also switch the narration to any voice whose whole reading is already kept. Nothing on that page can spend a credit. It is served by the dev server only and is in no build.
+
+**Levels.** With the files at known levels, what reaches the ear is arithmetic: the voice at −18.5 LUFS; the bed at −24 LUFS through a gain of 0.45, so about −31 LUFS, and 6 dB lower while the voice speaks; a gun at −20 LUFS through `gainGuns` (0.8), the bed's gain and about 4 dB of distance, so about −33 LUFS; a swell at −22 LUFS through `gainSwells` (0.7) and the interface gain of 0.5, so about −31 LUFS; a pinch about 6 dB under its file. These were set by measurement, not by ear: `docs/headset-check.md` has the steps for judging them in the headset.
+
+The content check holds all of this: every wanted file is there and is the file that was measured, lasts what its tunable says, sits at its group's level, the loop meets itself, and the timing file is the reading's own. `docs/licences/elevenlabs.md` is the record of what was generated, and is rewritten by the scripts.
 
 ### Depth from an EXR
 
@@ -371,7 +399,8 @@ src/
   sound/
     mixer.ts               three buses under one master; starts on the first gesture
     gains.ts               the mixing rules as plain arithmetic
-    synth.ts               placeholder sounds made in code
+    samples.ts             the recorded sounds: fetched in the background, never waited on
+    synth.ts               the synthesised stand-in for each recorded sound
     voice.ts               a plate's own clip: speaks once, never over the page's narration
   book/
     book.ts                the book: three sheets, the page turn, the lit line, the plate print
@@ -458,7 +487,9 @@ Nothing was copied from an earlier project. The starting point was a public star
 - **The code and documents**, as above.
 - **Hess depth:** `public/content/plates/hess/depth.png` was estimated by World Labs Atlas `images2PosedRGBD` from the user-supplied screenshot on 2026-11-15. The full map is model-generated, then normalized to 16-bit linear depth between its 2nd and 98th percentiles. `depth-source.json` records the operation and statistics.
 - **Hess image:** `public/content/plates/hess/plate.jpg` is Atlas's normalized image: a resize and center crop of the supplied screenshot to 1280 × 720, with the same framing as its depth. The screenshot's earlier edit history is undocumented.
-- **Other assets:** The other plate pictures and depth maps are stand-ins drawn by arithmetic in `scripts/make-placeholders.mjs`; the narration clip is silence; the wind, guns and interface sounds are synthesised from oscillators and filtered noise in `src/sound/synth.ts`; the six glyphs and twelve emblems are line drawings made in code. The page text is Tolstoy in a public-domain translation, abridged.
+- **Other assets:** The other plate pictures and depth maps are stand-ins drawn by arithmetic in `scripts/make-placeholders.mjs`; the six glyphs and twelve emblems are line drawings made in code. The page text is Tolstoy in a public-domain translation, abridged.
+- **Narration:** `public/content/page.mp3` is a synthetic voice, not a person: a stock voice of ElevenLabs reading the page's text, generated on 2026-11-16. `public/content/page.timing.json` is made from the character times the service returned with it. The voice and model are named in `docs/licences/elevenlabs.md` and on the credits page.
+- **Sound effects:** every file in `public/content/audio/` (the ambient bed, four guns, and the page, plate and interface sounds) was generated with ElevenLabs from the written descriptions in `audio/sfx.json` on 2026-11-16. None is a recording. The synthesised stand-ins in `src/sound/synth.ts`, used only when a file is missing, are oscillators and filtered noise.
 - **This list must be brought up to date when the real assets arrive.** If a depth map is made by a model from a scan, or any region of a painting is filled in or extended by one, say so here: which file, which regions, and which tool. The credits page prints each plate's `credit` line, which should say the same.
 
 No AI or third-party content service is called while the book is read. Everything a reader sees or hears is a file in the build.
