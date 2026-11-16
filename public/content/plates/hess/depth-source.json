@@ -1,0 +1,53 @@
+{
+  "task": "images2PosedRGBD",
+  "operationId": "1f94ec44ab474a3887ad31a663619645",
+  "inputFile": "Screenshot 2026-11-15 at 3.22.54 AM.png",
+  "inputSize": [
+    1836,
+    1372
+  ],
+  "inputSha256": "ccaeac95b00de54981df09b52d0918c434acaf6d949496de8d485fedf5faf640",
+  "targetResolution": [
+    1280,
+    720
+  ],
+  "rawDepth": {
+    "file": "tmp/atlas-hess/frames_0_depth.exr",
+    "sha256": "616c6ee1438174a296f46f8f294895fbe592925304faeb893373578a9cb09639",
+    "channel": "Y",
+    "compression": "ZIP",
+    "encoding": "depth",
+    "units": "Atlas world units; not calibrated physical distances for the painting"
+  },
+  "statistics": {
+    "width": 1280,
+    "height": 720,
+    "min": 13.390625,
+    "max": 15.0234375,
+    "mean": 14.488817469278972,
+    "median": 14.6953125,
+    "p2": 13.5703125,
+    "p98": 14.9296875,
+    "zeros": 0,
+    "nonFinite": 0,
+    "topMedian": 14.8828125,
+    "bottomMedian": 13.671875
+  },
+  "conversion": {
+    "command": "npm run depth -- tmp/atlas-hess/frames_0_depth.exr --plate hess",
+    "low": 13.5703125,
+    "high": 14.9296875,
+    "clamped": true,
+    "flipped": false,
+    "bits": 16,
+    "whiteIsFar": true,
+    "encoding": "depth",
+    "metadataStep": "Set meta.json depth.encoding to depth after conversion."
+  },
+  "framing": {
+    "method": "Atlas center crop to 16:9",
+    "originalPlate": "1920 x 1082 placeholder landscape; replaced",
+    "currentPlate": "Byte-identical copy of Atlas frames_0_image.jpg",
+    "sha256": "02a917ad6724f147d585ed266f36ad7eac943e4d6fa378d4d5a1dee849bf137e"
+  }
+}

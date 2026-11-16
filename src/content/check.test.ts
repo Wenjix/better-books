@@ -138,6 +138,22 @@ describe("checkContent", () => {
     expect(problems((f) => (f["plates/a/depth.png"] = png(960, 541, 16, 0, 1)))).toMatch(/depth\.png.*interlaced/);
   });
 
+  it.each(["depth", "disparity"])("accepts %s depth encoding", (encoding) => {
+    expect(problems((f) => {
+      const meta = JSON.parse(new TextDecoder().decode(f["plates/a/meta.json"]));
+      meta.depth.encoding = encoding;
+      f["plates/a/meta.json"] = text(meta);
+    })).toBe("");
+  });
+
+  it("rejects unknown depth encodings", () => {
+    expect(problems((f) => {
+      const meta = JSON.parse(new TextDecoder().decode(f["plates/a/meta.json"]));
+      meta.depth.encoding = "inverse";
+      f["plates/a/meta.json"] = text(meta);
+    })).toMatch(/depth\.encoding/);
+  });
+
   it("fails a picture larger than 4096 px", () => {
     expect(problems((f) => (f["plates/a/plate.jpg"] = jpeg(5000, 2817)))).toMatch(/plate\.jpg.*5000.*4096/);
   });

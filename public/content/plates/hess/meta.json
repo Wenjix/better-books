@@ -5,12 +5,13 @@
   "year": 1843,
   "image": "plate.jpg",
   "widthCm": 355,
-  "heightCm": 200,
+  "heightCm": 199.6875,
   "scene": "relief",
   "depth": {
     "file": "depth.png",
     "bits": 16,
-    "whiteIsFar": true
+    "whiteIsFar": true,
+    "encoding": "depth"
   },
   "links": [
     {
@@ -18,5 +19,6 @@
       "label": "The same day, by a French officer who was there."
     }
   ],
-  "placeholder": true
+  "placeholder": false,
+  "credit": "User-supplied image based on Peter von Hess, The Battle of Borodino (1843). World Labs Atlas resized and center-cropped the supplied screenshot to 1280 x 720 and estimated the depth with images2PosedRGBD. Earlier image edits are not documented."
 }

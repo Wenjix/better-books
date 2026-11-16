@@ -51,6 +51,8 @@ export interface PlateMeta {
     /** Must be 16. 8-bit depth shows as steps. */
     bits: number;
     whiteIsFar: boolean;
+    /** Linear distance or inverse distance; omitted maps keep the legacy disparity mapping. */
+    encoding?: "depth" | "disparity";
   };
   /** The plate's notes file, if it has one. */
   notes?: string;

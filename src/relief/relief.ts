@@ -387,9 +387,17 @@ export class Relief implements PlateScene {
     const perVertex = this.depth
       ? sampleGrid(blurDepth(this.depth, this.depthWidth, this.depthHeight, t.blurPx), this.depthWidth, this.depthHeight, COLS, ROWS)
       : new Float32Array(this.vertexCount).fill(0.5);
+    const { near, far } = this.shape;
+    if (this.depth && this.plate.meta.depth?.encoding === "depth") {
+      // Shader, anchors, picking and edge cuts share disparity samples. Convert
+      // linear depth after sampling, and repeat when the near/far range changes.
+      for (let i = 0; i < perVertex.length; i++) {
+        const depth = perVertex[i];
+        perVertex[i] = (far * depth) / (near + (far - near) * depth);
+      }
+    }
     this.vertexDepth = perVertex;
     (depthAttribute.array as Float32Array).set(perVertex);
-    const { near, far } = this.shape;
     (cutAttribute.array as Float32Array).set(edgeCells(perVertex, COLS, ROWS, near, far, t.edgeThreshold));
     depthAttribute.needsUpdate = true;
     cutAttribute.needsUpdate = true;

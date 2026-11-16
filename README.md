@@ -2,7 +2,7 @@
 
 An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
 
-Status: **M6, hardening.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. After a while, or once a mark is left, a ribbon appears low in the view; a pinch on it folds the plate away and brings up another painting of the same day. A pinch on the book closes whichever plate is open. The narration, the plate images, their depth maps and every sound are placeholders. Every load now has a deadline and a step down, a visit can be picked up where it was left, and every number worth tuning can be set from the address, for one short session on a borrowed headset: see [`docs/headset-check.md`](docs/headset-check.md).
+Status: **M6, hardening.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. After a while, or once a mark is left, a ribbon appears low in the view; a pinch on it folds the plate away and brings up another painting of the same day. A pinch on the book closes whichever plate is open. Hess uses a user-supplied painting image and an Atlas depth map. The other plate images and depth maps, the narration and every sound remain placeholders. Every load now has a deadline and a step down, a visit can be picked up where it was left, and every number worth tuning can be set from the address, for one short session on a borrowed headset: see [`docs/headset-check.md`](docs/headset-check.md).
 
 ## Run it
 
@@ -115,8 +115,9 @@ Everything shown or spoken is a static file under `public/content`. None of it i
 | `page.wav` | The narration for the page. **Placeholder: silence.** Any format the browser plays will do; name it in `book.json`. |
 | `page.timing.json` | When words begin, so the right line lights up. **Placeholder: an even pace.** |
 | `plates/<id>/meta.json` | The plate: see the contract below. |
-| `plates/<id>/plate.jpg` | The painting. **Placeholder: a plain landscape.** |
-| `plates/<id>/depth.png` | Its depth map, 16-bit greyscale. **Placeholder: sky over a ground ramp.** |
+| `plates/<id>/plate.jpg` | The painting. Hess uses the image returned by Atlas; the other plates retain their stand-ins. |
+| `plates/<id>/depth.png` | Its depth map, 16-bit greyscale. Hess uses Atlas linear depth; the other plates retain their stand-ins. |
+| `plates/hess/depth-source.json` | Atlas operation, input hash, raw depth statistics, normalization range and framing provenance. |
 | `plates/<id>/notes.json` | Its notes, if `meta.json` names the file. |
 | `plates.json` | The ids of the plates that may hold marks. A plate folder that is not listed fails the content check. |
 | `plates/lejeune/` | The second painting, reached from Hess by its ribbon: Louis-François Lejeune's view of the same day. **Placeholder picture and depth.** Squarer than Hess, so it wraps to 78° instead of 110°. |
@@ -148,6 +149,7 @@ Everything shown or spoken is a static file under `public/content`. None of it i
 - `image` and `depth` must share the same framing and proportions. `widthCm` and `heightCm` describe the picture as supplied, after any crop; the flat canvas hangs at that size.
 - The picture should be no larger than 4096 px on its long side. A larger one is drawn at 4096 with a console warning.
 - Depth must be 16-bit. An 8-bit depth map shows as steps, which is worse than no depth: the plate then opens flat, and the content check fails.
+- `depth.encoding` is `depth` for normalized linear distance (including Atlas EXRs), or `disparity` for inverse distance. Omission keeps the legacy disparity mapping. Linear samples map evenly between the plate's `near` and `far` distances; they are converted internally to the representation shared by the shader, picking and depth-edge cuts.
 - `credit` says where the picture came from and why it may be used. It is printed on the credits page. A plate that is no longer a placeholder must have one.
 - `scene` is `relief`, `flat` or `world`. A world plate names its splat in `world.file`; the world scene is not built yet, so such a plate opens as its relief.
 - `links` is where the ribbon inside this plate leads, and the one line it carries (12 words at most). One link is shown; the content check fails a second.
@@ -201,6 +203,8 @@ npm run depth -- path/to/depth.exr --plate hess   # writes the plate's depth.png
 ```
 
 The command prints the size, channels, compression, minimum and maximum, mean, median, the 2nd and 98th percentiles, how many values are zero or not finite, and the medians of the top and bottom rows with a guess at which way depth runs. It normalises between the two percentiles, clamps the rest, and always writes white as far. If larger numbers in your file mean nearer, add `--flip`. `--channel <name>` picks a channel when the file has several; `--low` and `--high` set the range by hand. It reads scanline files in the compressions three.js's EXR reader supports (uncompressed, ZIP, RLE, PIZ, DWA); uncompressed and ZIP are covered by tests here.
+
+For an Atlas EXR, run the converter without `--flip`, then set `depth.encoding` to `"depth"` in the updated `meta.json`. The converter replaces the depth entry, so set the encoding again after reconverting. Pair the depth with Atlas's returned normalized image: requesting a fixed aspect ratio can crop the input. The raw values and normalization range are recorded in `public/content/plates/hess/depth-source.json`; these are estimated scene units, not calibrated distances in the painting.
 
 ### Timing a real recording
 
@@ -452,7 +456,9 @@ Nothing was copied from an earlier project. The starting point was a public star
 ### What is AI-generated
 
 - **The code and documents**, as above.
-- **No picture, depth map, text or sound in the build is AI-generated today.** The plate pictures and depth maps are stand-ins drawn by arithmetic in `scripts/make-placeholders.mjs`; the narration clip is silence; the wind, guns and interface sounds are synthesised from oscillators and filtered noise in `src/sound/synth.ts`; the six glyphs and twelve emblems are line drawings made in code. The page text is Tolstoy in a public-domain translation, abridged.
+- **Hess depth:** `public/content/plates/hess/depth.png` was estimated by World Labs Atlas `images2PosedRGBD` from the user-supplied screenshot on 2026-11-15. The full map is model-generated, then normalized to 16-bit linear depth between its 2nd and 98th percentiles. `depth-source.json` records the operation and statistics.
+- **Hess image:** `public/content/plates/hess/plate.jpg` is Atlas's normalized image: a resize and center crop of the supplied screenshot to 1280 × 720, with the same framing as its depth. The screenshot's earlier edit history is undocumented.
+- **Other assets:** The other plate pictures and depth maps are stand-ins drawn by arithmetic in `scripts/make-placeholders.mjs`; the narration clip is silence; the wind, guns and interface sounds are synthesised from oscillators and filtered noise in `src/sound/synth.ts`; the six glyphs and twelve emblems are line drawings made in code. The page text is Tolstoy in a public-domain translation, abridged.
 - **This list must be brought up to date when the real assets arrive.** If a depth map is made by a model from a scan, or any region of a painting is filled in or extended by one, say so here: which file, which regions, and which tool. The credits page prints each plate's `credit` line, which should say the same.
 
 No AI or third-party content service is called while the book is read. Everything a reader sees or hears is a file in the build.

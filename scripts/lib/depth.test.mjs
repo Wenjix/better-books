@@ -104,10 +104,19 @@ describe("convertDepth", () => {
 });
 
 describe("the depth maps that ship with the plates", () => {
-  it.each(["test", "hess"])("plate %s has a 16-bit depth map the build can read, with far sky at the top", async (id) => {
+  it.each(["test"])("plate %s has a 16-bit depth map the build can read, with far sky at the top", async (id) => {
     const image = await decodeGrey16Png(new Uint8Array(readFileSync(`public/content/plates/${id}/depth.png`)));
     expect(image.width * image.height).toBe(image.data.length);
     expect(Math.min(...image.data.subarray(0, 2000))).toBeGreaterThan(60000);
     expect(image.data[image.data.length - 1]).toBeLessThan(20000);
+  });
+
+  it("Hess has linear depth with the sky farther than the foreground", async () => {
+    const meta = JSON.parse(readFileSync("public/content/plates/hess/meta.json", "utf8"));
+    const image = await decodeGrey16Png(new Uint8Array(readFileSync(`public/content/plates/hess/${meta.depth.file}`)));
+    expect(meta.depth.encoding).toBe("depth");
+    expect([image.width, image.height]).toEqual([1280, 720]);
+    const stats = describeDepth(image.data, image.width, image.height);
+    expect(stats.topMedian).toBeGreaterThan(stats.bottomMedian);
   });
 });
