@@ -4,7 +4,8 @@ import { fontSpec } from "../book/fonts.js";
 /**
  * The drawings: six mark glyphs, twelve bookplate emblems, six colours.
  * All are original, simple line shapes drawn in code. Each mark kind has its
- * own shape, so a mark can be told apart without relying on colour.
+ * own shape, so a mark can be told apart without relying on colour. None of
+ * them is a shape an interface already uses for something else.
  */
 
 /** The six colours as they glow on the painting, and the same six as inks on the page. */
@@ -74,10 +75,12 @@ export function drawKind(ctx: Ctx, kind: number, cx: number, cy: number, r: numb
       ctx.stroke();
     }
   } else if (kind === 4) {
-    // Terrible: a heavy saltire.
-    ctx.lineWidth = r * 0.3;
-    line(-0.7, -0.7, 0.7, 0.7);
-    line(-0.7, 0.7, 0.7, -0.7);
+    // Terrible: a jagged bolt, solid. Never a cross: two crossed strokes read as "close".
+    const bolt: [number, number][] = [[0.2, -0.92], [-0.5, 0.1], [-0.02, 0.1], [-0.22, 0.92], [0.5, -0.14], [0.04, -0.14]];
+    ctx.beginPath();
+    bolt.forEach(([x, y], i) => ctx[i === 0 ? "moveTo" : "lineTo"](cx + x * r, cy + y * r));
+    ctx.closePath();
+    ctx.fill();
   } else {
     // I don't understand this: a spiral that does not close.
     ctx.beginPath();
@@ -90,7 +93,14 @@ export function drawKind(ctx: Ctx, kind: number, cx: number, cy: number, r: numb
   }
 }
 
-/** One of the twelve bookplate emblems, centred on (cx, cy) inside radius r. */
+/**
+ * One of the twelve bookplate emblems, centred on (cx, cy) inside radius r.
+ *
+ * A reader's emblem is drawn small beside each of their marks and in the page
+ * margin. None of the twelve may read as a control or as a character: no
+ * plus, cross, arrow, chevrons or bars, which were mistaken for a button and
+ * for a count. glyphs.test.ts holds that.
+ */
 export function drawEmblem(ctx: Ctx, emblem: number, cx: number, cy: number, r: number, colour: string): void {
   stroke(ctx, colour, r * 0.17);
   const path = (points: [number, number][], close = false): void => {
@@ -112,9 +122,27 @@ export function drawEmblem(ctx: Ctx, emblem: number, cx: number, cy: number, r: 
     case 3: polygon(ctx, cx, cy, r * 0.88, 5); ctx.stroke(); break;
     case 4: polygon(ctx, cx, cy, r * 0.88, 6, 0); ctx.stroke(); break;
     case 5: polygon(ctx, cx, cy, r * 0.92, 5, -Math.PI / 2, 0.42); ctx.stroke(); break;
-    case 6: path([[0, -0.85], [0, 0.85]]); path([[-0.85, 0], [0.85, 0]]); break;
-    case 7: for (const y of [-0.55, 0, 0.55]) path([[-0.75, y], [0.75, y]]); break;
-    case 8: path([[-0.7, 0.05], [0, -0.6], [0.7, 0.05]]); path([[-0.7, 0.65], [0, 0], [0.7, 0.65]]); break;
+    case 6: // leaf
+      ctx.beginPath();
+      ctx.moveTo(cx - 0.64 * r, cy + 0.64 * r);
+      ctx.quadraticCurveTo(cx - 0.6 * r, cy - 0.6 * r, cx + 0.64 * r, cy - 0.64 * r);
+      ctx.quadraticCurveTo(cx + 0.6 * r, cy + 0.6 * r, cx - 0.64 * r, cy + 0.64 * r);
+      ctx.stroke();
+      path([[-0.64, 0.64], [0.2, -0.2]]);
+      break;
+    case 7: // crown
+      path([[-0.8, 0.55], [-0.8, -0.45], [-0.4, 0.05], [0, -0.6], [0.4, 0.05], [0.8, -0.45], [0.8, 0.55]], true);
+      break;
+    case 8: // shield
+      ctx.beginPath();
+      ctx.moveTo(cx - 0.66 * r, cy - 0.7 * r);
+      ctx.lineTo(cx + 0.66 * r, cy - 0.7 * r);
+      ctx.lineTo(cx + 0.66 * r, cy + 0.05 * r);
+      ctx.quadraticCurveTo(cx + 0.62 * r, cy + 0.62 * r, cx, cy + 0.9 * r);
+      ctx.quadraticCurveTo(cx - 0.62 * r, cy + 0.62 * r, cx - 0.66 * r, cy + 0.05 * r);
+      ctx.closePath();
+      ctx.stroke();
+      break;
     case 9:
       for (const radius of [0.85, 0.42]) {
         ctx.beginPath();
@@ -122,8 +150,23 @@ export function drawEmblem(ctx: Ctx, emblem: number, cx: number, cy: number, r: 
         ctx.stroke();
       }
       break;
-    case 10: path([[-0.65, -0.8], [0.65, -0.8], [-0.65, 0.8], [0.65, 0.8]], true); break;
-    default: path([[0, 0.85], [0, -0.8]]); path([[-0.55, -0.25], [0, -0.82], [0.55, -0.25]]); break;
+    case 10: // three roundels
+      for (const [x, y] of [[0, -0.5], [-0.5, 0.36], [0.5, 0.36]]) {
+        ctx.beginPath();
+        ctx.arc(cx + x * r, cy + y * r, r * 0.27, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    default: // shell: a fan of ribs under an arch
+      ctx.beginPath();
+      ctx.arc(cx, cy + 0.42 * r, r * 0.84, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.stroke();
+      for (const turn of [-0.25, 0, 0.25]) {
+        const a = -Math.PI / 2 + turn * Math.PI;
+        path([[0, 0.42], [Math.cos(a) * 0.84, 0.42 + Math.sin(a) * 0.84]]);
+      }
+      break;
   }
 }
 
@@ -185,17 +228,43 @@ export function cursorTexture(): CanvasTexture {
   });
 }
 
-/** A mark glyph on a dark disc, for the row a reader picks from. Square. */
-export function kindTexture(kind: number): CanvasTexture {
-  return texture(`kind-${kind}`, 128, 128, (ctx) => {
+/** A row of the list a reader picks from, in ems of its type: the glyph's square at the left, then the words. */
+const ROW = { heightEm: 2.05, gapEm: 0.1, padEm: 0.8, px: 56 } as const;
+let rowWidthEm = 0;
+
+/**
+ * The size of a row of the list, in ems of its type. Every row is as wide as
+ * the longest of the six needs, so the list is one tidy column.
+ */
+export function kindRowSize(labels: readonly string[]): { widthEm: number; heightEm: number } {
+  if (rowWidthEm === 0) {
+    const probe = document.createElement("canvas").getContext("2d")!;
+    probe.font = fontSpec(ROW.px);
+    const widest = Math.max(...labels.map((label) => probe.measureText(label).width));
+    rowWidthEm = ROW.heightEm + ROW.gapEm + widest / ROW.px + ROW.padEm;
+  }
+  return { widthEm: rowWidthEm, heightEm: ROW.heightEm };
+}
+
+/** One row of the list a reader picks from: a mark's glyph and its words, on a dark plaque. */
+export function kindRowTexture(kind: number, labels: readonly string[]): CanvasTexture {
+  const size = kindRowSize(labels);
+  const width = Math.ceil(size.widthEm * ROW.px);
+  const height = Math.ceil(size.heightEm * ROW.px);
+  return texture(`kind-row-${kind}`, width, height, (ctx) => {
     ctx.beginPath();
-    ctx.arc(64, 64, 60, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(20, 15, 10, 0.92)";
+    ctx.roundRect(1.5, 1.5, width - 3, height - 3, ROW.px * 0.45);
+    ctx.fillStyle = "rgba(20, 15, 10, 0.94)";
     ctx.fill();
     ctx.strokeStyle = "rgba(233, 220, 192, 0.5)";
     ctx.lineWidth = 2.5;
     ctx.stroke();
-    drawKind(ctx, kind, 64, 64, 34, "#f1e7d0");
+    drawKind(ctx, kind, height / 2, height / 2, height * 0.3, "#f1e7d0");
+    ctx.font = fontSpec(ROW.px);
+    ctx.fillStyle = "#f1e7d0";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(labels[kind] ?? "", (ROW.heightEm + ROW.gapEm) * ROW.px, height / 2 + ROW.px * 0.06);
   });
 }
 

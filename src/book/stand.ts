@@ -8,6 +8,7 @@ import {
   MeshBasicMaterial,
   PlaneGeometry,
   SRGBColorSpace,
+  Vector3,
 } from "three";
 
 /**
@@ -100,6 +101,15 @@ export class LampLit {
   }
 }
 
+/** The lamp sits this far above the top of the page and this far out from it, metres. */
+const LAMP_RISE = 0.07;
+const LAMP_FORWARD = 0.085;
+
+/** The highest thing on the stand, in book space: the top of the lamp and the bright part of its glow. */
+export function standTop(height: number): Vector3 {
+  return new Vector3(0, height / 2 + LAMP_RISE + 0.03, LAMP_FORWARD);
+}
+
 /**
  * @param spread Width of the open book, edge to edge, metres.
  * @param height Height of a page, metres.
@@ -137,7 +147,7 @@ export function createStand(spread: number, height: number, lit: LampLit): Group
   // The lamp: a shaded bar across the top of the stand, open towards the pages.
   const lamp = new Group();
   lamp.name = "lamp";
-  lamp.position.set(0, height / 2 + 0.07, 0.085);
+  lamp.position.set(0, height / 2 + LAMP_RISE, LAMP_FORWARD);
 
   const barLength = Math.min(0.42, spread * 0.7);
   const shade = new Mesh(

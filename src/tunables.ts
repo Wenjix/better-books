@@ -34,6 +34,13 @@ export const TUNABLES = {
    */
   cutFromM: 0.004,
   cutFullM: 0.02,
+  /** The open canvas has no hard edge: all four sides fade into the dark over this many degrees. 0 is a hard edge. */
+  edgeFeatherDeg: 5,
+  /**
+   * Below the open canvas a dim ground carries the colours of the picture's foot on towards the seat.
+   * This is how bright it is where it meets the picture, against the paint itself. 0 is no ground.
+   */
+  groundGlow: 0.4,
 
   // --- The sequence, seconds ----------------------------------------------
   liftSeconds: 2.5,
@@ -49,8 +56,11 @@ export const TUNABLES = {
   linkHoldSeconds: 2,
   /** The ribbon to the next plate appears this long after a plate opens, or at once when a mark is left. */
   ribbonSeconds: 30,
-  /** How far below straight ahead the ribbon hangs, degrees. */
-  ribbonDropDeg: 14,
+  /**
+   * The ribbon rests just above the book, clear of the painting's figures. This is the lowest it may hang,
+   * degrees below straight ahead: a smaller number lifts it up the view (14 puts it back over the painting).
+   */
+  ribbonDropDeg: 40,
 
   // --- The room while the plate is up -------------------------------------
   /** Lamp brightness once the plate has lifted. 1 is full. */
@@ -78,11 +88,14 @@ export const TUNABLES = {
   markApartDeg: 2,
   /** Pointing within this many degrees of a mark shows its label. */
   markHitDeg: 2,
-  /** The row of six glyphs to pick from: each glyph's size, the spacing of their centres, the row's distance. */
-  pickerGlyphDeg: 3.2,
-  pickerPitchDeg: 4.2,
+  /**
+   * The list of six marks to pick from, each row a glyph and its words: a row's height, the spacing of the
+   * rows' middles, the list's distance. The type never goes below the legibility floor, whatever the height.
+   */
+  pickerRowDeg: 2.9,
+  pickerPitchDeg: 3.1,
   pickerDistanceM: 2,
-  /** The row closes by itself after this long. */
+  /** The list closes by itself after this long. */
   pickerSeconds: 6,
 
   // --- Sound ---------------------------------------------------------------

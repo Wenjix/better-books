@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Mark, chooseVisible, countLine, nudgeApart, recentReaders, returnCount, validateNewMark } from "./model.js";
+import { type Mark, chooseVisible, countLine, markLabel, nudgeApart, recentReaders, returnCount, validateNewMark } from "./model.js";
 
 const DEVICE = "3f2b6c1e-9a47-4d0b-8c55-1e2f3a4b5c6d";
 const GOOD = { u: 0.25, v: 0.6, kind: 2, emblem: 11, colour: 5, device: DEVICE };
@@ -122,5 +122,30 @@ describe("recentReaders", () => {
   });
   it("stops at the limit", () => {
     expect(recentReaders(marks, new Set(["mine"]), 2)).toHaveLength(2);
+  });
+});
+
+describe("markLabel", () => {
+  it("names the kind of mark", () => {
+    expect(markLabel(3, { own: false, likes: 0, likesOn: false })).toBe("Beautiful");
+    expect(markLabel(4, { own: false, likes: 0, likesOn: false })).toBe("Terrible");
+  });
+
+  it("says when the mark is the reader's own, which is what the emblem beside it means", () => {
+    expect(markLabel(3, { own: true, likes: 0, likesOn: false })).toBe("Beautiful · yours");
+  });
+
+  it("shows no count of likes while likes are off, whatever the mark carries", () => {
+    expect(markLabel(0, { own: false, likes: 7, likesOn: false })).toBe("Look here");
+    expect(markLabel(0, { own: true, likes: 7, likesOn: false })).toBe("Look here · yours");
+  });
+
+  it("shows the likes only when they are on and there are some", () => {
+    expect(markLabel(0, { own: false, likes: 7, likesOn: true })).toBe("Look here · 7");
+    expect(markLabel(0, { own: false, likes: 0, likesOn: true })).toBe("Look here");
+  });
+
+  it("gives an unknown kind no name instead of failing", () => {
+    expect(markLabel(99, { own: false, likes: 0, likesOn: false })).toBe("");
   });
 });

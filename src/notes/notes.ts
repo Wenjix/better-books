@@ -1,5 +1,4 @@
 import {
-  AdditiveBlending,
   BackSide,
   BufferAttribute,
   BufferGeometry,
@@ -22,6 +21,7 @@ import type { Note } from "../content/rules.js";
 import type { Activatable } from "../experience/machine.js";
 import { checkPanel } from "../dev/panelCheck.js";
 import { PinchTarget } from "../platform/pinch.js";
+import { ping } from "../platform/pulse.js";
 import type { PlateScene } from "../relief/scene.js";
 import { TUNABLES } from "../tunables.js";
 import { type Direction, angleFromForward, directionOf, placePanel, pointAt, spanAt } from "./placement.js";
@@ -34,6 +34,10 @@ import { type Direction, angleFromForward, directionOf, placePanel, pointAt, spa
  * rings then wait a few seconds before fading in, so they do not compete with
  * the reveal. Every ring is re-pinned to its point of the picture each frame,
  * so it stays on its detail while the plate opens or a tunable changes.
+ *
+ * A ring has to be found against any part of a painting, pale smoke as much
+ * as dark earth. So it is a bright ring on a dark one, and until its note has
+ * been read a second ring spreads out from it and fades, slowly, over and over.
  */
 
 /** Rings ride this fraction of the way from the surface towards the eye, to sit clear of it. */
@@ -48,12 +52,20 @@ interface Hotspot {
   note: Note;
   group: Group;
   ring: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  /** The ring that spreads out from this one and fades, until the note has been read. */
+  ping: Mesh<PlaneGeometry, MeshBasicMaterial>;
   hit: Mesh<CircleGeometry, MeshBasicMaterial>;
   target: PinchTarget;
   visited: boolean;
+  /** 1 when the ring is up, 0 while another overlay has put it away. */
+  shown: number;
 }
 
-function ringTexture(): CanvasTexture {
+/** Which rings step back while something else is open: see experience/overlays.ts. */
+export type RingsQuiet = "all" | "others" | "none";
+
+/** A ring of `stroke` thickness (as a share of the texture) in pale gold, on a soft dark ring so it shows on pale paint too. */
+function ringTexture(stroke: number, glow: boolean): CanvasTexture {
   const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -61,14 +73,24 @@ function ringTexture(): CanvasTexture {
   const ctx = canvas.getContext("2d")!;
   const c = size / 2;
   const radius = size / (2 * RING_QUAD);
-  const glow = ctx.createRadialGradient(c, c, radius * 0.5, c, c, c);
-  glow.addColorStop(0, "rgba(255, 206, 130, 0)");
-  glow.addColorStop(0.45, "rgba(255, 206, 130, 0.28)");
-  glow.addColorStop(1, "rgba(255, 206, 130, 0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, size, size);
-  ctx.strokeStyle = "rgba(255, 236, 200, 1)";
-  ctx.lineWidth = size * 0.045;
+  if (glow) {
+    const haze = ctx.createRadialGradient(c, c, radius * 0.5, c, c, c);
+    haze.addColorStop(0, "rgba(255, 206, 130, 0)");
+    haze.addColorStop(0.45, "rgba(255, 206, 130, 0.3)");
+    haze.addColorStop(1, "rgba(255, 206, 130, 0)");
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, size, size);
+  }
+  ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
+  ctx.shadowBlur = size * 0.05;
+  ctx.strokeStyle = "rgba(18, 12, 6, 0.7)";
+  ctx.lineWidth = size * (stroke + 0.05);
+  ctx.beginPath();
+  ctx.arc(c, c, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "rgba(255, 238, 204, 1)";
+  ctx.lineWidth = size * stroke;
   ctx.beginPath();
   ctx.arc(c, c, radius, 0, Math.PI * 2);
   ctx.stroke();
@@ -96,7 +118,9 @@ export class Notes implements Activatable {
   private panelHeight = 0;
 
   private readonly eye = new Vector3(0, SEAT.eyeHeight, 0);
-  private readonly ringMap = ringTexture();
+  private readonly ringMap = ringTexture(0.085, true);
+  private readonly pingMap = ringTexture(0.04, false);
+  private quiet: RingsQuiet = "none";
   private readonly ringGeometry = new PlaneGeometry(1, 1);
   private readonly hitGeometry = new CircleGeometry(0.5, 24);
   private readonly panelCanvas = document.createElement("canvas");
@@ -172,6 +196,7 @@ export class Notes implements Activatable {
       spot.target.dispose();
       spot.group.removeFromParent();
       spot.ring.material.dispose();
+      spot.ping.material.dispose();
       spot.hit.material.dispose();
     }
     this.scene = scene;
@@ -179,21 +204,27 @@ export class Notes implements Activatable {
       ? notes.map((note) => {
           const ring = new Mesh(
             this.ringGeometry,
-            new MeshBasicMaterial({ map: this.ringMap, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false }),
+            new MeshBasicMaterial({ map: this.ringMap, transparent: true, opacity: 0, depthWrite: false }),
+          );
+          const spread = new Mesh(
+            this.ringGeometry,
+            new MeshBasicMaterial({ map: this.pingMap, transparent: true, opacity: 0, depthWrite: false }),
           );
           const hit = new Mesh(this.hitGeometry, new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
           hit.position.z = 0.0005;
           const group = new Group();
           group.name = `hotspot-${note.id}`;
-          group.add(ring, hit);
+          group.add(ring, spread, hit);
           group.visible = false;
           this.root.add(group);
           const spot: Hotspot = {
             note,
             group,
             ring,
+            ping: spread,
             hit,
             visited: false,
+            shown: 1,
             target: new PinchTarget(hit, { onPinch: () => this.toggle(spot), enabled: false }),
           };
           return spot;
@@ -209,6 +240,20 @@ export class Notes implements Activatable {
       this.closeNote();
       for (const spot of this.hotspots) spot.target.setEnabled(false);
     }
+  }
+
+  /**
+   * Put rings away while something else is open, and bring them back after:
+   * every ring while the list of marks is up, every ring but the open note's
+   * own while a note is. A ring that is put away takes no pinch.
+   */
+  setQuiet(quiet: RingsQuiet): void {
+    this.quiet = quiet;
+  }
+
+  /** Which rings are up and can be pinched right now. For checks. */
+  ringsShown(): { id: string; shown: boolean }[] {
+    return this.hotspots.map((h) => ({ id: h.note.id, shown: h.target.isEnabled }));
   }
 
   /** `switching` is true when another note takes this one's place at once. */
@@ -232,11 +277,17 @@ export class Notes implements Activatable {
     if (scene) {
       const ringSize = spanAt(1, t.hotspotRingDeg) * RING_QUAD;
       const hitSize = spanAt(1, t.hotspotHitDeg);
-      const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.6);
-      for (const spot of this.hotspots) {
+      this.hotspots.forEach((spot, index) => {
         const { group } = spot;
-        group.visible = this.appear > 0;
-        if (!group.visible) continue;
+        const open = spot === this.openSpot;
+        // One overlay at a time: a ring steps back while the list of marks or another ring's note is open.
+        const away = this.quiet === "all" || (this.quiet === "others" && !open);
+        spot.shown = Math.min(1, Math.max(0, spot.shown + (away ? -dt : dt) / 0.2));
+        const alpha = this.appear * spot.shown;
+        const live = this.enabled && this.appear > 0.5 && !away;
+        if (spot.target.isEnabled !== live) spot.target.setEnabled(live);
+        group.visible = alpha > 0;
+        if (!group.visible) return;
         // Pin the ring to its point of the picture, a little towards the eye.
         scene.anchor(spot.note.u, spot.note.v, group.position);
         group.position.lerp(this.eye, NUDGE);
@@ -244,11 +295,13 @@ export class Notes implements Activatable {
         group.lookAt(this.eye);
         spot.ring.scale.setScalar(ringSize);
         spot.hit.scale.setScalar(hitSize);
-        const open = spot === this.openSpot;
-        spot.ring.material.opacity = this.appear * (open ? 1 : spot.visited ? 0.32 : 0.6 + 0.35 * pulse);
-        const live = this.enabled && this.appear > 0.5;
-        if (spot.target.isEnabled !== live) spot.target.setEnabled(live);
-      }
+        spot.ring.material.opacity = alpha * (open ? 1 : spot.visited ? 0.4 : 0.95);
+        // Until its note has been read, a second ring spreads out and fades. Each keeps its own time.
+        const spread = ping(this.time + index * 0.9);
+        spot.ping.visible = !spot.visited && !open;
+        spot.ping.scale.setScalar(ringSize * spread.scale);
+        spot.ping.material.opacity = alpha * spread.opacity * 0.9;
+      });
     }
 
     // The panel: closes by itself, fades in and out, keeps its leader on the ring.

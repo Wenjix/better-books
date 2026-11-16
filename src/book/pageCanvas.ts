@@ -201,22 +201,39 @@ function drawFoot(s: Sheet, margin: PageMargin): void {
     const ink = INKS[plate.colour % INKS.length];
     const cx = columnEnd - 0.7 * em;
     const middle = footBaseline - 0.3 * em;
+    // The reader's own sign: the one drawn beside every mark they leave. It is
+    // ink on paper and nothing to pinch, so it must not look like a button:
+    // no solid disc, no frame like a key. It is drawn as a postmark is, two
+    // rings struck a little askew.
+    ctx.save();
+    ctx.translate(cx, middle);
     if (margin.stamped) {
-      // Pressed in: a disc of the reader's ink with the emblem left as bare paper.
-      ctx.fillStyle = ink;
+      // Pressed in, once the reader has been inside a plate.
+      ctx.rotate(-0.2);
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = em * 0.085;
       ctx.beginPath();
-      ctx.arc(cx, middle, 0.68 * em, 0, Math.PI * 2);
-      ctx.fill();
-      drawEmblem(ctx, plate.emblem, cx, middle, 0.36 * em, PAPER);
+      ctx.arc(0, 0, 0.68 * em, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = em * 0.03;
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.55 * em, 0, Math.PI * 2);
+      ctx.stroke();
+      drawEmblem(ctx, plate.emblem, 0, 0, 0.34 * em, ink);
     } else {
-      // Not yet used: the emblem inside a ruled frame, as a bookplate is printed.
+      // Not yet used: the place the stamp will go, dotted, with the sign faint inside it.
       ctx.strokeStyle = INK_SOFT;
       ctx.lineWidth = Math.max(1, em * 0.04);
+      ctx.setLineDash([em * 0.07, em * 0.11]);
       ctx.beginPath();
-      ctx.roundRect(cx - 0.66 * em, middle - 0.66 * em, 1.32 * em, 1.32 * em, 0.14 * em);
+      ctx.arc(0, 0, 0.66 * em, 0, Math.PI * 2);
       ctx.stroke();
-      drawEmblem(ctx, plate.emblem, cx, middle, 0.38 * em, ink);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.6;
+      drawEmblem(ctx, plate.emblem, 0, 0, 0.34 * em, ink);
     }
+    ctx.restore();
     lastRowEnd = cx - 1.1 * em;
   }
 

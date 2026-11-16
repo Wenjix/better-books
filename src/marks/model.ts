@@ -40,6 +40,21 @@ export const KINDS = [
   "I don't understand this",
 ] as const;
 
+/**
+ * The words shown when a reader points at a mark: its kind, and whether it is
+ * their own. The emblem drawn beside every mark says whose it is; "yours" is
+ * the one place that is put into words. A count of likes shows only while
+ * likes are on.
+ */
+export function markLabel(kind: number, o: { own: boolean; likes: number; likesOn: boolean }): string {
+  const label: string = KINDS[kind] ?? "";
+  if (!label) return "";
+  const parts = [label];
+  if (o.own) parts.push("yours");
+  if (o.likesOn && o.likes > 0) parts.push(String(o.likes));
+  return parts.join(" · ");
+}
+
 export const EMBLEM_COUNT = 12;
 export const COLOUR_COUNT = 6;
 export const MARKS_PER_DEVICE = 3;

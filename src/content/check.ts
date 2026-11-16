@@ -159,7 +159,7 @@ export function checkContent(source: ContentSource, shape?: PlateShape): string[
       heightCm?: number;
       year?: number;
       scene?: string;
-      depth?: { file?: string; bits?: number };
+      depth?: { file?: string; bits?: number; encoding?: unknown };
       notes?: string;
       links?: unknown;
       narration?: unknown;
@@ -228,6 +228,9 @@ export function checkContent(source: ContentSource, shape?: PlateShape): string[
 
     if (meta.depth) {
       if (meta.depth.bits !== 16) problems.push(`${metaFile}: depth.bits must be 16.`);
+      if (meta.depth.encoding !== undefined && meta.depth.encoding !== "depth" && meta.depth.encoding !== "disparity") {
+        problems.push(`${metaFile}: depth.encoding must be "depth" or "disparity".`);
+      }
       const depthBytes = referenced(metaFile, "depth.file", `${dir}/${meta.depth.file}`, meta.depth.file);
       if (depthBytes) {
         const depth = imageSize(depthBytes);
