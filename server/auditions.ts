@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
@@ -96,6 +96,15 @@ export async function serveAuditions(req: IncomingMessage, res: ServerResponse, 
     const narration = readJson(narrationFile);
     const manifest = existsSync(manifestFile) ? readJson(manifestFile) : { sounds: [], narration: null };
     const shipped = new Map<string, any>((manifest.sounds ?? []).map((entry: any) => [entry.id, entry]));
+    // The reading each voice would use with the settings as they are now. An older reading, made with
+    // other settings, can be played but not switched to: switching would make a new one, and cost credits.
+    let current: Record<string, (string | null)[]> = {};
+    try {
+      current = JSON.parse(execFileSync(process.execPath, [path.join(root, "scripts", "narration.mjs"), "--which"], { cwd: root, encoding: "utf8" }));
+    } catch {
+      // Without it no reading is offered to switch to; they can all still be played.
+    }
+    const currentReadings = new Set(Object.values(current).flat().filter(Boolean));
     json(res, 200, {
       sounds: sfx.sounds.map((sound: any) => ({
         id: sound.id,
@@ -114,7 +123,9 @@ export async function serveAuditions(req: IncomingMessage, res: ServerResponse, 
         voices: Object.keys(narration.voices),
         shipped: manifest.narration ?? null,
         firstSentences: list(path.join(auditions, "voices")),
-        readings: list(path.join(auditions, "narration")).filter((name) => !name.startsWith("first-sentence") && !name.includes("__probe")),
+        readings: list(path.join(auditions, "narration"))
+          .filter((name) => !name.startsWith("first-sentence") && !name.includes("__probe"))
+          .map((name) => ({ name, voice: name.split("__")[1], current: currentReadings.has(name) })),
       },
     });
     return;

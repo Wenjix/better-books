@@ -5,7 +5,8 @@
 //   npm run narration -- --model <id>      the same with another model, which becomes the default
 //   npm run narration -- --auditions       the first sentence in every voice listed, to choose from
 //   npm run narration -- --estimate        say what it would cost, and spend nothing
-//   npm run narration -- --again           ask for a fresh reading even if this one was made before
+//   npm run narration -- --again           ask for a fresh reading; the earlier one is kept beside it
+//   npm run narration -- --which           list, as JSON, the kept reading each voice would use now; spends nothing
 //
 // The text is never rewritten: it is read from book.json. Each clip comes back
 // with the time of every character, which becomes the page's timing file.
@@ -13,13 +14,14 @@
 // unless the text, voice, model or settings changed.
 
 import { writeRecord } from "./lib/audio/record.mjs";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { applyGain, limit, peakDb } from "./lib/audio/dsp.mjs";
 import { speak, signedIn, subscription } from "./lib/audio/eleven.mjs";
 import { decode, encodeMp3, encodeWavFile, measure } from "./lib/audio/media.mjs";
 import { properNouns } from "./lib/audio/names.mjs";
 import { CREDITS, auditions, content, hash8, manifestFile, mayISpend, readJson, readManifest, record, shipped, spent, writeJson } from "./lib/audio/project.mjs";
+import { latestTake, takeName } from "./lib/audio/takes.mjs";
 import { spokenText, timingFromAlignment } from "./lib/audio/timing.mjs";
 
 const args = process.argv.slice(2);
@@ -65,14 +67,35 @@ function paragraphsOf(clip) {
   throw new Error(`Clip "${clip.id}" names no text: give it "from": "book.page" or its own "paragraphs".`);
 }
 
-/** Ask for a reading, or take the one made before with exactly this request. */
-async function reading(name, voice, model, text, context) {
+/** What would be asked for, and what a reading of it is called in auditions/. */
+function requestFor(name, voice, model, text, context) {
   // No seed: the service refuses one on this endpoint. A reading is kept and reused instead of being asked for twice.
   const settings = settingsFor(voice);
   const body = { text, model_id: model, voice_settings: settings, ...context };
   const request = { voiceId: config.voices[voice], format: config.sourceFormat, body };
-  const stem = path.join(auditions, "narration", `${name}__${voice}__${model}__${hash8(request)}`);
-  if (existsSync(`${stem}.mp3`) && existsSync(`${stem}.json`) && !flag("again")) return { stem, ...readJson(`${stem}.json`), fresh: false };
+  const dir = path.join(auditions, "narration");
+  const base = `${name}__${voice}__${model}__${hash8(request)}`;
+  const kept = latestTake(existsSync(dir) ? readdirSync(dir) : [], base);
+  return { settings, request, dir, base, kept };
+}
+
+/** What is said before and after a clip, so that it continues the one before it. */
+function contextOf(index) {
+  const context = {};
+  if (index > 0) context.previous_text = clips[index - 1].spoken.text;
+  if (index < clips.length - 1) context.next_text = clips[index + 1].spoken.text;
+  return context;
+}
+
+/** Ask for a reading, or take the latest one made before with exactly this request. */
+async function reading(name, voice, model, text, context) {
+  const { settings, request, dir, base, kept: before } = requestFor(name, voice, model, text, context);
+  if (before > 0 && !flag("again")) {
+    const made = path.join(dir, takeName(base, before));
+    return { stem: made, ...readJson(`${made}.json`), fresh: false };
+  }
+  // A fresh reading goes beside the earlier ones, never over them: each was paid for.
+  const stem = path.join(dir, takeName(base, before + 1));
   const credits = [...text].length * CREDITS.perCharacter;
   mayISpend(credits, `reading "${name}" in ${voice}`);
   const answer = await speak(request);
@@ -86,6 +109,19 @@ async function reading(name, voice, model, text, context) {
 
 const clips = config.clips.map((clip) => ({ ...clip, spoken: spokenText(paragraphsOf(clip), config.pronunciation) }));
 const firstSentence = (clips[0].spoken.text.match(/^[^.!?]*[.!?]/) ?? [clips[0].spoken.text])[0];
+
+if (flag("which")) {
+  // For the audition page: the kept reading each listed voice would use with the settings as they are now.
+  const current = {};
+  for (const voice of Object.keys(config.voices)) {
+    current[voice] = clips.map((clip, index) => {
+      const { base, kept } = requestFor(clip.id, voice, config.model, clip.spoken.text, contextOf(index));
+      return kept > 0 ? `${takeName(base, kept)}.mp3` : null;
+    });
+  }
+  console.log(JSON.stringify(current));
+  process.exit(0);
+}
 
 if (flag("estimate")) {
   const voices = Object.keys(config.voices).length;
@@ -129,11 +165,7 @@ if (flag("auditions")) {
 const manifest = readManifest();
 const made = [];
 for (const [index, clip] of clips.entries()) {
-  // What was read before and what comes after, so a clip continues the one before it.
-  const context = {};
-  if (index > 0) context.previous_text = clips[index - 1].spoken.text;
-  if (index < clips.length - 1) context.next_text = clips[index + 1].spoken.text;
-  const got = await reading(clip.id, config.voice, config.model, clip.spoken.text, context);
+  const got = await reading(clip.id, config.voice, config.model, clip.spoken.text, contextOf(index));
 
   // Level only: gain, and the peaks held down. Nothing is trimmed or moved, so the times stay true.
   const raw = await decode(`${got.stem}.mp3`, RATE);

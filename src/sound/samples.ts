@@ -33,6 +33,8 @@ export interface SoundFile {
   /** Path under the content folder. */
   file: string;
   loop: boolean;
+  /** How long it lasts. Unknown counts as very long, so it is fetched after the short ones. */
+  seconds: number;
 }
 
 /** The sounds a manifest (content/audio/audio.json) names. Anything not whole is left out. */
@@ -41,13 +43,21 @@ export function readSounds(manifest: unknown): SoundFile[] {
   if (!Array.isArray(list)) return [];
   const sounds: SoundFile[] = [];
   for (const entry of list) {
-    const { id, group, file, loop } = (entry ?? {}) as Record<string, unknown>;
+    const { id, group, file, loop, seconds } = (entry ?? {}) as Record<string, unknown>;
     if (typeof id !== "string" || typeof group !== "string" || typeof file !== "string") continue;
     // The file becomes part of an address: plain paths under the content folder only.
     if (!/^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(file) || file.includes("..")) continue;
-    sounds.push({ id, group, file, loop: loop === true });
+    sounds.push({ id, group, file, loop: loop === true, seconds: typeof seconds === "number" && seconds > 0 ? seconds : Number.POSITIVE_INFINITY });
   }
   return sounds;
+}
+
+/**
+ * The order to fetch them in: the shortest first, the looping bed last. A
+ * pinch needs its click at once; a gun is not due until a plate is open.
+ */
+export function loadOrder(sounds: SoundFile[]): SoundFile[] {
+  return [...sounds].sort((a, b) => Number(a.loop) - Number(b.loop) || a.seconds - b.seconds);
 }
 
 export const cannonIds = (ids: Iterable<string>): string[] => [...ids].filter((id) => id.startsWith("cannon_")).sort();
@@ -70,6 +80,8 @@ export class Samples {
     private readonly ctx: AudioContext,
     /** Called as each sound becomes ready to play. */
     private readonly onReady: (id: string) => void = () => {},
+    /** How long one sound may take, from asking for it to having it decoded, milliseconds. */
+    private readonly deadline: number = DEADLINES.sound,
   ) {}
 
   get(id: string): AudioBuffer | undefined {
@@ -99,34 +111,35 @@ export class Samples {
       problems.note("The recorded sounds could not be listed; the synthesised ones are used.", err);
       return;
     }
-    // The short sounds first: they are the ones a pinch needs at once. The long bed last.
-    const queue = [...sounds].sort((a, b) => Number(a.loop) - Number(b.loop));
+    const queue = loadOrder(sounds);
     const worker = async (): Promise<void> => {
-      for (let sound = queue.shift(); sound; sound = queue.shift()) await this.fetchOne(sound);
+      for (let sound = queue.shift(); sound; sound = queue.shift()) {
+        try {
+          // The deadline covers the whole of it: a server can send its headers at once and then
+          // stall on the body, and a sound that stalled would hold up every sound behind it.
+          const buffer = await withTimeout(this.fetchOne(sound), this.deadline, `the sound "${sound.id}"`);
+          this.buffers.set(sound.id, buffer);
+          this.groups.set(sound.id, sound.group);
+          this.onReady(sound.id);
+        } catch (err) {
+          problems.note(`The sound "${sound.id}" did not load; the synthesised one is used.`, err);
+        }
+      }
     };
     await Promise.all([worker(), worker()]);
   }
 
-  private async fetchOne(sound: SoundFile): Promise<void> {
-    try {
-      const response = await withTimeout(fetch(contentUrl(sound.file)), DEADLINES.sound, `the sound "${sound.id}"`);
-      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-      const bytes = await response.arrayBuffer();
-      let buffer: AudioBuffer;
-      if (sound.loop) {
-        // A loop is read sample for sample and played at its own rate. The browser's decoder
-        // would resample it to the output rate first, and smear the two ends the loop joins at.
-        const wav = parseWav(new Uint8Array(bytes));
-        buffer = this.ctx.createBuffer(1, wav.samples.length, wav.sampleRate);
-        buffer.getChannelData(0).set(wav.samples);
-      } else {
-        buffer = await this.ctx.decodeAudioData(bytes);
-      }
-      this.buffers.set(sound.id, buffer);
-      this.groups.set(sound.id, sound.group);
-      this.onReady(sound.id);
-    } catch (err) {
-      problems.note(`The sound "${sound.id}" did not load; the synthesised one is used.`, err);
-    }
+  /** Fetch one sound and decode it. */
+  private async fetchOne(sound: SoundFile): Promise<AudioBuffer> {
+    const response = await fetch(contentUrl(sound.file));
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    const bytes = await response.arrayBuffer();
+    if (!sound.loop) return this.ctx.decodeAudioData(bytes);
+    // A loop is read sample for sample and played at its own rate. The browser's decoder
+    // would resample it to the output rate first, and smear the two ends the loop joins at.
+    const wav = parseWav(new Uint8Array(bytes));
+    const buffer = this.ctx.createBuffer(1, wav.samples.length, wav.sampleRate);
+    buffer.getChannelData(0).set(wav.samples);
+    return buffer;
   }
 }

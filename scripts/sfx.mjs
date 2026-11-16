@@ -8,6 +8,8 @@
 //   npm run sfx -- --no-generate      only remake the shipped files from what is in auditions/
 //
 // Every variation is kept in auditions/sfx/<id>/ and never asked for twice.
+// A take counts for a sound only if it was made for what sfx.json asks now:
+// change a description or a length, and the next run makes new takes.
 // The keeper for each id is the one named under "keep" in sfx.json (the
 // audition page writes it there); until one is named, the script picks by
 // measurement and says so. Lengths come from the tunables, so a clip lasts
@@ -20,6 +22,7 @@ import { activeDb, crossfadeLoop, fade, fitLength, level, peakDb, trimLeadingSil
 import { signedIn, soundEffect, subscription } from "./lib/audio/eleven.mjs";
 import { decode, encodeMp3, encodeWavFile, measure, resample } from "./lib/audio/media.mjs";
 import { CREDITS, auditions, content, manifestFile, mayISpend, readJson, readManifest, record, shipped, spent, writeJson } from "./lib/audio/project.mjs";
+import { nextIndex, sameRequest } from "./lib/audio/takes.mjs";
 import { withTs } from "./lib/load-ts.mjs";
 
 const args = process.argv.slice(2);
@@ -46,15 +49,24 @@ for (const sound of sounds) {
 }
 
 const folder = (id) => path.join(auditions, "sfx", id);
-const takes = (id) => (existsSync(folder(id)) ? readdirSync(folder(id)).filter((name) => /\.(mp3|wav)$/.test(name)).sort() : []);
-const takesOf = (id, modelTag) => takes(id).filter((name) => name.includes(`__${modelTag}__`));
+const everyTake = (id) => (existsSync(folder(id)) ? readdirSync(folder(id)).filter((name) => /\.(mp3|wav)$/.test(name)).sort() : []);
+const recordOf = (id, name) => {
+  const file = path.join(folder(id), name.replace(/\.(mp3|wav)$/, ".json"));
+  return existsSync(file) ? readJson(file) : null;
+};
+/** What a sound asks for now. A take made for anything else is kept to listen to, but is not this sound's. */
+const wantedOf = (sound) => ({ prompt: sound.prompt, seconds: sound.seconds, loop: Boolean(sound.loop), promptInfluence: config.promptInfluence });
+const takes = (sound) => everyTake(sound.id).filter((name) => sameRequest(recordOf(sound.id, name), wantedOf(sound)));
+const takesOf = (sound, modelTag) => takes(sound).filter((name) => name.includes(`__${modelTag}__`));
 
 // --- What to ask for ---------------------------------------------------------
 const wanted = [];
 for (const sound of sounds) {
-  const have = takesOf(sound.id, tag).length;
+  const have = takesOf(sound, tag).length;
   const want = Math.max(config.variations, have) + more;
-  for (let n = have + 1; n <= want; n++) wanted.push({ sound, n, credits: Math.ceil(sound.seconds * CREDITS.perSecondOfSound) });
+  // Numbered after every take there is, stale ones included, so nothing is written over.
+  const first = nextIndex(everyTake(sound.id), sound.id, tag);
+  for (let k = 0; k < want - have; k++) wanted.push({ sound, n: first + k, credits: Math.ceil(sound.seconds * CREDITS.perSecondOfSound) });
 }
 const cost = wanted.reduce((total, w) => total + w.credits, 0);
 if (flag("estimate") || wanted.length > 0) {
@@ -137,13 +149,15 @@ const made = new Map((manifest.sounds ?? []).map((entry) => [entry.id, entry]));
 const scratch = path.join(auditions, "sfx", "_probe.wav");
 
 for (const sound of sounds) {
-  const all = takes(sound.id);
+  const all = takes(sound);
   if (all.length === 0) {
-    console.log(`${sound.id}: nothing in auditions/ yet; the synthesised sound stays.`);
+    const stale = everyTake(sound.id).length;
+    console.log(`${sound.id}: ${stale > 0 ? `the ${stale} takes in auditions/ were made for another description or length; run \`npm run sfx\` to make new ones` : "nothing in auditions/ yet; the synthesised sound stays"}.`);
     continue;
   }
   let chosen = config.keep[sound.id];
   let why = "kept by ear";
+  if (chosen && !all.includes(chosen)) console.log(`${sound.id}: the keeper ${chosen} was made for another description or length, so a take is picked by measurement until a new keeper is marked.`);
   if (!chosen || !all.includes(chosen)) {
     // Nobody has chosen: pick by measurement. Cannons take different takes, so four shots are four sounds.
     const taken = new Set([...made.values()].filter((entry) => entry.id !== sound.id && entry.group === sound.group).map((entry) => path.basename(entry.source)));

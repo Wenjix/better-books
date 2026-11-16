@@ -23,7 +23,8 @@ interface Listing {
     voices: string[];
     shipped: { voice: string; model: string; clips: { id: string; file: string; seconds: number; lufs: number; peakDb: number; wordsAMinute?: number }[] } | null;
     firstSentences: string[];
-    readings: string[];
+    /** `current` is true for the reading its voice would use with the settings as they are now. */
+    readings: { name: string; voice: string; current: boolean }[];
   };
 }
 
@@ -88,11 +89,18 @@ async function draw(): Promise<void> {
     root.append(row(`/content/${clip.file}?${Date.now()}`, `${clip.file}  (${clip.seconds} s, ${clip.lufs} LUFS, peak ${clip.peakDb} dB${clip.wordsAMinute ? `, ${clip.wordsAMinute} words a minute` : ""})`, false, make("span", "shipped", "quiet"), true));
   }
   root.append(make("p", "The whole passage, as it came back from the service, before levelling:", "quiet"));
-  for (const name of narration.readings) {
-    const voice = name.split("__")[1];
-    const use = make("button", `Use ${voice}`);
-    use.addEventListener("click", () => void keep({ voice }, use));
-    root.append(row(`/__auditions/file/narration/${encodeURIComponent(name)}`, name, false, voice === narration.voice && name.includes(narration.model) ? make("span", "the voice in use", "quiet") : use, false));
+  for (const { name, voice, current } of narration.readings) {
+    // Only the reading a voice would use now can be switched to. An older one was made with other
+    // settings: switching to that voice would make a new reading, which this page never does.
+    let end: HTMLElement;
+    if (!current) end = make("span", "made with other settings", "quiet");
+    else if (voice === narration.voice) end = make("span", "the voice in use", "quiet");
+    else {
+      const use = make("button", `Use ${voice}`);
+      use.addEventListener("click", () => void keep({ voice }, use));
+      end = use;
+    }
+    root.append(row(`/__auditions/file/narration/${encodeURIComponent(name)}`, name, false, end, current && voice === narration.voice));
   }
   root.append(make("p", "The first sentence in each candidate voice:", "quiet"));
   for (const name of narration.firstSentences) root.append(row(`/__auditions/file/voices/${encodeURIComponent(name)}`, name, false));
