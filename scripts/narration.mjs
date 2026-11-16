@@ -30,7 +30,7 @@ const configFile = path.join(content, "audio", "narration.json");
 const config = readJson(configFile);
 if (option("voice")) config.voice = option("voice");
 if (option("model")) config.model = option("model");
-if (!config.voices[config.voice]) {
+if (!Object.hasOwn(config.voices, config.voice)) {
   console.error(`No voice called "${config.voice}" in narration.json. Listed: ${Object.keys(config.voices).join(", ")}.`);
   process.exit(1);
 }

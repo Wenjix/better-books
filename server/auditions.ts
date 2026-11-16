@@ -11,9 +11,37 @@ import path from "node:path";
  * Choosing a keeper writes its name under "keep" in sfx.json and remakes the
  * shipped file from it. That never asks the service for anything: nothing
  * done from the page can spend a credit.
+ *
+ * It changes files, so it answers only the audition page itself: a request
+ * from this machine, from this server's own pages, and a change only as
+ * JSON. The dev server listens on the whole network, and any web page open
+ * in the same browser can post to localhost; neither may reach this.
  */
 
 const AUDIO = /\.(mp3|wav)$/;
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+export interface Asker {
+  method?: string;
+  /** The Host header: this server's own address as the browser used it. */
+  host?: string;
+  origin?: string;
+  secFetchSite?: string;
+  contentType?: string;
+  remoteAddress?: string;
+}
+
+/** Why a request is refused, or null if it may be answered. */
+export function refusal(asker: Asker): string | null {
+  if (!asker.remoteAddress || !LOOPBACK.has(asker.remoteAddress)) return "The audition helper answers only this machine.";
+  // A browser says where a request came from. Anything but this server's own pages is another site.
+  const ownOrigins = asker.host ? [`https://${asker.host}`, `http://${asker.host}`] : [];
+  if (asker.origin !== undefined && !ownOrigins.includes(asker.origin)) return "The audition helper does not answer a page from another site.";
+  if (asker.secFetchSite !== undefined && asker.secFetchSite !== "same-origin" && asker.secFetchSite !== "none") return "The audition helper does not answer a page from another site.";
+  // A change must be JSON: a page on another site cannot send that without the browser asking this server first.
+  if (asker.method === "POST" && !/^application\/json\b/i.test(asker.contentType ?? "")) return "A change must be sent as JSON.";
+  return null;
+}
 
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.statusCode = status;
@@ -25,8 +53,17 @@ function json(res: ServerResponse, status: number, body: unknown): void {
 const readJson = (file: string): any => JSON.parse(readFileSync(file, "utf8"));
 const list = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).filter((name) => AUDIO.test(name)).sort() : []);
 
+/** One remake at a time: two quick choices would otherwise write the same record, and the same scratch file, at once. */
+let lastRemake: Promise<unknown> = Promise.resolve();
+
 /** Run one of the audio scripts in a way that cannot spend: generation is switched off, and the credit limit is nothing. */
 function remake(root: string, script: string, args: string[]): Promise<string> {
+  const run = lastRemake.then(() => remakeNow(root, script, args));
+  lastRemake = run.catch(() => {});
+  return run;
+}
+
+function remakeNow(root: string, script: string, args: string[]): Promise<string> {
   return new Promise((resolve) => {
     execFile(process.execPath, [path.join(root, "scripts", script), ...args], { cwd: root, env: { ...process.env, ELEVEN_CREDIT_LIMIT: "0" }, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       // The script's own words for what stopped it: the line that begins "Error:".
@@ -37,6 +74,16 @@ function remake(root: string, script: string, args: string[]): Promise<string> {
 }
 
 export async function serveAuditions(req: IncomingMessage, res: ServerResponse, root: string): Promise<void> {
+  const refused = refusal({
+    method: req.method,
+    host: req.headers.host,
+    origin: req.headers.origin,
+    secFetchSite: req.headers["sec-fetch-site"] as string | undefined,
+    contentType: req.headers["content-type"],
+    remoteAddress: req.socket.remoteAddress,
+  });
+  if (refused) return json(res, 403, { error: refused });
+
   const auditions = path.join(root, "auditions");
   const content = path.join(root, "public", "content");
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -96,7 +143,8 @@ export async function serveAuditions(req: IncomingMessage, res: ServerResponse, 
     }
     if (typeof asked.voice === "string") {
       const narration = readJson(narrationFile);
-      if (!narration.voices[asked.voice]) return json(res, 400, { error: "No such voice." });
+      // A voice the config itself lists, and nothing inherited: "constructor" is not a voice.
+      if (!Object.prototype.hasOwnProperty.call(narration.voices, asked.voice)) return json(res, 400, { error: "No such voice." });
       // Only a voice whose whole reading is already in auditions/ can be switched to from here: that costs nothing.
       const said = await remake(root, "narration.mjs", ["--voice", asked.voice]);
       return json(res, 200, { voice: asked.voice, said });
