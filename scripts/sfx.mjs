@@ -6,6 +6,7 @@
 //   npm run sfx -- --more 2           two more variations of each (or of --only)
 //   npm run sfx -- --model eleven_text_to_sound_v3   variations from another model, kept beside the others
 //   npm run sfx -- --no-generate      only remake the shipped files from what is in auditions/
+//   npm run sfx -- --which            list, as JSON, the takes that count for each sound now; spends nothing
 //
 // Every variation is kept in auditions/sfx/<id>/ and never asked for twice.
 // A take counts for a sound only if it was made for what sfx.json asks now:
@@ -58,6 +59,12 @@ const recordOf = (id, name) => {
 const wantedOf = (sound) => ({ prompt: sound.prompt, seconds: sound.seconds, loop: Boolean(sound.loop), promptInfluence: config.promptInfluence });
 const takes = (sound) => everyTake(sound.id).filter((name) => sameRequest(recordOf(sound.id, name), wantedOf(sound)));
 const takesOf = (sound, modelTag) => takes(sound).filter((name) => name.includes(`__${modelTag}__`));
+
+if (flag("which")) {
+  // For the audition page: only these may be marked as keepers. The rest were made for another description or length.
+  console.log(JSON.stringify(Object.fromEntries(sounds.map((sound) => [sound.id, takes(sound)]))));
+  process.exit(0);
+}
 
 // --- What to ask for ---------------------------------------------------------
 const wanted = [];

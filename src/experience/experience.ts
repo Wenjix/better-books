@@ -26,7 +26,7 @@ import type { Stage } from "../platform/stage.js";
 import { Ground } from "../relief/ground.js";
 import { ease, foldThenFade } from "../relief/math.js";
 import { Relief } from "../relief/relief.js";
-import { narrationFadeSeconds } from "../sound/gains.js";
+import { leavingSound, narrationFadeSeconds } from "../sound/gains.js";
 import { Mixer } from "../sound/mixer.js";
 import { PlateVoice } from "../sound/voice.js";
 import { TUNABLES, onTunablesChange } from "../tunables.js";
@@ -488,7 +488,8 @@ export class Experience {
       },
     });
     if (!started) return;
-    this.mixer.play("close");
+    const sound = leavingSound(journey.then);
+    if (sound) this.mixer.play(sound);
     this.journey = journey;
     if (journey.to !== this.plateId) {
       // It should be ready already. If it is not, the dark waits for it; if it cannot be had, the book comes back.

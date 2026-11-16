@@ -12,7 +12,8 @@ interface Sound {
   shipped: { file: string; seconds: number; level: number; levelBy: string; peakDb: number; chosen: string } | null;
   keeper: string | null;
   chosenByEar: boolean;
-  takes: string[];
+  /** `current` is false for a take made for another description or length: it can be played, not kept. */
+  takes: { name: string; current: boolean }[];
 }
 
 interface Listing {
@@ -116,12 +117,18 @@ async function draw(): Promise<void> {
     } else {
       root.append(make("p", "Nothing shipped: the synthesised sound is used.", "quiet"));
     }
-    for (const take of sound.takes) {
+    for (const { name: take, current } of sound.takes) {
       const isKeeper = take === sound.keeper;
-      const mark = make("button", isKeeper && sound.chosenByEar ? "Keeper" : "Keep this one");
-      mark.disabled = isKeeper && sound.chosenByEar;
-      mark.addEventListener("click", () => void keep({ id: sound.id, take }, mark));
-      root.append(row(`/__auditions/file/sfx/${sound.id}/${encodeURIComponent(take)}`, take, sound.loop, mark, isKeeper));
+      let end: HTMLElement;
+      if (!current) {
+        end = make("span", "made for another description or length", "quiet");
+      } else {
+        const mark = make("button", isKeeper && sound.chosenByEar ? "Keeper" : "Keep this one");
+        mark.disabled = isKeeper && sound.chosenByEar;
+        mark.addEventListener("click", () => void keep({ id: sound.id, take }, mark));
+        end = mark;
+      }
+      root.append(row(`/__auditions/file/sfx/${sound.id}/${encodeURIComponent(take)}`, take, sound.loop, end, isKeeper));
     }
   }
 }

@@ -21,7 +21,7 @@ import { speak, signedIn, subscription } from "./lib/audio/eleven.mjs";
 import { decode, encodeMp3, encodeWavFile, measure } from "./lib/audio/media.mjs";
 import { properNouns } from "./lib/audio/names.mjs";
 import { CREDITS, auditions, content, hash8, manifestFile, mayISpend, readJson, readManifest, record, shipped, spent, writeJson } from "./lib/audio/project.mjs";
-import { latestTake, takeName } from "./lib/audio/takes.mjs";
+import { latestTake, nextTake, takeName } from "./lib/audio/takes.mjs";
 import { spokenText, timingFromAlignment } from "./lib/audio/timing.mjs";
 
 const args = process.argv.slice(2);
@@ -75,8 +75,8 @@ function requestFor(name, voice, model, text, context) {
   const request = { voiceId: config.voices[voice], format: config.sourceFormat, body };
   const dir = path.join(auditions, "narration");
   const base = `${name}__${voice}__${model}__${hash8(request)}`;
-  const kept = latestTake(existsSync(dir) ? readdirSync(dir) : [], base);
-  return { settings, request, dir, base, kept };
+  const names = existsSync(dir) ? readdirSync(dir) : [];
+  return { settings, request, dir, base, kept: latestTake(names, base), next: nextTake(names, base) };
 }
 
 /** What is said before and after a clip, so that it continues the one before it. */
@@ -89,13 +89,13 @@ function contextOf(index) {
 
 /** Ask for a reading, or take the latest one made before with exactly this request. */
 async function reading(name, voice, model, text, context) {
-  const { settings, request, dir, base, kept: before } = requestFor(name, voice, model, text, context);
+  const { settings, request, dir, base, kept: before, next } = requestFor(name, voice, model, text, context);
   if (before > 0 && !flag("again")) {
     const made = path.join(dir, takeName(base, before));
     return { stem: made, ...readJson(`${made}.json`), fresh: false };
   }
   // A fresh reading goes beside the earlier ones, never over them: each was paid for.
-  const stem = path.join(dir, takeName(base, before + 1));
+  const stem = path.join(dir, takeName(base, next));
   const credits = [...text].length * CREDITS.perCharacter;
   mayISpend(credits, `reading "${name}" in ${voice}`);
   const answer = await speak(request);

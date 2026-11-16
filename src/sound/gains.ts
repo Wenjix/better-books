@@ -40,3 +40,15 @@ export function nextGunDelay(random: () => number, min: number, max: number): nu
 export function narrationFadeSeconds(after: "note" | "landing"): number {
   return after === "landing" ? 0.06 : 0.5;
 }
+
+/**
+ * The sound to play as the open plate folds away, if any.
+ *
+ * Closing back to the book plays the settling swell. Following the ribbon to
+ * another painting plays nothing: that swell is as long as a close and
+ * settles into a quiet room, while the fold before a link is shorter and is
+ * followed by another open field, whose own opening swell comes soon after.
+ */
+export function leavingSound(then: "plate" | "page" | "bare"): "close" | null {
+  return then === "plate" ? null : "close";
+}

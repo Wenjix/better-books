@@ -53,6 +53,15 @@ function json(res: ServerResponse, status: number, body: unknown): void {
 const readJson = (file: string): any => JSON.parse(readFileSync(file, "utf8"));
 const list = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).filter((name) => AUDIO.test(name)).sort() : []);
 
+/** The takes that count for each sound now, as the sfx script itself reckons them. Null if it could not say. */
+function currentTakes(root: string): Record<string, string[]> | null {
+  try {
+    return JSON.parse(execFileSync(process.execPath, [path.join(root, "scripts", "sfx.mjs"), "--which"], { cwd: root, encoding: "utf8" }));
+  } catch {
+    return null;
+  }
+}
+
 /** One remake at a time: two quick choices would otherwise write the same record, and the same scratch file, at once. */
 let lastRemake: Promise<unknown> = Promise.resolve();
 
@@ -105,6 +114,7 @@ export async function serveAuditions(req: IncomingMessage, res: ServerResponse, 
       // Without it no reading is offered to switch to; they can all still be played.
     }
     const currentReadings = new Set(Object.values(current).flat().filter(Boolean));
+    const countsNow = currentTakes(root);
     json(res, 200, {
       sounds: sfx.sounds.map((sound: any) => ({
         id: sound.id,
@@ -113,9 +123,11 @@ export async function serveAuditions(req: IncomingMessage, res: ServerResponse, 
         secondsFrom: sound.secondsFrom ?? null,
         loop: sound.loop === true,
         shipped: shipped.get(sound.id) ?? null,
-        keeper: sfx.keep?.[sound.id] ?? (shipped.get(sound.id) ? path.basename(shipped.get(sound.id).source) : null),
-        chosenByEar: Boolean(sfx.keep?.[sound.id]),
-        takes: list(path.join(auditions, "sfx", sound.id)),
+        // By what ships, not by what was once chosen: after a description or a length changes, the old
+        // keeper no longer counts, and the take that ships in its place was picked by measurement.
+        keeper: shipped.get(sound.id) ? path.basename(shipped.get(sound.id).source) : null,
+        chosenByEar: shipped.get(sound.id)?.chosen === "kept by ear",
+        takes: list(path.join(auditions, "sfx", sound.id)).map((name) => ({ name, current: countsNow ? (countsNow[sound.id] ?? []).includes(name) : true })),
       })),
       narration: {
         voice: narration.voice,
@@ -163,6 +175,9 @@ export async function serveAuditions(req: IncomingMessage, res: ServerResponse, 
     const sfx = readJson(sfxFile);
     const sound = sfx.sounds.find((entry: any) => entry.id === asked.id);
     if (!sound || typeof asked.take !== "string" || !list(path.join(auditions, "sfx", sound.id)).includes(asked.take)) return json(res, 400, { error: "No such sound or take." });
+    // A take made for another description or length cannot be the keeper: the script would not ship it.
+    const countsNow = currentTakes(root);
+    if (countsNow && !(countsNow[sound.id] ?? []).includes(asked.take)) return json(res, 400, { error: "That take was made for another description or length. Run `npm run sfx` to make new ones." });
     sfx.keep = { ...(sfx.keep ?? {}), [sound.id]: asked.take };
     // Written back as it is kept by hand: one sound to a line.
     const text = JSON.stringify(sfx, null, 2)
