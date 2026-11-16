@@ -263,3 +263,18 @@ export function anchorPoint(
   const vUp = 1 - v;
   return vertexPoint(u, vUp, gridDepthAt(vertexDepth, cols, rows, u, vUp), open, wrap, p, out);
 }
+
+/**
+ * The soft edge of the open canvas, as shares of the picture: `x` in from the
+ * left or right edge, `y` in from the top or the foot. `featherDeg` is how
+ * many degrees of the view the edge fades over. Across, the canvas wraps
+ * evenly, so that is degrees over the coverage. Up and down the wrap is not
+ * even (see the vertex shader's `rise`), so the share is worked out at the edge.
+ */
+export function featherShare(featherDeg: number, coverageDeg: number, widthM: number, heightM: number): { x: number; y: number } {
+  if (!(featherDeg > 0) || !(coverageDeg > 0)) return { x: 0, y: 0 };
+  const perShare = MathUtils.degToRad(coverageDeg) * (heightM / widthM);
+  const riseAtEdge = perShare / 2;
+  const y = (MathUtils.degToRad(featherDeg) * (1 + riseAtEdge * riseAtEdge)) / perShare;
+  return { x: Math.min(0.5, featherDeg / coverageDeg), y: Math.min(0.5, y) };
+}

@@ -21,7 +21,9 @@ import { shouldReanchor } from "../platform/drift.js";
 import { PinchTarget, onAnyPinch } from "../platform/pinch.js";
 import { Presence } from "../platform/presence.js";
 import { problems } from "../platform/problems.js";
+import { slowPulse } from "../platform/pulse.js";
 import type { Stage } from "../platform/stage.js";
+import { Ground } from "../relief/ground.js";
 import { ease, foldThenFade } from "../relief/math.js";
 import { Relief } from "../relief/relief.js";
 import { narrationFadeSeconds } from "../sound/gains.js";
@@ -29,6 +31,7 @@ import { Mixer } from "../sound/mixer.js";
 import { PlateVoice } from "../sound/voice.js";
 import { TUNABLES, onTunablesChange } from "../tunables.js";
 import { StateMachine } from "./machine.js";
+import { quietFor } from "./overlays.js";
 import type { Progress, ProgressStore } from "./progress.js";
 
 /**
@@ -40,6 +43,7 @@ import type { Progress, ProgressStore } from "./progress.js";
  *   inside  The plate has opened into a relief round the viewer. The book waits at lap height.
  *           A few rings glow on details of the painting; a pinch on one opens its note.
  *           A pinch anywhere else on the painting offers six marks to leave there.
+ *           Only one of these overlays is up at a time: see overlays.ts.
  *
  *   between The dark moment after a plate has folded and gone dark. One plate is taken
  *           off the GPU and the next put on, where the hitch cannot be seen.
@@ -96,6 +100,9 @@ const GUN_DISTANCE = 12;
 /** How many other readers' bookplates the page margin shows after a plate is closed. */
 const RECENT_READERS = 6;
 
+/** How strongly a sheet that can be pinched glows at its rim, at the top of its swell. */
+const PULSE_STRENGTH = 0.55;
+
 /** Why the narration is being held. It carries on only when no reason is left. */
 type Hold = "absent" | "note" | "landing";
 
@@ -103,6 +110,8 @@ export class Experience {
   readonly machine: StateMachine<StateId>;
   /** The plate that is loaded, if any. */
   relief: Relief | null = null;
+  /** The dim ground below the open plate, if its picture's colours could be read. */
+  ground: Ground | null = null;
 
   /** The rings and note panel inside the plate. */
   readonly notes: Notes;
@@ -139,6 +148,9 @@ export class Experience {
   private sinceSaved = 0;
   /** The reader is at the first page, not in the book: nothing moves and nothing sounds. */
   private atFirstPage = false;
+  /** The slow swell on a sheet that can be pinched: its clock, and how far it has faded in. */
+  private pulseTime = 0;
+  private pulseLevel = 0;
   /** An unseen sheet where the flat canvas hangs: pinch it to skip the wait. */
   private readonly canvasSheet: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly canvasTarget: PinchTarget;
@@ -373,6 +385,14 @@ export class Experience {
     if (relief) {
       relief.setPage(this.book.printMatrix());
       relief.update(step);
+      this.ground?.update();
+      // What can be pinched says so: the plate on its page and the flat canvas
+      // before it opens both swell slowly at the rim, and stop once they move.
+      const state = this.machine.state;
+      const pinchable = !this.machine.isTransitioning && ((state === "page" && !this.book.plateMissing) || state === "plate");
+      this.pulseTime += step;
+      this.pulseLevel += ((pinchable ? 1 : 0) - this.pulseLevel) * (1 - Math.exp(-step * 5));
+      relief.setPulse(this.pulseLevel * PULSE_STRENGTH * (0.2 + 0.8 * slowPulse(this.pulseTime)));
       // Keep the skip target where this plate's flat canvas hangs, whatever the tunables say.
       this.canvasSheet.position.set(0, SEAT.eyeHeight, -relief.shape.D0);
       this.canvasSheet.scale.set(relief.width, relief.height, 1);
@@ -381,6 +401,14 @@ export class Experience {
         relief.anchor(u, v, this.gunPositions[i]).sub(this.eye).setLength(GUN_DISTANCE).add(this.eye);
       });
     }
+    // One overlay at a time: while a note or the list of marks is open, the rest steps back.
+    const quiet = quietFor({ noteOpen: this.notes.openNote !== null, pickerOpen: this.marks.pickerOpen });
+    this.notes.setQuiet(quiet.rings);
+    this.marks.setQuiet(quiet.markLabels);
+    this.ribbon.setQuiet(quiet.ribbon);
+    // The ribbon rests just above the book, wherever the book waits, and at its distance.
+    const standTop = this.book.standTopFrom(this.eye);
+    this.ribbon.setFloor(standTop.dropDeg, standTop.distanceM);
     this.notes.update(step);
     this.marks.update(step);
     this.ribbon.update(step);
@@ -737,6 +765,12 @@ export class Experience {
     this.plateId = plate.id;
     this.relief = new Relief(plate, options);
     this.stage.backdrop.add(this.relief.mesh);
+    // The ground below the open plate takes its colours from the foot of this picture.
+    // If they could not be read there is simply no ground: the foot fades into the dark.
+    if (this.relief.foot) {
+      this.ground = new Ground(this.relief, this.relief.foot);
+      this.stage.backdrop.add(this.ground.mesh);
+    }
     this.notes.setPlate(this.relief, plate.notes);
     this.marks.setPlate(this.relief, plate.id);
     this.ribbon.setLink(plate.link);
@@ -760,6 +794,8 @@ export class Experience {
     this.notes.setPlate(null, []);
     this.marks.setPlate(null, null);
     this.ribbon.setLink(null);
+    this.ground?.dispose();
+    this.ground = null;
     this.relief?.dispose();
     this.relief = null;
     this.plate = null;

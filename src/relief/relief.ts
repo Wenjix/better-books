@@ -13,7 +13,8 @@ import { SEAT } from "../config.js";
 import type { Plate } from "../content/content.js";
 import { type PlateShape, plateShape } from "../content/rules.js";
 import { TUNABLES, forcedTunables } from "../tunables.js";
-import { anchorPoint, blurDepth, cellTriangles, edgeCells, normaliseDepth, sampleGrid } from "./math.js";
+import { GROUND_COLUMNS, readFoot } from "./ground.js";
+import { anchorPoint, blurDepth, cellTriangles, edgeCells, featherShare, normaliseDepth, sampleGrid } from "./math.js";
 import { pickSurface } from "./pick.js";
 import type { PlateScene } from "./scene.js";
 
@@ -98,13 +99,43 @@ const FRAGMENT = /* glsl */ `
   uniform sampler2D map;
   uniform float uOpacity;
   uniform float uLight;
+  uniform float uOpen;
+  uniform vec3 uCanvas;  // x: distance to the flat canvas, y: its width, z: its height
+  uniform vec3 uFeather; // x, y: the soft edge as shares of the picture; z: how bright the foot stays
+  uniform vec3 uFoot[${GROUND_COLUMNS}]; // the colours the ground carries on with, along the foot
+  uniform float uPulse;  // 0 to 1: a warm rim that says the sheet can be pinched
   varying vec3 vUvw;
   flat varying float vCut;
+
+  // The ground's colour under a point of the foot: the same straight-line blend
+  // between the same colours as the ground's own vertices make (ground.ts).
+  vec3 footColour(float across) {
+    float place = clamp(across, 0.0, 1.0) * ${(GROUND_COLUMNS - 1).toFixed(1)};
+    int column = int(min(floor(place), ${(GROUND_COLUMNS - 2).toFixed(1)}));
+    return mix(uFoot[column], uFoot[column + 1], place - float(column));
+  }
 
   void main() {
     // At a depth edge, fall away to the dark room instead of smearing paint across the gap.
     if (vCut > 0.985) discard;
-    vec3 paint = texture2D(map, vUvw.xy / vUvw.z).rgb * (1.0 - smoothstep(0.0, 0.985, vCut));
+    vec2 at = vUvw.xy / vUvw.z;
+    vec2 inFromEdge = min(at, 1.0 - at);
+    vec3 paint = texture2D(map, at).rgb * (1.0 - smoothstep(0.0, 0.985, vCut));
+
+    // The open canvas has no hard edge. The sides and the top fade into the
+    // dark. The foot dissolves into the ground's colours and dims to the
+    // ground's brightness, so at the edge itself the two are the same and
+    // the ground carries on from there (ground.ts).
+    float foot = smoothstep(0.0, max(uFeather.y, 0.0001), at.y);
+    float sides = smoothstep(0.0, max(uFeather.x, 0.0001), inFromEdge.x);
+    float head = smoothstep(0.0, max(uFeather.y, 0.0001), 1.0 - at.y);
+    vec3 soft = mix(footColour(at.x), paint, foot) * sides * head * mix(uFeather.z, 1.0, foot);
+    paint = mix(paint, soft, uOpen);
+
+    // A sheet that can be pinched swells with warm light round its rim.
+    float rim = 1.0 - smoothstep(0.0, 0.045, min(inFromEdge.x * uCanvas.y / uCanvas.z, inFromEdge.y));
+    paint += vec3(1.0, 0.78, 0.46) * rim * rim * uPulse;
+
     gl_FragColor = vec4(paint * uLight, uOpacity);
     #include <colorspace_fragment>
   }
@@ -118,6 +149,13 @@ export class Relief implements PlateScene {
   readonly height: number;
   /** Times the mesh was drawn since this was last read. For the stats overlay. */
   draws = 0;
+  /**
+   * The colours along the foot of the picture, one for each column of the
+   * ground that carries on below the open canvas. Null if they could not be
+   * read: then there is no ground, and the foot fades into the dark as the
+   * other edges do.
+   */
+  readonly foot: Float32Array | null;
 
   private readonly depth: Float32Array | null;
   private readonly depthWidth: number = 0;
@@ -133,11 +171,13 @@ export class Relief implements PlateScene {
   /**
    * `arriving` is for a plate brought in during a dark moment: it starts
    * solid and unlit, and the caller raises the light. Otherwise the print
-   * fades in on its page by itself.
+   * fades in on its page by itself. `foot` gives the colours along the foot
+   * of the picture; left out, they are read from the picture itself.
    */
-  constructor(private readonly plate: Plate, options: { arriving?: boolean } = {}) {
+  constructor(private readonly plate: Plate, options: { arriving?: boolean; foot?: Float32Array | null } = {}) {
     const { meta } = plate;
     if (options.arriving) this.opacity = 1;
+    this.foot = options.foot !== undefined ? options.foot : readFoot(plate.texture.image);
     this.width = meta.widthCm / 100;
     this.height = meta.heightCm / 100;
 
@@ -186,6 +226,9 @@ export class Relief implements PlateScene {
         uCut: { value: new Vector3() },
         uOpacity: { value: this.opacity },
         uLight: { value: options.arriving ? 0 : 1 },
+        uFeather: { value: new Vector3() },
+        uFoot: { value: this.foot ?? new Float32Array(GROUND_COLUMNS * 3) },
+        uPulse: { value: 0 },
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -218,6 +261,16 @@ export class Relief implements PlateScene {
   /** This plate's own numbers where its meta.json sets them, the shared tunables where it does not. */
   get shape(): PlateShape {
     return plateShape(this.plate.meta, TUNABLES, forcedTunables());
+  }
+
+  /** How strongly the rim glows, 0 to 1. */
+  get pulse(): number {
+    return this.mesh.material.uniforms.uPulse.value;
+  }
+
+  /** Light the sheet's rim, to say it can be pinched: 0 none, 1 the most. The caller makes it swell. */
+  setPulse(amount: number): void {
+    this.mesh.material.uniforms.uPulse.value = Math.min(1, Math.max(0, amount));
   }
 
   /** 0 dark, 1 fully lit. */
@@ -314,6 +367,8 @@ export class Relief implements PlateScene {
     u.uCoverage.value = MathUtils.degToRad(shape.coverageDeg);
     u.uDepthOnly.value = t.depthOnly ? 1 : 0;
     u.uCut.value.set(t.edgeMode === "cut" ? 1 : 0, t.cutFromM, Math.max(t.cutFullM, t.cutFromM + 1e-4));
+    const feather = featherShare(t.edgeFeatherDeg, shape.coverageDeg, this.width, this.height);
+    u.uFeather.value.set(feather.x, feather.y, this.foot ? Math.min(1, Math.max(0, t.groundGlow)) : 0);
 
     const recipe = `${t.blurPx}|${t.edgeThreshold}|${shape.near}|${shape.far}`;
     if (recipe !== this.baked) {

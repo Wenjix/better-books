@@ -33,7 +33,7 @@ import {
   drawTitlePage,
 } from "./pageCanvas.js";
 import { type PageMaterial, createPageMaterial } from "./pageMaterial.js";
-import { LampLit, createGlow, createStand } from "./stand.js";
+import { LampLit, createGlow, createStand, standTop } from "./stand.js";
 
 /**
  * The open book on its stand.
@@ -112,6 +112,8 @@ export class Book {
   private caption: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null;
   private readonly restPosition = bookPosition();
   private readonly restQuaternion = bookQuaternion();
+  private readonly standTop = standTop(this.m.height);
+  private readonly scratch = new Vector3();
 
   private turn = 0;
   private hovered = false;
@@ -310,6 +312,17 @@ export class Book {
     this.root.quaternion
       .setFromAxisAngle(X_AXIS, -MathUtils.degToRad(TUNABLES.bookTiltDeg) * amount)
       .premultiply(this.restQuaternion);
+  }
+
+  /**
+   * Where the top of the stand is, seen from `eye`, wherever the book is right
+   * now: how far below straight ahead, in degrees, and how far away, in
+   * metres. The ribbon rests just above it, at that distance.
+   */
+  standTopFrom(eye: Vector3): { dropDeg: number; distanceM: number } {
+    this.root.updateWorldMatrix(true, false);
+    const top = this.root.localToWorld(this.scratch.copy(this.standTop)).sub(eye);
+    return { dropDeg: (-Math.atan2(top.y, Math.hypot(top.x, top.z)) * 180) / Math.PI, distanceM: top.length() };
   }
 
   /** Lamp level: 1 at full brightness. */

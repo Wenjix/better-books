@@ -27,6 +27,8 @@ const SLIDERS: [key: NumericKey, min: number, max: number, step: number, label: 
   ["lampDim", 0, 1, 0.01, "lamp when lifted"],
   ["bookDropM", 0, 0.5, 0.01, "book drop, m"],
   ["bookTiltDeg", 0, 40, 1, "book tilt, deg"],
+  ["edgeFeatherDeg", 0, 12, 0.5, "soft edge, deg"],
+  ["groundGlow", 0, 1, 0.05, "ground below the plate"],
   ["hotspotDelaySeconds", 0, 10, 0.5, "hotspots appear after, s"],
   ["hotspotRingDeg", 0.5, 4, 0.1, "hotspot ring, deg"],
   ["hotspotHitDeg", 2, 10, 0.5, "hotspot hit area, deg"],

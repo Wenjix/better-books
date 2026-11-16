@@ -3,29 +3,38 @@ import { fontSpec } from "../book/fonts.js";
 import { breakLines } from "../book/layout.js";
 import { PAGE, SEAT } from "../config.js";
 import type { PlateLink } from "../content/rules.js";
-import { checkPanel } from "../dev/panelCheck.js";
 import type { Activatable } from "../experience/machine.js";
 import { angleFromForward, pointAt } from "../notes/placement.js";
 import { PinchTarget } from "../platform/pinch.js";
 import { TUNABLES } from "../tunables.js";
+import { ribbonRest } from "./rest.js";
 
 /**
  * The ribbon: one strip of cloth, low in the view, that leads from the open
  * plate to another painting of the same day. It carries one short line and is
  * one point-and-pinch target.
  *
+ * It rests just above the book, below the painting's figures, like a marker
+ * hanging from the book it belongs to, and at the book's own distance: see
+ * rest.ts for why the distance matters to a hand. Its type is at the
+ * legibility floor for that distance and the cloth is cut close round it, so
+ * it is no larger than it must be.
+ *
  * It waits. It appears half a minute after the plate has opened, or as soon
  * as the reader has left a mark, and only once the plate it leads to has been
- * fetched and decoded, so following it never waits on the network.
+ * fetched and decoded, so following it never waits on the network. While a
+ * note or the list of marks is open it steps back: one overlay at a time.
  */
 
 const PIXELS_PER_EM = 64;
 const MEASURE_EM = 11;
-const PAD_X_EM = 1.1;
-const PAD_Y_EM = 0.62;
-const TAIL_EM = 0.9;
-const LEADING_EM = 1.3;
-/** Nothing the reader must read or pinch sits farther than this from straight ahead, degrees. */
+const PAD_X_EM = 0.6;
+const PAD_Y_EM = 0.36;
+const TAIL_EM = 0.6;
+const LEADING_EM = 1.16;
+/** The gap between the ribbon's lower edge and the top of the book's stand, degrees. */
+const GAP_DEG = 2;
+/** Lifted clear of the book it hangs out by the painting, and there every corner stays this near straight ahead, degrees. */
 const MAX_DEG = 20;
 
 export class Ribbon implements Activatable {
@@ -40,8 +49,13 @@ export class Ribbon implements Activatable {
   private alpha = 0;
   private hovered = false;
   private hover = 0;
-  private width = 0;
-  private height = 0;
+  /** Size of the cloth in ems of its type. The em follows the distance it hangs at. */
+  private widthEm = 0;
+  private heightEm = 0;
+  private quiet = false;
+  /** The top of the book's stand: how far below straight ahead, degrees, and how far from the eye, metres. */
+  private bookTopDeg = 90;
+  private bookDistanceM = TUNABLES.noteDistanceM;
 
   private readonly eye = new Vector3(0, SEAT.eyeHeight, 0);
   private readonly canvas = document.createElement("canvas");
@@ -91,6 +105,20 @@ export class Ribbon implements Activatable {
     this.marked = true;
   }
 
+  /** Put the ribbon away while a note or the list of marks is open. Its wait carries on meanwhile. */
+  setQuiet(quiet: boolean): void {
+    this.quiet = quiet;
+  }
+
+  /**
+   * Where the top of the book's stand is: degrees below straight ahead, and
+   * metres from the eye. The ribbon rests just above it, at that distance.
+   */
+  setFloor(bookTopDeg: number, bookDistanceM: number): void {
+    this.bookTopDeg = bookTopDeg;
+    this.bookDistanceM = bookDistanceM;
+  }
+
   /** The state machine: on while the plate is open and settled. The wait starts again each time. */
   setEnabled(enabled: boolean): void {
     if (enabled && !this.enabled) this.sinceOpen = 0;
@@ -105,7 +133,12 @@ export class Ribbon implements Activatable {
 
   /** How far the ribbon's farthest corner is from straight ahead, degrees. For checks. */
   get reach(): number {
-    return this.cornerAngle(this.drop());
+    return this.cornerAngle(this.place().dropDeg);
+  }
+
+  /** Where the ribbon hangs and how large it is. For checks. */
+  get rest(): { dropDeg: number; distanceM: number; atBook: boolean; heightDeg: number; widthDeg: number; bookTopDeg: number } {
+    return { ...this.place(), heightDeg: 2 * this.halfDeg(this.heightEm), widthDeg: 2 * this.halfDeg(this.widthEm), bookTopDeg: this.bookTopDeg };
   }
 
   /** Where the ribbon's middle is, in world space. For checks. */
@@ -116,7 +149,7 @@ export class Ribbon implements Activatable {
   update(dt: number): void {
     if (this.enabled) this.sinceOpen += dt;
     const due = this.marked || this.sinceOpen >= TUNABLES.ribbonSeconds;
-    const wanted = this.enabled && this.link !== null && this.ready && due;
+    const wanted = this.enabled && this.link !== null && this.ready && due && !this.quiet;
     this.alpha = Math.min(1, Math.max(0, this.alpha + (wanted ? dt / 0.8 : -dt * 4)));
     this.mesh.visible = this.alpha > 0;
     const live = wanted && this.alpha > 0.5;
@@ -125,25 +158,39 @@ export class Ribbon implements Activatable {
 
     this.hover += ((this.hovered ? 1 : 0) - this.hover) * (1 - Math.exp(-dt * 12));
     this.mesh.material.opacity = this.alpha * (0.88 + 0.12 * this.hover);
-    const distance = TUNABLES.noteDistanceM;
-    pointAt({ az: 0, el: -this.drop() }, distance, this.mesh.position).add(this.eye);
+    // Deliberately lower than the twenty degrees everything else keeps to: it is
+    // out of the painting's way down here, and a glance at the book finds it.
+    const place = this.place();
+    pointAt({ az: 0, el: -place.dropDeg }, place.distanceM, this.mesh.position).add(this.eye);
     this.mesh.lookAt(this.eye);
-    checkPanel("ribbon", this.mesh.position);
+    // Type at the legibility floor for the distance it hangs at: the same size in the view at any distance.
+    const em = PAGE.minEmPerMetre * place.distanceM;
     const grow = 1 + 0.035 * this.hover;
-    this.mesh.scale.set(this.width * grow, this.height * grow, 1);
+    this.mesh.scale.set(this.widthEm * em * grow, this.heightEm * em * grow, 1);
   }
 
-  /** How far below straight ahead the ribbon hangs: the tunable, pulled up until every corner is in view. */
-  private drop(): number {
-    let drop = TUNABLES.ribbonDropDeg;
-    while (drop > 0 && this.cornerAngle(drop) > MAX_DEG) drop -= 0.25;
-    return drop;
+  /** Where the ribbon hangs: just above the book and at its distance, or lifted clear of it if the tunable says so. */
+  private place(): { dropDeg: number; distanceM: number; atBook: boolean } {
+    const place = ribbonRest({
+      lowestDeg: TUNABLES.ribbonDropDeg,
+      bookTopDeg: this.bookTopDeg,
+      bookDistanceM: this.bookDistanceM,
+      farDistanceM: TUNABLES.noteDistanceM,
+      halfHeightDeg: this.halfDeg(this.heightEm),
+      gapDeg: GAP_DEG,
+    });
+    // Out by the painting it keeps the rule the notes keep: every corner within twenty degrees.
+    if (!place.atBook) while (place.dropDeg > 0 && this.cornerAngle(place.dropDeg) > MAX_DEG) place.dropDeg -= 0.25;
+    return place;
+  }
+
+  /** Half of a length on the ribbon, given in ems, as an angle from its middle, degrees. The same at any distance. */
+  private halfDeg(ems: number): number {
+    return (Math.atan((ems * PAGE.minEmPerMetre) / 2) * 180) / Math.PI;
   }
 
   private cornerAngle(drop: number): number {
-    const distance = TUNABLES.noteDistanceM;
-    const degrees = (size: number): number => (Math.atan(size / (2 * distance)) * 180) / Math.PI;
-    return angleFromForward({ az: degrees(this.width), el: -(drop + degrees(this.height)) });
+    return angleFromForward({ az: this.halfDeg(this.widthEm), el: -(drop + this.halfDeg(this.heightEm)) });
   }
 
   /** Paint the strip: dark red cloth with a forked end each side, and the line in pale type. */
@@ -189,9 +236,7 @@ export class Ribbon implements Activatable {
     this.texture.dispose();
     this.texture.needsUpdate = true;
 
-    // Type at the legibility floor for the distance the ribbon hangs at.
-    const em = PAGE.minEmPerMetre * TUNABLES.noteDistanceM;
-    this.width = widthEm * em;
-    this.height = heightEm * em;
+    this.widthEm = widthEm;
+    this.heightEm = heightEm;
   }
 }

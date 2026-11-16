@@ -173,7 +173,7 @@ A plate is content only. No code changes.
 
 `u` and `v` say where on the picture the note is pinned, from 0 to 1. They are image coordinates, as an image editor shows them: `u` from the left edge, **`v` from the top edge**. `source` is required. It is never shown in the headset; it is for the credits.
 
-A ring appears on each point three seconds after the plate has opened. The ring is about 1.5° across and takes a pinch anywhere within 4°. A note opens about 2 m away, inside 20° of straight ahead, never over its own ring. It closes on a pinch anywhere, a second pinch of its ring, or after 8 seconds. While it is open the voice waits.
+A ring appears on each point three seconds after the plate has opened. The ring is about 1.5° across and takes a pinch anywhere within 4°. It is a pale ring on a dark one, so it shows against pale paint as well as dark, and until its note has been read a second ring spreads out from it and fades, once every 2.6 seconds. A note opens about 2 m away, inside 20° of straight ahead, never over its own ring. It closes on a pinch anywhere, a second pinch of its ring, or after 8 seconds. While it is open the voice waits.
 
 ### Checking content
 
@@ -218,7 +218,7 @@ The legibility rule is 24 mm of em per metre of viewing distance. About 105 word
 
 ## From one plate to another
 
-**The ribbon.** A plate with a link shows one strip of cloth low in the view, carrying the link's line. It appears `ribbonSeconds` (30) after the plate has opened, or at once when the reader leaves a mark (or has marked this plate before), and only once the plate it leads to has been fetched and decoded, so following it never waits on the network. It is one point-and-pinch target and every corner of it is within 20° of straight ahead. If the next plate cannot be fetched there is no ribbon, and one line in the console says why.
+**The ribbon.** A plate with a link shows one strip of cloth low in the view, carrying the link's line. It appears `ribbonSeconds` (30) after the plate has opened, or at once when the reader leaves a mark (or has marked this plate before), and only once the plate it leads to has been fetched and decoded, so following it never waits on the network. It is one point-and-pinch target. It rests just above the book, below the painting's figures: its lower edge 2° over the top of the stand, wherever the book has been tuned to wait (`src/links/rest.ts`). With the numbers as they are that is about 28° below straight ahead, which is lower than the 20° everything else keeps to, on purpose: it is out of the painting's way, and a glance at the book finds it. `ribbonDropDeg` is the lowest it may hang; a smaller number lifts it (14 puts it back over the painting). Its type is at the legibility floor and the cloth is cut close round it. If the next plate cannot be fetched there is no ribbon, and one line in the console says why.
 
 **The transition.** Only one plate is ever on the GPU, and the upload of the next happens where it cannot be seen:
 
@@ -235,13 +235,21 @@ Notes, marks, the ribbon, the sealed count and the positions the guns sound from
 
 **The page margin** gives one row to each plate the reader has opened, named by the painter's surname when there is more than one, and has room for two.
 
+## Inside a plate: what can be pinched, and what is in the way
+
+**What can be pinched says so.** The plate on its page and the flat canvas before it opens both swell slowly with warm light at the rim (`setPulse` in `src/relief/relief.ts`); the rings send out a second ring; the book glows while a plate is open. All of it is slow (`src/platform/pulse.ts`): quick blinking is tiring in a headset.
+
+**One overlay at a time.** A note, the list of marks, the ribbon, the rings and the label of a mark can all hang in front of the painting. While the list is open, the ribbon and every ring step back and take no pinch. While a note is open, the ribbon and the other rings step back, and pointing at a mark raises no label. The rule is one small function, `quietFor` in `src/experience/overlays.ts`.
+
+**No hard edge.** The open canvas fades into the dark over `edgeFeatherDeg` (5°) at its sides and top. At its foot it dissolves instead into a dim ground that carries the colours of the picture's foot on towards the seat and falls away to nothing (`src/relief/ground.ts`), so the wrapped canvas no longer ends in a black arc. The ground is one small unlit mesh with a colour at each vertex: no texture, no blending, nothing a pointer can hit. Its colours are read once from the foot of the picture and smoothed; the relief's shader blends its foot into the same colours, so the two are one colour where they meet. `groundGlow` (0.4) is how bright the ground is against the paint; 0 takes it away, and the foot then fades into the dark like the other edges. If the picture's colours cannot be read there is no ground.
+
 ## Marks
 
-Inside a plate, a pinch on the painting that lands on no ring and no mark opens a row of six glyphs near that spot. A pinch on one leaves that mark there. Anything else, or six seconds, closes the row. Nobody types or speaks: the six are *Look here*, *This stayed with me*, *I didn't expect this*, *Beautiful*, *Terrible* and *I don't understand this*. Each has its own shape, so they can be told apart without colour.
+Inside a plate, a pinch on the painting that lands on no ring and no mark opens a list of six beside that spot. Each row is a glyph with its words, so all six can be read at once and nothing has to be pointed at to be understood; the whole row takes the pinch. A pinch on one leaves that mark there. Anything else, or six seconds, closes the list. Nobody types or speaks: the six are *Look here*, *This stayed with me*, *I didn't expect this*, *Beautiful*, *Terrible* and *I don't understand this*. Each has its own shape, so they can be told apart without colour. None is a shape an interface already uses for something else: *Terrible* is a jagged bolt, never a cross, which reads as "close".
 
-A mark is `{ id, plate, u, v, kind, emblem, colour, createdAt, likes }`. `u` and `v` are picture coordinates, as for notes (`v` from the top), so a mark stays on its detail whatever the opening or the tunables do. It is drawn as its glyph in the reader's colour with the reader's emblem beside it. A reader may leave three marks in a plate; after that a pinch shows one quiet line. The scene draws at most 40: the reader's own, then the rest by likes and recency. A mark that would land within 2° of another is moved out to 2°. Pointing at a mark shows its label.
+A mark is `{ id, plate, u, v, kind, emblem, colour, createdAt, likes }`. `u` and `v` are picture coordinates, as for notes (`v` from the top), so a mark stays on its detail whatever the opening or the tunables do. It is drawn as its glyph in the reader's colour with the reader's emblem beside it. A reader may leave three marks in a plate; after that a pinch shows one quiet line. The scene draws at most 40: the reader's own, then the rest by likes and recency. A mark that would land within 2° of another is moved out to 2°. Pointing at a mark shows its label, and for the reader's own it adds "yours": the small emblem beside every mark is the sign of the reader who left it, not a count. No number is shown beside a mark; likes, when they are on, appear only in that label.
 
-**The bookplate.** On first launch a device is given one of twelve emblems in one of six colours, at random. It is printed in the foot margin of the chapter page, and pressed in as a stamp once the reader has been inside the plate. The grid for changing it is cut: the brief allowed it, and it would be one more panel to tune in the headset.
+**The bookplate.** On first launch a device is given one of twelve emblems in one of six colours, at random. It is printed in the foot margin of the chapter page, and pressed in as a stamp once the reader has been inside the plate. It is ink on paper and nothing to pinch, so it is drawn as a postmark is, two rings struck a little askew, and not as a solid disc, which read as a button. The twelve emblems are plain shapes (a crescent, a leaf, a crown, a shield, a shell and so on); none is a plus, a cross, an arrow, chevrons or bars, which read as controls or as figures. `src/marks/glyphs.test.ts` holds that. The grid for changing it is cut: the brief allowed it, and it would be one more panel to tune in the headset.
 
 **What the device keeps.** One `localStorage` entry, `borodino-plate`: a random id, the bookplate, the reader's own marks, marks still waiting to be sent, and when each plate was last opened. No name, no account. If storage is refused nothing breaks; the visit is simply not remembered (`src/marks/storage.ts`).
 
@@ -305,7 +313,7 @@ Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches th
 
 ### Marks tunables
 
-`markDeg` (the glyph's size, 1.5°), `markApartDeg` (2°), `markHitDeg` (how near a pointer must be to a mark for its label), `pickerGlyphDeg`, `pickerPitchDeg`, `pickerDistanceM` and `pickerSeconds`. The row is placed so that every glyph is within 20° of straight ahead (`placeRow` in `src/notes/placement.ts`).
+`markDeg` (the glyph's size, 1.5°), `markApartDeg` (2°), `markHitDeg` (how near a pointer must be to a mark for its label), `pickerRowDeg` (a row's height), `pickerPitchDeg` (the spacing of the rows), `pickerDistanceM` and `pickerSeconds`. The type in the list never goes below the legibility floor, whatever the row height. The list is placed beside the spot so that every corner of it is within 20° of straight ahead (`placeList` in `src/marks/pickerList.ts`). It is about 17° by 18°, so near the middle of the view it stands hard up against the spot; the ring that marks the spot is drawn over it.
 
 ## Rules this build keeps
 
@@ -333,23 +341,27 @@ src/
   experience/
     machine.ts             the state machine
     progress.ts            where the reader had got to, kept on the device so a visit can be continued
+    overlays.ts            one overlay at a time: what steps back while a note or the list is open
     experience.ts          the states (book, page, plate, inside, between) and what they drive
   relief/
     scene.ts               what the experience needs from the inside of a plate: anchor(u, v) and pick(ray)
     relief.ts              the plate as one mesh: lifts off the page, hangs flat, opens into depth
     math.ts                the same geometry on the CPU, tested: the same-ray rule, depth edges, anchoring
     pick.ts                which point of the picture a pointer's ray lands on
+    ground.ts              the dim ground below the open canvas
   notes/
     notes.ts               the rings on the painting and the note panel
-    placement.ts           angles and sizes; where a note panel or the row of glyphs may go
+    placement.ts           angles and sizes; where a note panel may go
   links/
     ribbon.ts              the strip that leads from the open plate to another
+    rest.ts                how low the ribbon hangs: just above the book
   marks/
     model.ts               what a mark is; validation, the choice of 40, the return count
     service.ts             the service's rules as one function with no platform in it
     client.ts              the browser's side: two-second deadline, snapshot fallback, held marks
     storage.ts             what the device remembers, wrapped so storage can never throw
-    layer.ts               the cursor, the row of six, the drawn marks and their labels
+    layer.ts               the cursor, the list of six, the drawn marks and their labels
+    pickerList.ts          where the list of six may open
     glyphs.ts              the six glyphs, twelve emblems and six colours, drawn in code
     flags.ts               the likes switch
   sound/
@@ -383,6 +395,7 @@ src/
     drift.ts               has the reader moved off the seat, and may the world be put back under them now?
     landing.ts             the first page: one button, Continue and Start again, the unsupported message
     problems.ts            what has gone wrong: step downs, and anything nobody caught
+    pulse.ts               the slow swell and the spreading ring that say "this can be pinched"
     xrQuality.ts           the headset's framebuffer scale and foveation, from the tunables
     desktopLook.ts         mouse and touch look when there is no headset
     inputVisuals.ts        local hand models, stand-in controllers

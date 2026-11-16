@@ -2,7 +2,6 @@ import {
   BackSide,
   BufferAttribute,
   BufferGeometry,
-  CircleGeometry,
   Group,
   Line,
   LineBasicMaterial,
@@ -16,32 +15,23 @@ import {
 import { PAGE, SEAT } from "../config.js";
 import { checkPanel } from "../dev/panelCheck.js";
 import type { Activatable } from "../experience/machine.js";
-import {
-  type Direction,
-  angleFromForward,
-  directionOf,
-  nearestWithin,
-  placePanel,
-  placeRow,
-  pointAt,
-  spanAt,
-  within,
-} from "../notes/placement.js";
+import { type Direction, angleFromForward, directionOf, nearestWithin, placePanel, pointAt, spanAt } from "../notes/placement.js";
 import { type PinchInfo, PinchTarget } from "../platform/pinch.js";
 import type { PlateScene } from "../relief/scene.js";
 import { TUNABLES } from "../tunables.js";
 import type { MarksClient, Source } from "./client.js";
 import { FEATURE_LIKES } from "./flags.js";
-import { MARK_ART, cursorTexture, kindTexture, markTexture, plaqueTexture } from "./glyphs.js";
-import { KINDS, MARKS_PER_DEVICE, type Mark, VISIBLE_MARKS, chooseVisible, nudgeApart } from "./model.js";
+import { MARK_ART, cursorTexture, kindRowSize, kindRowTexture, markTexture, plaqueTexture } from "./glyphs.js";
+import { KINDS, MARKS_PER_DEVICE, type Mark, VISIBLE_MARKS, chooseVisible, markLabel, nudgeApart } from "./model.js";
+import { placeList } from "./pickerList.js";
 import type { LocalStore } from "./storage.js";
 
 /**
  * The marks inside a plate.
  *
- * A reader points at the painting and pinches. A row of six glyphs opens near
- * that spot; a pinch on one leaves that mark there, for this reader and the
- * next. Nobody types anything.
+ * A reader points at the painting and pinches. A list of the six marks opens
+ * beside that spot, each row a glyph and its words; a pinch on one leaves that
+ * mark there, for this reader and the next. Nobody types anything.
  *
  * The whole view is one large unseen target. It reports each pointer's ray;
  * the scene turns the ray into a point of the picture and a place on the real
@@ -83,9 +73,11 @@ interface Pointer {
   mark: number;
 }
 
+/** One row of the list: a mark's glyph and its words, and the unseen sheet that takes the pinch. */
 interface Glyph {
   group: Group;
   face: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  hit: Mesh<PlaneGeometry, MeshBasicMaterial>;
   target: PinchTarget;
   hover: number;
 }
@@ -175,17 +167,19 @@ export class MarksLayer implements Activatable {
   private layoutKey = "";
   private listSource: Source = "none";
 
-  private picker: { u: number; v: number; age: number; row: Direction; labelAt: Direction } | null = null;
+  private picker: { u: number; v: number; age: number; centre: Direction } | null = null;
   private pickerAlpha = 0;
   private hoveredKind: number | null = null;
+  /** A note is open: pointing at a mark shows no label over it. */
+  private quiet = false;
   private notice: { text: string; direction: Direction; left: number } | null = null;
 
   private readonly eye = new Vector3(0, SEAT.eyeHeight, 0);
   private readonly scratch = new Vector3();
   private readonly right = new Vector3();
   private readonly up = new Vector3();
+  private readonly corner = new Vector3();
   private readonly quad = new PlaneGeometry(1, 1);
-  private readonly disc = new CircleGeometry(0.5, 24);
   private readonly textures = new Map<string, Texture>();
   private readonly pointers = new Map<number, Pointer>();
   private readonly surface: PinchTarget;
@@ -216,16 +210,17 @@ export class MarksLayer implements Activatable {
       enabled: false,
     });
 
-    // The row of six. Each glyph is a drawn disc with a larger unseen disc to catch the pinch.
+    // The list of six. Each row shows its glyph and its words at once, so nothing has to be
+    // pointed at to be understood; the whole row, and the gap under it, takes the pinch.
     this.pickerGroup.name = "mark-picker";
     this.pickerGroup.visible = false;
     this.glyphs = KINDS.map((_, kind) => {
       const face = new Mesh(
         this.quad,
-        new MeshBasicMaterial({ map: kindTexture(kind), transparent: true, opacity: 0, depthTest: false, depthWrite: false }),
+        new MeshBasicMaterial({ map: kindRowTexture(kind, KINDS), transparent: true, opacity: 0, depthTest: false, depthWrite: false }),
       );
       face.renderOrder = 24;
-      const hit = new Mesh(this.disc, new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      const hit = new Mesh(this.quad, new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
       hit.name = `mark-glyph-${kind}`;
       hit.position.z = 0.0005;
       const group = new Group();
@@ -234,6 +229,7 @@ export class MarksLayer implements Activatable {
       const glyph: Glyph = {
         group,
         face,
+        hit,
         hover: 0,
         target: new PinchTarget(hit, {
           onPinch: () => this.choose(kind),
@@ -248,11 +244,13 @@ export class MarksLayer implements Activatable {
     });
 
     // A ring on the painting where the mark will go, while the row is open.
+    // It is drawn over the list: straight ahead the list has no room to stand clear of it.
     this.pin = new Mesh(
       this.quad,
-      new MeshBasicMaterial({ map: cursorTexture(), transparent: true, opacity: 0, depthWrite: false, color: 0xffd28a }),
+      new MeshBasicMaterial({ map: cursorTexture(), transparent: true, opacity: 0, depthTest: false, depthWrite: false, color: 0xffd28a }),
     );
     this.pin.name = "mark-pin";
+    this.pin.renderOrder = 27;
     this.pin.visible = false;
 
     const points = new BufferGeometry();
@@ -305,6 +303,11 @@ export class MarksLayer implements Activatable {
     }
   }
 
+  /** While a note is open, pointing at a mark shows no label: one overlay at a time. */
+  setQuiet(quiet: boolean): void {
+    this.quiet = quiet;
+  }
+
   cancelPicker(): void {
     if (!this.picker) return;
     this.picker = null;
@@ -345,11 +348,31 @@ export class MarksLayer implements Activatable {
     return this.plaque.shown ? this.plaque.text : null;
   }
 
-  /** How far each glyph of the open row is from straight ahead, degrees. */
+  /** How far the farthest corner of each row of the open list is from straight ahead, degrees. */
   pickerAngles(): number[] {
     if (!this.picker) return [];
-    const { row } = this.picker;
-    return this.glyphs.map((_, i) => angleFromForward({ az: row.az + this.offsetOf(i), el: row.el }));
+    this.pickerGroup.updateWorldMatrix(true, true);
+    return this.glyphs.map((glyph) => {
+      let farthest = 0;
+      for (const x of [-0.5, 0.5]) {
+        for (const y of [-0.5, 0.5]) {
+          glyph.face.localToWorld(this.corner.set(x, y, 0)).sub(this.eye);
+          farthest = Math.max(farthest, angleFromForward(directionOf(this.corner)));
+        }
+      }
+      return farthest;
+    });
+  }
+
+  /** Where the middle of each row of the list is, in world space. */
+  glyphPositions(): Vector3[] {
+    this.pickerGroup.updateWorldMatrix(true, true);
+    return this.glyphs.map((glyph) => glyph.group.getWorldPosition(new Vector3()));
+  }
+
+  /** The words on each row of the list, top to bottom: all six are shown whenever it is open. */
+  get pickerLabels(): string[] {
+    return this.picker ? [...KINDS] : [];
   }
 
   /** Where each drawn mark is right now, in world space. */
@@ -390,7 +413,7 @@ export class MarksLayer implements Activatable {
       d.mesh.material.opacity = this.appear * (i === pointedAt ? 1 : 0.9);
     });
 
-    // The row of six: closes by itself.
+    // The list of six: closes by itself.
     if (this.picker) {
       this.picker.age += dt;
       if (this.picker.age >= t.pickerSeconds) this.cancelPicker();
@@ -398,12 +421,14 @@ export class MarksLayer implements Activatable {
     this.pickerAlpha = Math.min(1, Math.max(0, this.pickerAlpha + (this.picker ? dt : -dt) / 0.15));
     this.pickerGroup.visible = this.pin.visible = this.pickerAlpha > 0;
     if (this.pickerAlpha > 0) {
-      const size = spanAt(t.pickerDistanceM, t.pickerGlyphDeg);
+      const row = this.rowSize();
       this.glyphs.forEach((glyph, kind) => {
         const target = kind === this.hoveredKind ? 1 : 0;
         glyph.hover += (target - glyph.hover) * (1 - Math.exp(-dt * 14));
-        glyph.face.scale.setScalar(size * (1 + 0.16 * glyph.hover));
-        glyph.face.material.opacity = this.pickerAlpha * (0.82 + 0.18 * glyph.hover);
+        // The row pointed at brightens and swells a little; the others sit back.
+        glyph.face.scale.set(row.width * (1 + 0.035 * glyph.hover), row.height * (1 + 0.035 * glyph.hover), 1);
+        glyph.face.material.color.setScalar(0.8 + 0.2 * glyph.hover);
+        glyph.face.material.opacity = this.pickerAlpha * (0.9 + 0.1 * glyph.hover);
       });
       this.pin.material.opacity = this.pickerAlpha * (0.7 + 0.3 * Math.sin(this.time * 5));
     }
@@ -417,17 +442,16 @@ export class MarksLayer implements Activatable {
       pointer.cursor.visible = pointer.onCanvas && !this.picker;
     }
 
-    // One quiet line at a time: the glyph pointed at, a notice, or the mark pointed at.
+    // One quiet line at a time: a notice, or the mark pointed at. The open list needs none:
+    // every row carries its own words.
     if (this.notice) {
       this.notice.left -= dt;
       if (this.notice.left <= 0) this.notice = null;
     }
     let leaderTo: Vector3 | null = null;
-    if (this.picker && this.hoveredKind !== null) {
-      this.plaque.show(KINDS[this.hoveredKind], this.picker.labelAt, this.eye);
-    } else if (this.notice && !this.picker) {
+    if (this.notice && !this.picker) {
       this.plaque.show(this.notice.text, this.notice.direction, this.eye);
-    } else if (pointedAt >= 0 && !this.picker) {
+    } else if (pointedAt >= 0 && !this.picker && !this.quiet) {
       const spot = this.drawn[pointedAt];
       const text = this.labelOf(spot.mark);
       const size = Plaque.size(text);
@@ -536,29 +560,38 @@ export class MarksLayer implements Activatable {
     object.lookAt(this.eye);
   }
 
-  // --- The row of six -----------------------------------------------------------
+  // --- The list of six ----------------------------------------------------------
 
-  /** Azimuth of glyph `i` from the centre of the row, degrees. */
-  private offsetOf(i: number): number {
-    return (i - (this.glyphs.length - 1) / 2) * TUNABLES.pickerPitchDeg;
+  /**
+   * The size of a row, the spacing of the rows and the size of the whole list, in metres at the list's
+   * distance and in degrees. The type is never smaller than the legibility floor, whatever the tunables say.
+   */
+  private rowSize(): { width: number; height: number; pitch: number; widthDeg: number; heightDeg: number } {
+    const t = TUNABLES;
+    const distance = t.pickerDistanceM;
+    const ems = kindRowSize(KINDS);
+    const height = Math.max(spanAt(distance, t.pickerRowDeg), ems.heightEm * PAGE.minEmPerMetre * distance);
+    const width = (ems.widthEm / ems.heightEm) * height;
+    const pitch = Math.max(spanAt(distance, t.pickerPitchDeg), height);
+    const degrees = (size: number): number => (2 * Math.atan(size / (2 * distance)) * 180) / Math.PI;
+    return { width, height, pitch, widthDeg: degrees(width), heightDeg: degrees(pitch * (this.glyphs.length - 1) + height) };
   }
 
   private openPicker(u: number, v: number, position: Vector3, spot: Direction): void {
     const t = TUNABLES;
-    const halfSpan = Math.abs(this.offsetOf(0));
-    const row = placeRow(spot, halfSpan, { dropDeg: 6 });
-    // The label hangs on the far side of the row from the spot, so it covers neither.
-    const away = row.el <= spot.el ? -1 : 1;
-    const labelAt = within({ az: row.az, el: row.el + away * (t.pickerGlyphDeg / 2 + 3.2) }, 20);
-    this.picker = { u, v, age: 0, row, labelAt };
+    const row = this.rowSize();
+    // Beside the spot, not over it, and every corner within 20 degrees of straight ahead.
+    const centre = placeList(spot, row);
+    this.picker = { u, v, age: 0, centre };
     this.notice = null;
 
-    const hitSize = spanAt(t.pickerDistanceM, t.pickerPitchDeg);
+    pointAt(centre, t.pickerDistanceM, this.pickerGroup.position).add(this.eye);
+    this.pickerGroup.lookAt(this.eye);
+    checkPanel("list of marks", this.pickerGroup.position);
     this.glyphs.forEach((glyph, i) => {
-      pointAt({ az: row.az + this.offsetOf(i), el: row.el }, t.pickerDistanceM, glyph.group.position).add(this.eye);
-      glyph.group.lookAt(this.eye);
-      checkPanel("row of glyphs", glyph.group.position);
-      glyph.group.children[1].scale.setScalar(hitSize);
+      glyph.group.position.set(0, ((this.glyphs.length - 1) / 2 - i) * row.pitch, 0);
+      glyph.face.scale.set(row.width, row.height, 1);
+      glyph.hit.scale.set(row.width, row.pitch, 1);
       glyph.hover = 0;
       glyph.target.setEnabled(true);
     });
@@ -618,8 +651,7 @@ export class MarksLayer implements Activatable {
   }
 
   private labelOf(mark: Mark): string {
-    const label = KINDS[mark.kind] ?? "";
-    return FEATURE_LIKES && mark.likes > 0 ? `${label} · ${mark.likes}` : label;
+    return markLabel(mark.kind, { own: this.ownIds.has(mark.id), likes: mark.likes, likesOn: FEATURE_LIKES });
   }
 
   private async load(plate: string): Promise<void> {
