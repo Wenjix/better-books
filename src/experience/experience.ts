@@ -26,7 +26,7 @@ import type { Stage } from "../platform/stage.js";
 import { Ground } from "../relief/ground.js";
 import { ease, foldThenFade } from "../relief/math.js";
 import { Relief } from "../relief/relief.js";
-import { narrationFadeSeconds } from "../sound/gains.js";
+import { leavingSound, narrationFadeSeconds } from "../sound/gains.js";
 import { Mixer } from "../sound/mixer.js";
 import { PlateVoice } from "../sound/voice.js";
 import { TUNABLES, onTunablesChange } from "../tunables.js";
@@ -177,7 +177,7 @@ export class Experience {
 
     this.marks = new MarksLayer(client, store, {
       onPlace: () => {
-        mixer.play("note");
+        mixer.play("mark");
         // A reader who has left a mark is ready to be shown the way on.
         this.ribbon.noteMark();
       },
@@ -488,6 +488,8 @@ export class Experience {
       },
     });
     if (!started) return;
+    const sound = leavingSound(journey.then);
+    if (sound) this.mixer.play(sound);
     this.journey = journey;
     if (journey.to !== this.plateId) {
       // It should be ready already. If it is not, the dark waits for it; if it cannot be had, the book comes back.

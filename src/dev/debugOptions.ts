@@ -9,11 +9,11 @@ import type { StateId } from "../experience/experience.js";
  *   ?debug=1        show the panel: sliders and statistics on a desktop, statistics and the last errors in the headset
  *   ?stats=1        show the frame rate alone
  *   ?mode=desktop   the Enter button starts the mouse mode even where a headset is on offer (the simulator)
- *   ?fail=depth     make a load fail, to see the build step down: image, depth, audio, marks; commas for several
+ *   ?fail=depth     make a load fail, to see the build step down: image, depth, audio, sounds, marks; commas for several
  *
  * Any tunable can also be set from the URL by its name: see tunables.ts.
  */
-export const FAULTS = ["image", "depth", "audio", "marks"] as const;
+export const FAULTS = ["image", "depth", "audio", "sounds", "marks"] as const;
 export type Fault = (typeof FAULTS)[number];
 
 export interface DebugOptions {

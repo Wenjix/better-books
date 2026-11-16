@@ -5,12 +5,14 @@
 //
 // It fails (exit code 1) when a note has no source or runs past 25 words, a
 // file that another file names is missing, a picture is larger than 4096 px,
-// a depth map is not 16-bit or not in the picture's proportions, or a timing
-// file does not match its text.
+// a depth map is not 16-bit or not in the picture's proportions, a timing
+// file does not match its text, or the generated audio is missing, the wrong
+// length for the tunables, off its level, or a loop that does not meet itself.
 //
 // The rules themselves are in src/content/check.ts, shared with the app and
 // covered by unit tests. This file only reads the disk and prints.
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +40,10 @@ try {
     read(file) {
       const full = path.join(content, file);
       return existsSync(full) && statSync(full).isFile() ? new Uint8Array(readFileSync(full)) : null;
+    },
+    digest(file) {
+      const full = path.join(content, file);
+      return existsSync(full) && statSync(full).isFile() ? createHash("sha256").update(readFileSync(full)).digest("hex") : null;
     },
     plates() {
       return existsSync(platesDir) ? readdirSync(platesDir).filter((name) => statSync(path.join(platesDir, name)).isDirectory()) : [];

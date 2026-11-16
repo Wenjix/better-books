@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busGains, narrationFadeSeconds, nextGunDelay } from "./gains.js";
+import { busGains, leavingSound, narrationFadeSeconds, nextGunDelay } from "./gains.js";
 
 const GAINS = { narration: 1, ambient: 0.35, interface: 0.5 };
 
@@ -39,5 +39,18 @@ describe("narrationFadeSeconds", () => {
   it("picks the voice up at once after the first page: long enough not to click, too short to swallow a word", () => {
     expect(narrationFadeSeconds("landing")).toBeGreaterThan(0.01);
     expect(narrationFadeSeconds("landing")).toBeLessThanOrEqual(0.1);
+  });
+});
+
+describe("leavingSound", () => {
+  it("plays the settling swell when the plate is closed back to the book", () => {
+    expect(leavingSound("page")).toBe("close");
+    expect(leavingSound("bare")).toBe("close");
+  });
+
+  it("plays nothing when the ribbon leads on to another painting", () => {
+    // That swell lasts as long as a close and settles into a room. The fold before a link is
+    // shorter, and what follows is another open field: the swell would run on over its arrival.
+    expect(leavingSound("plate")).toBeNull();
   });
 });

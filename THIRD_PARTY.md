@@ -26,6 +26,8 @@ The kit's demo splats, logo image, demo panel, example sphere and README media w
 | Page text: Leo Tolstoy, *War and Peace*, Book Ten, chapter XXX, translated by Louise and Aylmer Maude (1922–23), abridged | `public/content/book.json` | Public domain | Project Gutenberg ebook 2600, https://www.gutenberg.org/ebooks/2600 |
 | EB Garamond Medium, roman and italic, Latin subset | bundled from the `@fontsource/eb-garamond` package (see the runtime table below) | SIL Open Font Licence 1.1 | https://github.com/georgd/EB-Garamond, packaged by https://fontsource.org/fonts/eb-garamond |
 | Peter von Hess, *The Battle of Borodino* (1843): a 16:9 picture of it, 1280 × 720 | `public/content/plates/hess/plate.jpg` | The painting is long out of copyright: it is of 1843 and its painter died in 1871. **The licence of this reproduction is not recorded.** | **Not recorded.** The owner supplied it as a screenshot; what the screenshot was taken from, and any edits made to it before that, are not documented. World Labs Atlas resized and centre-cropped it to 1280 × 720. The screenshot's file name, size and hash are in `public/content/plates/hess/depth-source.json`. |
+| The narration: a synthetic voice reading the page's text | `public/content/page.mp3`, and its timing in `public/content/page.timing.json` | Generated with ElevenLabs on a paid plan (`creator`). Its terms (https://elevenlabs.io/terms-of-use, last updated 9 October 2026) let a paid subscriber use the service commercially, and leave the rights in the output with the user. | ElevenLabs text-to-speech, a stock voice, on 2026-11-16. Voice, model, settings and levels: `docs/licences/elevenlabs.md`. |
+| Sound effects: the ambient bed, four distant guns, and the sounds of the page, the plate and the interface | `public/content/audio/*.wav`, `*.mp3` | As the narration: generated with ElevenLabs on the same paid plan, under the same terms. | ElevenLabs sound effects, from the written descriptions in `public/content/audio/sfx.json`, on 2026-11-16. Every file, with the take it came from: `docs/licences/elevenlabs.md`. |
 | The depth map for that picture | `public/content/plates/hess/depth.png`, and its provenance in `public/content/plates/hess/depth-source.json` | Model output, made for this build from the picture above. The terms the service puts on its output are not recorded here. | Estimated by World Labs Atlas (`images2PosedRGBD`) on 2026-11-15, then converted to 16-bit with `npm run depth`. The operation, the raw statistics and the range kept are in `depth-source.json`. The service was used once, while the build was made; nothing calls it while the book is read. |
 
 ## Services
@@ -33,6 +35,7 @@ The kit's demo splats, logo image, demo panel, example sphere and README media w
 | Service | Used for | Terms |
 | --- | --- | --- |
 | Vercel (hosting, functions) and Vercel Blob (storage) | Serving the build, and keeping readers' marks. Reached only through this site's own `/api` paths; the browser never calls a third party. | https://vercel.com/legal/terms |
+| ElevenLabs (speech and sound-effect generation), through its CLI `@elevenlabs/cli` | Making the narration and the sound effects, while the build was made. It is never called while the book is read, and the CLI is not a dependency of the build: it is installed on the machine that runs `npm run narration` and `npm run sfx`. | https://elevenlabs.io/terms-of-use |
 
 `@vercel/blob` in the table below runs in the service only. It is not part of what a reader's browser downloads.
 
@@ -42,14 +45,11 @@ These stand in for assets that have not been supplied yet. They are original, ge
 
 | File | What it is now | What replaces it |
 | --- | --- | --- |
-| `public/content/page.wav` | 43 s of silence | The narration recording for the page |
-| `public/content/page.timing.json` | An even 150 words a minute, one anchor per sentence | Timings taken from the real recording |
 | `public/content/plates/lejeune/plate.jpg` | A plain landscape at 264:210 | A public-domain scan of Louis-François Lejeune's painting of the battle (1822); add its source row to the table above |
 | `public/content/plates/lejeune/depth.png` | Sky over a ground ramp | The depth map made from that scan, converted with `npm run depth`; name the tool that produced it |
 | `public/content/plates/test/` | A test plate: picture, depth map, meta and three notes, all generated | Nothing. It stays as a test fixture, reachable only with `?plate=test` |
 | `public/content/plates/test2/` | A second test plate: picture, depth map, meta, two notes and two seconds of silence, all generated | Nothing. It stays as a test fixture, reached from `test` by its ribbon |
 | The picture and depth map of any other plate whose `meta.json` says `"placeholder": true` | A plain landscape and a matching depth map at the plate's proportions, drawn from the plate's id | A public-domain scan of the painting and the depth map made from it; add the scan's source row to the table above |
-| Every sound except the narration clip | Synthesised in the browser by `src/sound/synth.ts`: oscillators and filtered noise. No audio files. | Final audio for the wind, the guns and the interface sounds, each with its licence |
 
 `public/content/plates/lejeune/meta.json` gives the canvas as 264 × 210 cm, from the build brief, and a working English title; check both against the scan's source when it arrives.
 

@@ -102,8 +102,11 @@ export const TUNABLES = {
   gainMaster: 1,
   gainNarration: 1.0,
   /** The ambient bed at full opening, before it ducks under narration. */
-  gainAmbient: 0.35,
+  gainAmbient: 0.45,
   gainInterface: 0.5,
+  /** The distant guns against the wind they sound through, and the lift, open and close swells against the small clicks. */
+  gainGuns: 0.8,
+  gainSwells: 0.7,
   /** Shortest and longest wait between distant guns, seconds. */
   gunMinSeconds: 5,
   gunMaxSeconds: 14,

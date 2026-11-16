@@ -144,3 +144,6 @@ vite.config.ts.timestamp-*
 bundle-report.txt
 .vercel
 .DS_Store
+
+# Every audio generation, kept to be listened to and chosen from. Only the keepers ship.
+auditions/

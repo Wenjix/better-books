@@ -4,7 +4,7 @@
  * audio will replace them file by file.
  */
 
-export type InterfaceSound = "pageTurn" | "lift" | "open" | "pinch" | "note";
+export type InterfaceSound = "pageTurn" | "lift" | "open" | "close" | "pinch" | "note" | "mark";
 
 let noise: AudioBuffer | null = null;
 
@@ -134,9 +134,17 @@ export function playInterface(ctx: AudioContext, destination: AudioNode, sound: 
   } else if (sound === "open") {
     tone(82, 55, 2.4, 0.3);
     swish(180, 900, 2.6, 0.9);
+  } else if (sound === "close") {
+    // The opening, the other way: the air settles and the pitch comes to rest.
+    tone(55, 82, 1.8, 0.24);
+    swish(900, 180, 2.0, 0.7);
   } else if (sound === "pinch") tone(900, 700, 0.06, 0.2);
   else if (sound === "note") {
     tone(660, 660, 0.3, 0.14, 0, "triangle");
     tone(990, 990, 0.42, 0.11, 0.09, "triangle");
+  } else if (sound === "mark") {
+    // A soft press: one low knock under a short breath of paper.
+    tone(180, 110, 0.16, 0.3);
+    swish(1200, 500, 0.14, 0.35);
   }
 }

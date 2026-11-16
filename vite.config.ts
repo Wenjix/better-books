@@ -60,6 +60,29 @@ function marksService(): Plugin {
 }
 
 /**
+ * The audition page (audition.html) and its helper, in the dev server only:
+ * every take the audio scripts have kept can be played, and the keeper for
+ * each sound marked. Neither is part of a build.
+ */
+function auditionPage(): Plugin {
+  return {
+    name: "audition-page",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if (!req.url?.startsWith("/__auditions/")) return next();
+        try {
+          const auditions = await server.ssrLoadModule("/server/auditions.ts");
+          await auditions.serveAuditions(req, res, server.config.root);
+        } catch (err) {
+          next(err);
+        }
+      });
+    },
+  };
+}
+
+/**
  * A production build shows the competition circle only. If the marks snapshot
  * in public/ was taken from any other circle, the built copy is emptied, so
  * marks left while testing can never appear on the judged site.
@@ -143,6 +166,7 @@ export default defineConfig({
   plugins: [
     deduplicateThree(),
     marksService(),
+    auditionPage(),
     snapshotGuard(),
     quietHdrLoader(),
     bundleReporter(),

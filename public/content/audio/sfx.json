@@ -1,0 +1,45 @@
+{
+  "service": "ElevenLabs",
+  "model": "eleven_text_to_sound_v2",
+  "promptInfluence": 0.4,
+  "variations": 3,
+  "sourceFormat": "mp3_44100_192",
+  "loopSourceFormats": ["wav_48000", "wav_32000", "wav_24000"],
+  "loopSampleRate": 22050,
+  "bitrate": "96k",
+  "groups": {
+    "ambient": { "by": "lufs", "level": -24, "peakDb": -3, "limitDb": 3 },
+    "cannon": { "by": "lufs", "level": -20, "peakDb": -3, "limitDb": 8 },
+    "transition": { "by": "lufs", "level": -22, "peakDb": -3, "limitDb": 6 },
+    "page": { "by": "active", "level": -22, "peakDb": -3, "limitDb": 6 },
+    "interface": { "by": "active", "level": -26, "peakDb": -6, "limitDb": 6 }
+  },
+  "sounds": [
+    { "id": "ambient_field", "group": "ambient", "seconds": 30, "loop": true, "prompt": "Open field ambience, light wind through tall grass, very distant muffled cannon rumble, no voices, no music, seamless loop" },
+    { "id": "cannon_1", "group": "cannon", "seconds": 5, "prompt": "Single distant cannon shot, muffled, long rolling echo across open country" },
+    { "id": "cannon_2", "group": "cannon", "seconds": 5, "prompt": "Single distant cannon shot, muffled, long rolling echo across open country" },
+    { "id": "cannon_3", "group": "cannon", "seconds": 5, "prompt": "Single distant cannon shot, muffled, long rolling echo across open country" },
+    { "id": "cannon_4", "group": "cannon", "seconds": 5, "prompt": "Single distant cannon shot, muffled, long rolling echo across open country" },
+    { "id": "page_turn", "group": "page", "seconds": 1.5, "prompt": "Heavy paper book page turning slowly, close, dry" },
+    { "id": "plate_lift", "group": "transition", "secondsFrom": "liftSeconds", "prompt": "Large canvas lifting, soft cloth movement, low airy swell" },
+    { "id": "plate_open", "group": "transition", "secondsFrom": "openSeconds", "prompt": "Slow deep airy swell opening into a wide outdoor space, wind rising gently" },
+    { "id": "plate_close", "group": "transition", "secondsFrom": "closeSeconds", "prompt": "Soft airy swell settling down into a quiet room" },
+    { "id": "pinch", "group": "interface", "seconds": 0.5, "prompt": "Very soft small wooden click" },
+    { "id": "note_open", "group": "interface", "seconds": 1, "prompt": "Thin paper slip sliding out" },
+    { "id": "mark_place", "group": "interface", "seconds": 1, "prompt": "Wax seal pressed onto thick paper, soft thud" }
+  ],
+  "keep": {
+    "ambient_field": "ambient_field__v3__v3.wav",
+    "cannon_1": "cannon_1__v2__v3.mp3",
+    "cannon_2": "cannon_2__v2__v2.mp3",
+    "cannon_3": "cannon_3__v2__v2.mp3",
+    "cannon_4": "cannon_4__v2__v2.mp3",
+    "page_turn": "page_turn__v3__v2.mp3",
+    "plate_lift": "plate_lift__v3__v3.mp3",
+    "plate_open": "plate_open__v2__v3.mp3",
+    "plate_close": "plate_close__v3__v1.mp3",
+    "pinch": "pinch__v2__v3.mp3",
+    "note_open": "note_open__v3__v1.mp3",
+    "mark_place": "mark_place__v3__v1.mp3"
+  }
+}

@@ -1,7 +1,7 @@
 import type { Fault } from "./debugOptions.js";
 
 /**
- * Faults switched on from the URL (?fail=image,depth,audio,marks), to prove
+ * Faults switched on from the URL (?fail=image,depth,audio,sounds,marks), to prove
  * that each failure steps down instead of stopping the experience.
  *
  * They are made inside the build rather than by breaking a request, so the

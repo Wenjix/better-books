@@ -1,0 +1,37 @@
+{
+  "service": "ElevenLabs",
+  "model": "eleven_multilingual_v2",
+  "voice": "George",
+  "voices": {
+    "George": "JBFqnCBsd6RMkjVDRZzb",
+    "Bill": "pqHfZKP75CvOlQylNhV4",
+    "Daniel": "onwK4e9ZLuTAKqWW03F9",
+    "Brian": "nPczCjzI2devNBz1zQrb",
+    "Lily": "pFZP5JQG7iQjIQuC4Bku"
+  },
+  "settings": {
+    "stability": 0.7,
+    "similarity_boost": 0.75,
+    "style": 0,
+    "speed": 0.9
+  },
+  "speeds": {
+    "George": 0.8,
+    "Brian": 0.8
+  },
+  "sourceFormat": "mp3_44100_192",
+  "bitrate": "80k",
+  "level": {
+    "lufs": -18,
+    "peakDb": -1.5
+  },
+  "pronunciation": {},
+  "clips": [
+    {
+      "id": "page",
+      "from": "book.page",
+      "audio": "page.mp3",
+      "timing": "page.timing.json"
+    }
+  ]
+}
