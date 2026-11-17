@@ -25,6 +25,17 @@ export interface Progress {
   savedAt: string;
 }
 
+/**
+ * The state a visit is picked up in, if it was left in `state`. The walk-in
+ * is a moment inside a plate: a visit left there is picked up inside it.
+ * Null where there is nothing to pick up: the opening spread, and the dark
+ * between plates.
+ */
+export function savedState(state: string): Progress["state"] | null {
+  if (state === "walkin") return "inside";
+  return (STATES as readonly string[]).includes(state) ? (state as Progress["state"]) : null;
+}
+
 function valid(value: unknown): value is Progress {
   if (!value || typeof value !== "object") return false;
   const p = value as Partial<Progress>;

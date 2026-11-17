@@ -6,7 +6,9 @@
  * paintings a reader can reach and no test fixtures.
  */
 
+import { FEATURE_WALKIN } from "../features.js";
 import { audioCredits } from "./audioCredits.js";
+import { walkinCredit } from "./walkinCredit.js";
 
 interface Book {
   title?: string;
@@ -22,6 +24,7 @@ interface PlateMeta {
   year?: number;
   credit?: string;
   placeholder?: boolean;
+  walkin?: unknown;
   notes?: string;
   links?: { to?: string }[];
 }
@@ -75,6 +78,9 @@ async function build(): Promise<HTMLElement[]> {
       ? "The picture shown is a stand-in drawn for this build; the painting itself is not in it yet."
       : (meta.credit ?? "");
     if (source) out.push(element("p", source, "soft"));
+    // Its walk-in clip, if readers are offered one: what made it, in the content's own words.
+    const clip = walkinCredit(meta, FEATURE_WALKIN);
+    if (clip) out.push(element("p", clip, "soft"));
   }
 
   const withNotes = plates.filter((plate) => plate.notes.length > 0);

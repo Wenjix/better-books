@@ -51,12 +51,14 @@ Add these to the URL. None of them is on by default.
 | Parameter | What it does |
 | --- | --- |
 | `?plate=test` | Load `content/plates/test` instead of the plate `book.json` names. Any plate folder works; no code changes. |
-| `?state=inside` | Start in a state (`book`, `page`, `plate`, `inside`), skipping the animations. |
+| `?state=inside` | Start in a state (`book`, `page`, `plate`, `inside`, `walkin`), skipping the animations. `walkin` goes straight to the open plate's walk-in clip. |
+| `?loop=1` | With `?state=walkin`: keep the clip going round until the page is reloaded, to judge it. |
+| `?walkin=1` | Offer the walk-in for this visit, whatever `FEATURE_WALKIN` in `src/features.ts` says. See "The walk-in" below. |
 | `?open=0.5` | Start inside with the relief this far open, 0 to 1. |
 | `?debug=1` | The panels. On a desktop: a slider for every tunable, a **depth only** switch, cut or stretch at depth edges, head-offset sliders to see parallax without a headset, and a statistics line. In the headset: a panel up and to the left with frame rate, draw calls, triangles, texture count, where the experience is, and the last three things that went wrong. |
 | `?stats=1` | The frame rate alone, in the headset and on a desktop. |
 | `?mode=desktop` | **Enter** starts the mouse mode even where a headset is on offer. |
-| `?fail=depth` | Make a load fail, to watch the build step down: `image`, `depth`, `audio`, `sounds`, `marks`; commas for several. See below. |
+| `?fail=depth` | Make a load fail, to watch the build step down: `image`, `depth`, `audio`, `sounds`, `marks`, `walkin`; commas for several. See below. |
 
 They combine: `https://localhost:8081/?plate=test&state=inside&debug=1`.
 
@@ -91,6 +93,7 @@ Nothing in the build can strand a reader. Every load has a deadline, and a load 
 | Audio | never waited on | Silence, with the lit line on a timer. | `?fail=audio` |
 | A recorded sound (the bed, a gun, a sound of the interface) | 15 s each, never waited on | The synthesised sound it replaces is used. | `?fail=sounds` (none is asked for) |
 | The marks service | 2 s | The snapshot and the marks on this device. | `?fail=marks` |
+| A plate's walk-in clip | 20 s, never waited on | No plaque: the plate is as it always was. A clip that will not play, or stalls, ends the walk-in and the plate comes back. | `?walkin=1&fail=walkin` (none is asked for) |
 
 Each step down is written to the console as one line of information beginning `[step down]`, and kept for the in-headset panel. Anything the page fails to catch is counted there too (`uncaught`), so a run can be shown to have had none (`src/platform/problems.ts`). The fault flags make the failure inside the build, not by breaking a request, so nothing else clutters the console.
 
@@ -159,6 +162,7 @@ Everything shown or spoken is a static file under `public/content`. None of it i
 - `links` is where the ribbon inside this plate leads, and the one line it carries (12 words at most). One link is shown; the content check fails a second.
 - `coverageDeg`, `near`, `far` and `d0` are optional. They give this plate its own shape where it should differ from the shared tunables: the angle it wraps to, the distances its depth maps to, and how far away it hangs when flat. A squarer canvas wants a smaller coverage, or it towers over the reader. A value out of range is ignored at load and fails the content check.
 - `narration` is optional: a clip in the plate's folder, spoken once after the plate has opened. It waits for the page's narration to finish, and stops for a note or an absence.
+- `walkin` is optional: a short clip that carries the painting on from the picture, with the words shown with it. `npm run walkin:prep` prints it; see "The walk-in" below.
 
 ### Adding a plate
 
@@ -234,6 +238,24 @@ The command prints the size, channels, compression, minimum and maximum, mean, m
 
 For an Atlas EXR, run the converter without `--flip`, then set `depth.encoding` to `"depth"` in the updated `meta.json`. The converter replaces the depth entry, so set the encoding again after reconverting. Pair the depth with Atlas's returned normalized image: requesting a fixed aspect ratio can crop the input. The raw values and normalization range are recorded in `public/content/plates/hess/depth-source.json`; these are estimated scene units, not calibrated distances in the painting.
 
+### The walk-in
+
+A walk-in is a short clip, made by a world model from a plate's own picture, that carries the painting on from it. One command makes a clip ready:
+
+```bash
+npm run walkin:prep -- path/to/clip.mp4 --seconds 10          # for the book's own plate
+npm run walkin:prep -- path/to/clip.mp4 --plate hess --crf 23
+```
+
+It crops any black bars, drops the sound and the tags, keeps the first `--seconds`, encodes H.264 into the plate's folder as `walkin.mp4`, and finds where the clip's first frame sits in the plate's picture (`scripts/lib/walkin/place.mjs`). It stops, and writes nothing, if that first frame does not match the picture: make the clip from the plate's own `plate.jpg`. Then:
+
+1. Paste the `"walkin"` entry it prints into the plate's `meta.json`, and add three lines to it by hand: `label` (what the plaque says, 6 words at most), `caption` (shown while the clip plays, 14 at most; it must say the clip is a model's work) and `credit` (what made it, for the credits page).
+2. Run `npm run check:content`. It holds the entry to its rules and the file to the one the entry was made from, and refuses a clip over 8 MB.
+3. Open `?state=walkin&loop=1` and watch it a few times. `?walkin=1` offers it as a reader would meet it, plaque and all.
+4. Set `FEATURE_WALKIN` to `true` in `src/features.ts` only if the figures hold and it still looks like the painting. If it drifts, keep fewer seconds, or leave it out: the book is complete without it.
+
+The command does not judge the clip. The model, the service and their terms go in `THIRD_PARTY.md`.
+
 ### Timing a real recording
 
 `page.timing.json` lists when words begin. Words are counted across the whole page text from 0; line breaks are not in the file, so the type can change without retiming.
@@ -272,6 +294,8 @@ Notes, marks, the ribbon, the sealed count and the positions the guns sound from
 **What can be pinched says so.** The plate on its page and the flat canvas before it opens both swell slowly with warm light at the rim (`setPulse` in `src/relief/relief.ts`); the rings send out a second ring; the book glows while a plate is open. All of it is slow (`src/platform/pulse.ts`): quick blinking is tiring in a headset.
 
 **One overlay at a time.** A note, the list of marks, the ribbon, the rings and the label of a mark can all hang in front of the painting. While the list is open, the ribbon and every ring step back and take no pinch. While a note is open, the ribbon and the other rings step back, and pointing at a mark raises no label. The rule is one small function, `quietFor` in `src/experience/overlays.ts`.
+
+**The walk-in.** A plate whose `meta.json` has a `walkin` can offer a second way in. A small dark plaque, like the label under a frame, hangs one row above the ribbon and at the book's distance, and carries the entry's `label` ("Step past the frame"). A pinch on it smooths the relief away, lays the clip over the picture where its first frame sat, and plays it once; the plaque's place carries the `caption` meanwhile ("A world model continues the painting from here."), so a reader is never left to think the moving picture is the painter's. While it plays the canvas grows about its middle by `walkinGrow` (0.15: fifteen per cent; 0.3 at the most), nothing can be pinched, and the rings, marks, ribbon and ground are put away. When the clip ends the plate comes back as it was. The clip has no depth of its own: it plays on an even surface at the flat canvas's distance, and because every point of the relief only ever moves along its own line of sight, smoothing it away moves nothing as seen from the seat. The clip is fetched when the plate opens, never before, and only if the walk-in is on offer. **It is off**: `FEATURE_WALKIN` in `src/features.ts` is `false` until the clip has been checked in a headset. The state is `walkin` (`src/experience/experience.ts`); the arithmetic is in `src/walkin/motion.ts`.
 
 **No hard edge.** The open canvas fades into the dark over `edgeFeatherDeg` (5°) at its sides and top. At its foot it dissolves instead into a dim ground that carries the colours of the picture's foot on towards the seat and falls away to nothing (`src/relief/ground.ts`), so the wrapped canvas no longer ends in a black arc. The ground is one small unlit mesh with a colour at each vertex: no texture, no blending, nothing a pointer can hit. Its colours are read once from the foot of the picture and smoothed; the relief's shader blends its foot into the same colours, so the two are one colour where they meet. `groundGlow` (0.4) is how bright the ground is against the paint; 0 takes it away, and the foot then fades into the dark like the other edges. If the picture's colours cannot be read there is no ground.
 
@@ -370,6 +394,7 @@ src/
   index.ts                 boot: world options, systems, the experience
   config.ts                layout fixed when the scene is built: seat, book, page
   tunables.ts              numbers to tune by eye, with hot reload: the relief and the sequence
+  features.ts              parts that are built but not yet let out: the walk-in
   experience/
     machine.ts             the state machine
     progress.ts            where the reader had got to, kept on the device so a visit can be continued
@@ -387,6 +412,11 @@ src/
   links/
     ribbon.ts              the strip that leads from the open plate to another
     rest.ts                how low the ribbon hangs: just above the book
+  walkin/
+    meta.ts                a plate's walk-in entry, and the rules it keeps
+    motion.ts              how the walk-in moves, as arithmetic: the growth, stepping in and back, when a clip is over
+    clip.ts                the clip itself: fetched within a deadline, held, played once
+    plaque.ts              the label that offers it, and the caption shown while it plays
   marks/
     model.ts               what a mark is; validation, the choice of 40, the return count
     service.ts             the service's rules as one function with no platform in it
@@ -471,7 +501,8 @@ scripts/
   release.mjs              npm run release: status, lock, unlock
   snapshot.mjs             npm run snapshot
   third-party.mjs          generates the tables in THIRD_PARTY.md
-  lib/                     EXR reading, PNG writing, depth statistics, the bundle report, the release lock and the marks commands' rules, with tests
+  walkin-prep.mjs          npm run walkin:prep: a world-model clip made ready for a plate's walk-in
+  lib/                     EXR reading, PNG writing, depth statistics, the bundle report, the release lock and the marks commands' rules, where a clip's first frame sits in a picture, with tests
 ```
 
 Content goes under the `stage` root if it can be pinched and under `backdrop` if it is heavy and only looked at. Only the stage is raycast.
@@ -488,6 +519,7 @@ Nothing was copied from an earlier project. The starting point was a public star
 - **Hess depth:** `public/content/plates/hess/depth.png` was estimated by World Labs Atlas `images2PosedRGBD` from the user-supplied screenshot on 2026-11-15. The full map is model-generated, then normalized to 16-bit linear depth between its 2nd and 98th percentiles. `depth-source.json` records the operation and statistics.
 - **Hess image:** `public/content/plates/hess/plate.jpg` is Atlas's normalized image: a resize and center crop of the supplied screenshot to 1280 × 720, with the same framing as its depth. The screenshot's earlier edit history is undocumented.
 - **Other assets:** The other plate pictures and depth maps are stand-ins drawn by arithmetic in `scripts/make-placeholders.mjs`; the six glyphs and twelve emblems are line drawings made in code. The page text is Tolstoy in a public-domain translation, abridged.
+- **The walk-in clip:** `public/content/plates/hess/walkin.mp4` is the first ten seconds of a clip made by a world model, LingBot-World 2.0 as hosted by Reactor, from the Hess plate's own picture on 2026-11-16. Its first frame is that picture; everything after it is the model's invention, figures included, and is not Hess. The build says so while it plays. It is not shown to readers unless `FEATURE_WALKIN` is on.
 - **Narration:** `public/content/page.mp3` is a synthetic voice, not a person: a stock voice of ElevenLabs reading the page's text, generated on 2026-11-16. `public/content/page.timing.json` is made from the character times the service returned with it. The voice and model are named in `docs/licences/elevenlabs.md` and on the credits page.
 - **Sound effects:** every file in `public/content/audio/` (the ambient bed, four guns, and the page, plate and interface sounds) was generated with ElevenLabs from the written descriptions in `audio/sfx.json` on 2026-11-16. None is a recording. The synthesised stand-ins in `src/sound/synth.ts`, used only when a file is missing, are oscillators and filtered noise.
 - **This list must be brought up to date when the real assets arrive.** If a depth map is made by a model from a scan, or any region of a painting is filled in or extended by one, say so here: which file, which regions, and which tool. The credits page prints each plate's `credit` line, which should say the same.

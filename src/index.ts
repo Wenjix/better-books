@@ -5,6 +5,7 @@ import { DESKTOP } from "./config.js";
 import { readDebugOptions } from "./dev/debugOptions.js";
 import { setFaults } from "./dev/faults.js";
 import { Experience, ExperienceSystem } from "./experience/experience.js";
+import { FEATURE_WALKIN } from "./features.js";
 import { ProgressStore } from "./experience/progress.js";
 import { browserStorage } from "./marks/storage.js";
 import { DesktopLookSystem } from "./platform/desktopLook.js";
@@ -75,7 +76,14 @@ async function boot(): Promise<void> {
   let headset: boolean;
   try {
     [experience, headset] = await Promise.all([
-      Experience.create(world, stage, look, { plateId: debug.plate, progress, seat }),
+      Experience.create(world, stage, look, {
+        plateId: debug.plate,
+        progress,
+        seat,
+        // Off for readers until the build says otherwise; on for one visit from the address, to judge it.
+        walkin: FEATURE_WALKIN || debug.walkin || debug.state === "walkin",
+        loop: debug.loop,
+      }),
       headsetOnOffer(),
     ]);
   } catch (err) {

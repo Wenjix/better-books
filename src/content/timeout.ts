@@ -33,4 +33,6 @@ export const DEADLINES = {
   fonts: 6000,
   /** One recorded sound. Without it the synthesised sound it replaces is used. */
   sound: 15000,
+  /** A plate's walk-in clip, enough of it to play through. Without it the walk-in is not offered. */
+  walkin: 20000,
 } as const;

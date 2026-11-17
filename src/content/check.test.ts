@@ -201,6 +201,47 @@ describe("checkContent", () => {
     })).toBe("");
   });
 
+  /** A stand-in for a prepared clip: the start of an MP4, and the entry that goes with it. */
+  const clip = (): Uint8Array => new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 1, 2, 3, 4]);
+  const walkin = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    file: "walkin.mp4", seconds: 10, fps: 30, width: 1248, height: 720,
+    rect: { x: 0.0125, y: 0, width: 0.975, height: 1 }, match: 0.9, bytes: 16, sha256: "abc",
+    label: "Step past the frame", caption: "A world model continues the painting from here.", credit: "Generated with a world model, from the painting.",
+    ...over,
+  });
+  const withWalkin = (over: Record<string, unknown> = {}, bytes: Uint8Array | null = clip()) => (f: Record<string, Uint8Array>): void => {
+    if (bytes) f["plates/a/walkin.mp4"] = bytes;
+    withMeta((m) => { m.walkin = walkin(over); })(f);
+  };
+
+  it("passes a plate with a walk-in whose clip is the one that was prepared", () => {
+    expect(problems(withWalkin())).toBe("");
+  });
+
+  it("fails a walk-in whose clip is missing, is not an MP4, or is too large to send", () => {
+    expect(problems(withWalkin({}, null))).toMatch(/walkin\.file names "walkin\.mp4", which is missing/);
+    expect(problems(withWalkin({}, new Uint8Array(16).fill(7)))).toMatch(/walkin\.mp4 is not an MP4/);
+    const large = new Uint8Array(8_000_001);
+    large.set(clip());
+    expect(problems(withWalkin({ bytes: large.length }, large))).toMatch(/walkin\.mp4 is 8\.0 MB; a clip may be 8 MB at the most/);
+  });
+
+  it("fails a walk-in whose clip is not the one its entry was measured from", () => {
+    expect(problems(withWalkin({ bytes: 999 }))).toMatch(/is not the clip this entry was made from/);
+    expect(problems(withWalkin({ bytes: undefined }))).toMatch(/bytes and sha256/);
+    // Where the hash can be had, the same size is not enough.
+    const source = content(withWalkin());
+    const hashed = { ...source, digest: (path: string): string | null => (path === "plates/a/walkin.mp4" ? "not-abc" : null) };
+    expect(checkContent(hashed).join("\n")).toMatch(/is not the clip this entry was made from/);
+    expect(checkContent({ ...source, digest: () => "abc" }).join("\n")).toBe("");
+  });
+
+  it("fails a walk-in entry that breaks a rule: no caption, no credit, a place outside the picture", () => {
+    expect(problems(withWalkin({ caption: "" }))).toMatch(/plates\/a\/meta\.json: walkin: there is no caption/);
+    expect(problems(withWalkin({ credit: undefined }))).toMatch(/walkin: there is no credit/);
+    expect(problems(withWalkin({ rect: { x: 0.5, y: 0, width: 0.9, height: 1 } }))).toMatch(/inside the picture/);
+  });
+
   it("fails a link that leads nowhere, has no label, or is one too many", () => {
     expect(problems(withMeta((m) => { m.links = [{ to: "b", label: "Onward." }]; }))).toMatch(/links.*"b"/);
     expect(problems((f) => { second(f); withMeta((m) => { m.links = [{ to: "b" }]; })(f); })).toMatch(/label/);

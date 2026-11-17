@@ -30,9 +30,12 @@ import { leavingSound, narrationFadeSeconds } from "../sound/gains.js";
 import { Mixer } from "../sound/mixer.js";
 import { PlateVoice } from "../sound/voice.js";
 import { TUNABLES, onTunablesChange } from "../tunables.js";
+import { WalkinClip } from "../walkin/clip.js";
+import { WALKIN_IN_SECONDS, WALKIN_OUT_SECONDS, canvasGrowth, clipEnded, steppingBack, steppingIn } from "../walkin/motion.js";
+import { Plaque } from "../walkin/plaque.js";
 import { StateMachine } from "./machine.js";
 import { quietFor } from "./overlays.js";
-import type { Progress, ProgressStore } from "./progress.js";
+import { type Progress, type ProgressStore, savedState } from "./progress.js";
 
 /**
  * The experience: one state machine and the things it drives.
@@ -44,6 +47,11 @@ import type { Progress, ProgressStore } from "./progress.js";
  *           A few rings glow on details of the painting; a pinch on one opens its note.
  *           A pinch anywhere else on the painting offers six marks to leave there.
  *           Only one of these overlays is up at a time: see overlays.ts.
+ *
+ *   walkin  A plate that has a clip offers, on a plaque, to step past the frame. The relief
+ *           smooths away, a world model's clip carries the painting on from the picture, a
+ *           caption says so, and the canvas grows a little. When the clip ends the plate is
+ *           as it was. Off unless the walk-in is on offer: see features.ts.
  *
  *   between The dark moment after a plate has folded and gone dark. One plate is taken
  *           off the GPU and the next put on, where the hitch cannot be seen.
@@ -59,7 +67,7 @@ import type { Progress, ProgressStore } from "./progress.js";
  * Only one plate is ever on the GPU. A plate's marks are sealed until it is
  * opened: before that the page shows only how many readers left them.
  */
-export type StateId = "book" | "page" | "plate" | "inside" | "between";
+export type StateId = "book" | "page" | "plate" | "inside" | "walkin" | "between";
 
 /** Where the reader is going once the open plate has folded and gone dark. */
 interface Journey {
@@ -76,6 +84,10 @@ export interface ExperienceOptions {
   progress?: ProgressStore;
   /** The seat: how far the head has drifted from it, and a way to put the world back under the reader. */
   seat?: { readonly drift: number; requestRecentre(): void };
+  /** Offer the walk-in inside a plate that has one. Left out, no clip is fetched and no plaque is shown. */
+  walkin?: boolean;
+  /** Keep a walk-in's clip going round until the page is reloaded, to judge it. */
+  loop?: boolean;
 }
 
 /** How often the reader's place is saved while the narration runs, seconds. */
@@ -119,6 +131,8 @@ export class Experience {
   readonly marks: MarksLayer;
   /** The strip that leads from the open plate to another. */
   readonly ribbon: Ribbon;
+  /** The label that offers a plate's walk-in, and the caption shown while its clip plays. */
+  readonly plaque: Plaque;
 
   private session: XRSession | null = null;
   private readonly holds = new Set<Hold>();
@@ -154,6 +168,14 @@ export class Experience {
   /** An unseen sheet where the flat canvas hangs: pinch it to skip the wait. */
   private readonly canvasSheet: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly canvasTarget: PinchTarget;
+  /** The open plate's walk-in clip, once it has been fetched. */
+  private clip: WalkinClip | null = null;
+  /** Settles when the open plate's clip has been fetched, or could not be. */
+  private clipReady: Promise<void> = Promise.resolve();
+  /** How long the clip has been asked to play, by this build's own clock: it ends the walk-in if the clip stalls. */
+  private walkWaited = 0;
+  /** Whether the ribbon was up when the reader stepped in: it is then up again when they step back. */
+  private ribbonWasUp = false;
 
   private constructor(
     private readonly world: World,
@@ -174,6 +196,9 @@ export class Experience {
 
     this.ribbon = new Ribbon((link) => this.followLink(link.to));
     stage.stage.add(this.ribbon.root);
+
+    this.plaque = new Plaque(() => this.stepIn());
+    stage.stage.add(this.plaque.root);
 
     this.marks = new MarksLayer(client, store, {
       onPlace: () => {
@@ -254,18 +279,33 @@ export class Experience {
           },
         },
         inside: {
-          targets: [book.closeTarget, this.notes, this.marks, this.ribbon],
-          enter: () => {
+          targets: [book.closeTarget, this.notes, this.marks, this.ribbon, this.plaque],
+          enter: (from) => {
             announce("inside");
             book.setCloseHint(true);
             // On a desktop the book at lap height is below the frame; tip the view to show its glow.
             look?.easeTo(0, DESKTOP.insidePitchDeg);
+            if (from === "walkin") {
+              // Back from the walk-in the reader has been in this plate all along: nothing arrives afresh.
+              if (this.ribbonWasUp) this.ribbon.skipWait();
+              return;
+            }
             this.arriveInside();
           },
-          exit: () => {
+          exit: (to) => {
             book.setCloseHint(false);
-            this.leaveInside();
+            // Stepping into the walk-in does not leave the plate.
+            if (to !== "walkin") this.leaveInside();
           },
+        },
+        walkin: {
+          // Nothing can be pinched while the clip plays: it is short, and it ends by itself.
+          enter: () => {
+            announce("walkin");
+            this.walkWaited = 0;
+            this.clip?.start(this.options.loop ?? false);
+          },
+          update: (dt) => this.followClip(dt),
         },
         between: {
           enter: () => {
@@ -281,6 +321,7 @@ export class Experience {
 
     presence.onChange((present) => {
       mixer.setPresent(present && !this.atFirstPage);
+      this.holdClip();
       if (present) {
         this.reanchorIfDrifted(true);
         this.release("absent");
@@ -375,11 +416,16 @@ export class Experience {
     // Nobody is watching: hold everything. A hidden session stops sending frames
     // by itself, but one under the system menu may keep going. The same goes for
     // a reader who is at the first page, with the book behind it.
-    if (!this.presence.isPresent || this.atFirstPage) return;
+    const watched = this.watched;
+    // A clip that is playing waits with everything else. The events that end and
+    // begin the watching have told it already; this only keeps the two in step.
+    this.clip?.setHeld(!watched);
+    if (!watched) return;
     const step = Math.min(dt, LONGEST_FRAME);
     this.narration.update(step);
     this.machine.update(step);
     this.book.update(step);
+    this.clip?.update();
 
     const relief = this.relief;
     if (relief) {
@@ -409,9 +455,15 @@ export class Experience {
     // The ribbon rests just above the book, wherever the book waits, and at its distance.
     const standTop = this.book.standTopFrom(this.eye);
     this.ribbon.setFloor(standTop.dropDeg, standTop.distanceM);
+    // The plaque rests one row above the ribbon, or in the ribbon's place if this plate has none there.
+    const ribbon = this.ribbon.rest;
+    const ribbonBelow = this.plate?.link != null && ribbon.atBook;
+    this.plaque.setQuiet(quiet.ribbon);
+    this.plaque.setFloor(ribbonBelow ? ribbon.dropDeg - ribbon.heightDeg / 2 : standTop.dropDeg, standTop.distanceM);
     this.notes.update(step);
     this.marks.update(step);
     this.ribbon.update(step);
+    this.plaque.update(step);
     // A plate's own clip never speaks over the page's narration.
     this.voice?.update(this.narration.isPlaying);
     // It has had its say once it is actually heard, not just asked for.
@@ -470,6 +522,117 @@ export class Experience {
     // The ribbon only shows once its plate is ready, so this never waits in the dark.
     if (!this.cache.ready(to)) return;
     this.leave({ to, then: "plate" }, TUNABLES.foldSeconds);
+  }
+
+  // --- The walk-in ------------------------------------------------------------
+
+  /**
+   * Inside to the walk-in: the relief smooths away, which moves nothing as
+   * seen from the seat, and the clip's first frame comes over the picture.
+   * The clip plays once the state has settled.
+   */
+  stepIn(): void {
+    const relief = this.relief;
+    const clip = this.clip;
+    if (!relief || !clip || this.machine.state !== "inside" || this.machine.isTransitioning) return;
+    this.ribbonWasUp = this.ribbon.shown;
+    clip.rewind();
+    relief.setClip(clip.texture, clip.walkin.rect);
+    const started = this.machine.go("walkin", {
+      duration: WALKIN_IN_SECONDS,
+      step: (progress) => {
+        const at = steppingIn(progress);
+        relief.setSmooth(at.smooth);
+        relief.setClipShare(at.clip);
+      },
+    });
+    if (!started) {
+      relief.setClip(null);
+      return;
+    }
+    this.plaque.showCaption(true);
+    // On a desktop the view is tipped towards the book: bring it up to the picture.
+    this.look?.easeTo(0, 0);
+  }
+
+  /** Whether anyone is watching: the viewer is there, and in the book, not at the first page. */
+  private get watched(): boolean {
+    return this.presence.isPresent && !this.atFirstPage;
+  }
+
+  /**
+   * Make the clip wait, or let it carry on, to match whether anyone is
+   * watching. This is called from the events themselves, not left to the
+   * frame loop: when a headset comes off the frames stop, and a video would
+   * play on by itself with nobody there.
+   */
+  private holdClip(): void {
+    this.clip?.setHeld(!this.watched);
+  }
+
+  /** Each frame of the walk-in: the canvas grows with the clip, and when the clip is over the plate comes back. */
+  private followClip(dt: number): void {
+    const relief = this.relief;
+    const clip = this.clip;
+    if (!relief || !clip) {
+      this.stepBack();
+      return;
+    }
+    this.walkWaited += dt;
+    const { seconds, fps } = clip.walkin;
+    relief.setGrowth(canvasGrowth(clip.time / seconds, TUNABLES.walkinGrow));
+    if (clip.failed) problems.note("The walk-in clip would not play; the plate carries on without it.");
+    const over = !clip.looping && clipEnded({ seconds, fps, time: clip.time, ended: clip.ended, waited: this.walkWaited });
+    if (clip.failed || over) this.stepBack();
+  }
+
+  /** The walk-in back to the open plate: the clip goes, the canvas returns to its size, the relief comes back. */
+  private stepBack(): void {
+    const relief = this.relief;
+    this.clip?.stop();
+    const grown = relief?.growth ?? 1;
+    const started = this.machine.go("inside", {
+      duration: WALKIN_OUT_SECONDS,
+      step: (progress) => {
+        if (!relief) return;
+        const at = steppingBack(progress, grown);
+        relief.setClipShare(at.clip);
+        relief.setGrowth(at.growth);
+        relief.setSmooth(at.smooth);
+        if (progress >= 1) relief.setClip(null);
+      },
+    });
+    if (started) this.plaque.showCaption(false);
+  }
+
+  /**
+   * Fetch the open plate's clip, if it has one and the walk-in is on offer.
+   * The plaque appears only once it is here. If it cannot be had the plaque
+   * never appears, and nothing else is any different.
+   */
+  private prepareClip(plate: Plate): Promise<void> {
+    const walkin = plate.walkin;
+    if (!walkin || !this.options.walkin) return Promise.resolve();
+    if (this.clip?.plateId === plate.id) {
+      this.plaque.setReady(true);
+      return Promise.resolve();
+    }
+    const load = faultOn("walkin") ? Promise.reject(new Error("made to fail (?fail=walkin)")) : WalkinClip.load(plate.id, walkin);
+    return load.then(
+      (clip) => {
+        // The reader has gone on to another plate meanwhile.
+        if (this.plate !== plate) {
+          clip.dispose();
+          return;
+        }
+        this.clip?.dispose();
+        this.clip = clip;
+        // It may have arrived while nobody was watching.
+        this.holdClip();
+        this.plaque.setReady(true);
+      },
+      (err) => problems.note(`The walk-in for plate "${plate.id}" did not load, so it is not offered.`, err),
+    );
   }
 
   /** Fold the open plate flat and take its light away. What happens next is `journey`. */
@@ -651,8 +814,8 @@ export class Experience {
 
   /** Where the reader is, in a form that can be come back to. Null on the opening spread and in the dark between plates. */
   progress(): Progress | null {
-    const state = this.machine.destination;
-    if (state === "book" || state === "between") return null;
+    const state = savedState(this.machine.destination);
+    if (!state) return null;
     const opened = [...this.visits.values()].filter((visit) => visit.opened).map((visit) => visit.id);
     return {
       state,
@@ -728,6 +891,7 @@ export class Experience {
     if (waiting === this.atFirstPage) return;
     this.atFirstPage = waiting;
     this.mixer.setPresent(!waiting && this.presence.isPresent);
+    this.holdClip();
     if (waiting) {
       this.hold("landing");
       this.saveProgress();
@@ -757,6 +921,11 @@ export class Experience {
     if (state === "plate") return;
     relief.setOpen(open);
     this.machine.go("inside");
+    if (state !== "walkin") return;
+    // Straight to the clip, as soon as it has been fetched.
+    await this.clipReady;
+    if (!this.clip) problems.note(`Plate "${this.plateId}" has no walk-in clip that could be had (?state=walkin).`);
+    this.stepIn();
   }
 
   // --- The plate that is loaded ---------------------------------------------------
@@ -776,6 +945,7 @@ export class Experience {
     this.notes.setPlate(this.relief, plate.notes);
     this.marks.setPlate(this.relief, plate.id);
     this.ribbon.setLink(plate.link);
+    this.plaque.setWords(this.options.walkin && plate.walkin ? plate.walkin : null);
     this.noteVisit(plate);
   }
 
@@ -796,6 +966,9 @@ export class Experience {
     this.notes.setPlate(null, []);
     this.marks.setPlate(null, null);
     this.ribbon.setLink(null);
+    this.plaque.setWords(null);
+    this.clip?.dispose();
+    this.clip = null;
     this.ground?.dispose();
     this.ground = null;
     this.relief?.dispose();
@@ -828,6 +1001,9 @@ export class Experience {
       );
     }
     if (plate.id !== this.bookPlateId) void this.cache.prepare(this.bookPlateId).catch(() => {});
+
+    // Its walk-in clip, if it has one and the walk-in is on offer: fetched now, never before.
+    this.clipReady = this.prepareClip(plate);
 
     // Its own clip, if it has one, speaks once in a visit.
     const clip = plate.meta.narration;

@@ -105,6 +105,11 @@ export class Ribbon implements Activatable {
     this.marked = true;
   }
 
+  /** The reader has been in this plate long enough already (they stepped away into its walk-in and back): do not wait again. */
+  skipWait(): void {
+    this.sinceOpen = Math.max(this.sinceOpen, TUNABLES.ribbonSeconds);
+  }
+
   /** Put the ribbon away while a note or the list of marks is open. Its wait carries on meanwhile. */
   setQuiet(quiet: boolean): void {
     this.quiet = quiet;

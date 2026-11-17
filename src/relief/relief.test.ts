@@ -80,3 +80,80 @@ describe("the relief's shaders", () => {
     }
   });
 });
+
+describe("the walk-in's clip on the relief", () => {
+  const clip = { x: 0.0125, y: 0, width: 0.975, height: 1 };
+
+  it("shows none of a clip until there is one, and takes it away again whole", () => {
+    const relief = new Relief(plate());
+    try {
+      relief.setClipShare(1);
+      expect(relief.clipShare).toBe(0);
+      relief.setClip(new Texture(), clip);
+      relief.setClipShare(0.4);
+      expect(relief.clipShare).toBeCloseTo(0.4, 9);
+      relief.setClipShare(7);
+      expect(relief.clipShare).toBe(1);
+      relief.setClip(null);
+      expect(relief.clipShare).toBe(0);
+    } finally {
+      relief.dispose();
+    }
+  });
+
+  it("lays the clip where its first frame sat in the picture, which is measured from the top", () => {
+    const relief = new Relief(plate());
+    try {
+      // A clip showing the lower right quarter: in the picture it starts half way across and half way down.
+      relief.setClip(new Texture(), { x: 0.5, y: 0.5, width: 0.5, height: 0.5 });
+      const rect = relief.mesh.material.uniforms.uRect.value;
+      // The shader counts up from the foot: that quarter starts at the foot itself.
+      expect([rect.x, rect.y, rect.z, rect.w]).toEqual([0.5, 0, 0.5, 0.5]);
+    } finally {
+      relief.dispose();
+    }
+  });
+
+  it("lets the canvas grow by three tenths at the most, and never shrink", () => {
+    const relief = new Relief(plate());
+    try {
+      const growth = (): number => relief.mesh.material.uniforms.uGrow.value;
+      expect(growth()).toBe(1);
+      relief.setGrowth(1.15);
+      expect(growth()).toBeCloseTo(1.15, 9);
+      relief.setGrowth(2);
+      expect(growth()).toBeCloseTo(1.3, 9);
+      relief.setGrowth(0.5);
+      expect(growth()).toBe(1);
+    } finally {
+      relief.dispose();
+    }
+  });
+
+  it("can smooth the relief away for the clip, which has no depth of its own, without moving the picture", () => {
+    const p = plate();
+    p.meta.depth = { file: "depth.png", bits: 16, whiteIsFar: true };
+    p.depth = { width: 2, height: 2, data: new Uint16Array([0, 65535, 0, 65535]) };
+    p.kind = "relief";
+    const relief = new Relief(p);
+    try {
+      relief.setLift(1);
+      relief.setOpen(1);
+      expect(relief.smooth).toBe(0);
+      relief.setSmooth(3);
+      expect(relief.smooth).toBe(1);
+      relief.setSmooth(-1);
+      expect(relief.smooth).toBe(0);
+    } finally {
+      relief.dispose();
+    }
+  });
+
+  it("says in its shaders what it promises: a clip, its place, the growth and the smoothing", () => {
+    const material = new Relief(plate()).mesh.material;
+    for (const name of ["uGrow", "uSmooth"]) expect(material.vertexShader).toContain(name);
+    for (const name of ["uVideo", "uClip", "uRect"]) expect(material.fragmentShader).toContain(name);
+    // Every uniform a shader names has a value behind it: a missing one draws nothing and says nothing.
+    for (const name of ["uGrow", "uSmooth", "uVideo", "uClip", "uRect"]) expect(material.uniforms).toHaveProperty(name);
+  });
+});

@@ -19,6 +19,25 @@
       "label": "The same day, by a French officer who was there."
     }
   ],
+  "walkin": {
+    "file": "walkin.mp4",
+    "seconds": 10,
+    "fps": 30,
+    "width": 1248,
+    "height": 720,
+    "rect": {
+      "x": 0.0125,
+      "y": 0,
+      "width": 0.975,
+      "height": 1
+    },
+    "match": 0.916,
+    "bytes": 2819238,
+    "sha256": "5f5a64dc452fb17badfb9364139f9abcd18172b186a3eb084f9d897d20687354",
+    "label": "Step past the frame",
+    "caption": "A world model continues the painting from here.",
+    "credit": "Generated with LingBot World 2 on Reactor, from Hess's painting."
+  },
   "placeholder": false,
   "credit": "User-supplied image based on Peter von Hess, The Battle of Borodino (1843). World Labs Atlas resized and center-cropped the supplied screenshot to 1280 x 720 and estimated the depth with images2PosedRGBD. Earlier image edits are not documented."
 }

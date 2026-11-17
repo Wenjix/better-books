@@ -6,14 +6,17 @@ import {
   MathUtils,
   Mesh,
   ShaderMaterial,
+  type Texture,
   Vector2,
   Vector3,
+  Vector4,
 } from "three";
 import { SEAT } from "../config.js";
 import type { Plate } from "../content/content.js";
 import { type PlateShape, plateShape } from "../content/rules.js";
 import { TUNABLES, forcedTunables } from "../tunables.js";
 import { GROUND_COLUMNS, readFoot } from "./ground.js";
+import { WALKIN_GROW_LIMIT } from "../walkin/motion.js";
 import { anchorPoint, blurDepth, cellTriangles, edgeCells, featherShare, normaliseDepth, sampleGrid } from "./math.js";
 import { pickSurface } from "./pick.js";
 import type { PlateScene } from "./scene.js";
@@ -30,6 +33,11 @@ import type { PlateScene } from "./scene.js";
  * loads, and again only if a tunable that shapes it changes.
  *
  * The geometry rule is in math.ts: a vertex only moves along the eye's ray.
+ *
+ * A plate with a walk-in can also play a clip over its picture. The clip has
+ * no depth of its own, so while it plays the relief is smoothed away to an
+ * even surface (which, by the rule above, moves nothing as seen from the
+ * seat), and the canvas may grow a little about its middle.
  */
 
 /** Quads across and down. 321 x 181 vertices is 58,101. */
@@ -49,6 +57,8 @@ const VERTEX = /* glsl */ `
   uniform float uDepthOnly;
   uniform mat4 uPage;      // unit square on the page, to world space
   uniform vec3 uCut;       // x: 1 to cut, y and z: eye travel over which the cut fades in
+  uniform float uGrow;     // the canvas's size against its own: 1, or a little more while a clip plays
+  uniform float uSmooth;   // 0 full relief, 1 the relief smoothed away to an even surface
 
   varying vec3 vUvw; // uv * w and w, where w is the distance from the seat
   // Not interpolated: each triangle takes this from its last vertex, which is
@@ -57,15 +67,17 @@ const VERTEX = /* glsl */ `
 
   void main() {
     vec2 c = uv - 0.5;
+    // The canvas grown about its middle, which is straight ahead of the seat.
+    vec2 g = c * uGrow;
 
     // The flat canvas, and the direction from the eye to this point of it.
-    vec3 flatPoint = vec3(c.x * uCanvas.y, c.y * uCanvas.z, -uCanvas.x);
+    vec3 flatPoint = vec3(g.x * uCanvas.y, g.y * uCanvas.z, -uCanvas.x);
     float flatDistance = length(flatPoint);
     vec3 flatDirection = flatPoint / flatDistance;
 
     // The same picture on a cylinder round the viewer.
-    float azimuth = c.x * uCoverage;
-    float rise = c.y * uCoverage * uCanvas.z / uCanvas.y;
+    float azimuth = g.x * uCoverage;
+    float rise = g.y * uCoverage * uCanvas.z / uCanvas.y;
     vec3 wrapDirection = normalize(vec3(sin(azimuth), rise, -cos(azimuth)));
 
     float depthAmount = max(uOpen, uDepthOnly);
@@ -73,7 +85,8 @@ const VERTEX = /* glsl */ `
     vec3 direction = normalize(mix(flatDirection, wrapDirection, wrapAmount));
 
     // Move along the ray only. Interpolating in 1 / distance keeps motion even on screen.
-    float inverseRelief = mix(uInverse.x, uInverse.y, aDepth);
+    // Smoothed away, every point hangs at the flat canvas's own distance: an even surface round the seat.
+    float inverseRelief = mix(mix(uInverse.x, uInverse.y, aDepth), 1.0 / uCanvas.x, uSmooth);
     float inverseDistance = mix(1.0 / flatDistance, inverseRelief, depthAmount);
     vec3 hanging = uEye + direction / inverseDistance;
 
@@ -89,7 +102,7 @@ const VERTEX = /* glsl */ `
     // A depth edge cannot be seen from the seat. It opens up as the eye leaves it.
     vec3 eyeNow = -(transpose(mat3(viewMatrix)) * viewMatrix[3].xyz);
     float away = smoothstep(uCut.y, uCut.z, distance(eyeNow, uEye));
-    vCut = aCut * uCut.x * away * depthAmount * uLift;
+    vCut = aCut * uCut.x * away * depthAmount * uLift * (1.0 - uSmooth);
 
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
   }
@@ -100,10 +113,14 @@ const FRAGMENT = /* glsl */ `
   uniform float uOpacity;
   uniform float uLight;
   uniform float uOpen;
+  uniform float uSmooth; // 0 full relief, 1 the relief smoothed away for a clip
   uniform vec3 uCanvas;  // x: distance to the flat canvas, y: its width, z: its height
   uniform vec3 uFeather; // x, y: the soft edge as shares of the picture; z: how bright the foot stays
   uniform vec3 uFoot[${GROUND_COLUMNS}]; // the colours the ground carries on with, along the foot
   uniform float uPulse;  // 0 to 1: a warm rim that says the sheet can be pinched
+  uniform sampler2D uVideo; // the walk-in's clip, if one is playing
+  uniform float uClip;   // 0 to 1: how much of the clip shows over the still picture
+  uniform vec4 uRect;    // the part of the picture the clip covers: x, y from the foot, width, height
   varying vec3 vUvw;
   flat varying float vCut;
 
@@ -115,12 +132,28 @@ const FRAGMENT = /* glsl */ `
     return mix(uFoot[column], uFoot[column + 1], place - float(column));
   }
 
+  // A clip's colours arrive as they are stored, not yet made linear as the still picture's are.
+  vec3 toLinear(vec3 stored) {
+    return mix(stored / 12.92, pow((stored + 0.055) / 1.055, vec3(2.4)), step(0.04045, stored));
+  }
+
   void main() {
     // At a depth edge, fall away to the dark room instead of smearing paint across the gap.
     if (vCut > 0.985) discard;
     vec2 at = vUvw.xy / vUvw.z;
     vec2 inFromEdge = min(at, 1.0 - at);
-    vec3 paint = texture2D(map, at).rgb * (1.0 - smoothstep(0.0, 0.985, vCut));
+    vec3 paint = texture2D(map, at).rgb;
+    if (uClip > 0.0) {
+      // The clip lies where its first frame sat in the picture. What little of
+      // the picture it does not cover goes dark as it comes, so no still strip
+      // is left standing beside a moving one.
+      vec2 inClip = (at - uRect.xy) / uRect.zw;
+      vec2 fromSide = min(inClip, 1.0 - inClip);
+      float within = smoothstep(0.0, 0.006, fromSide.x) * smoothstep(0.0, 0.006, fromSide.y);
+      vec3 moving = toLinear(texture2D(uVideo, clamp(inClip, 0.0, 1.0)).rgb) * within;
+      paint = mix(paint, moving, uClip);
+    }
+    paint *= 1.0 - smoothstep(0.0, 0.985, vCut);
 
     // The open canvas has no hard edge. The sides and the top fade into the
     // dark. The foot dissolves into the ground's colours and dims to the
@@ -129,7 +162,10 @@ const FRAGMENT = /* glsl */ `
     float foot = smoothstep(0.0, max(uFeather.y, 0.0001), at.y);
     float sides = smoothstep(0.0, max(uFeather.x, 0.0001), inFromEdge.x);
     float head = smoothstep(0.0, max(uFeather.y, 0.0001), 1.0 - at.y);
-    vec3 soft = mix(footColour(at.x), paint, foot) * sides * head * mix(uFeather.z, 1.0, foot);
+    // During a walk-in there is no ground for the foot to meet, from the moment the relief starts to smooth
+    // until it is back: the foot fades into the dark as the other edges do.
+    float ground = 1.0 - max(uClip, uSmooth);
+    vec3 soft = mix(footColour(at.x) * ground, paint, foot) * sides * head * mix(uFeather.z * ground, 1.0, foot);
     paint = mix(paint, soft, uOpen);
 
     // A sheet that can be pinched swells with warm light round its rim.
@@ -229,6 +265,11 @@ export class Relief implements PlateScene {
         uFeather: { value: new Vector3() },
         uFoot: { value: this.foot ?? new Float32Array(GROUND_COLUMNS * 3) },
         uPulse: { value: 0 },
+        uVideo: { value: null as Texture | null },
+        uClip: { value: 0 },
+        uRect: { value: new Vector4(0, 0, 1, 1) },
+        uGrow: { value: 1 },
+        uSmooth: { value: 0 },
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -286,6 +327,58 @@ export class Relief implements PlateScene {
   /** 0 flat, 1 full relief. */
   setOpen(amount: number): void {
     this.mesh.material.uniforms.uOpen.value = amount;
+  }
+
+  /** How much of a clip shows over the still picture, 0 to 1. */
+  get clipShare(): number {
+    return this.mesh.material.uniforms.uClip.value;
+  }
+
+  /** The canvas's size against its own: 1 unless a clip has grown it. */
+  get growth(): number {
+    return this.mesh.material.uniforms.uGrow.value;
+  }
+
+  /** How far the relief is smoothed away, 0 to 1. */
+  get smooth(): number {
+    return this.mesh.material.uniforms.uSmooth.value;
+  }
+
+  /**
+   * The clip to play over the picture, and the part of the picture it covers:
+   * shares of the picture, x from the left and y from the TOP, as in a plate's
+   * meta.json. Null takes the clip away. The clip's texture is the caller's
+   * to keep up to date and to free.
+   */
+  setClip(texture: Texture | null, rect: { x: number; y: number; width: number; height: number } = { x: 0, y: 0, width: 1, height: 1 }): void {
+    const uniforms = this.mesh.material.uniforms;
+    uniforms.uVideo.value = texture;
+    // The shader counts up from the foot of the picture.
+    uniforms.uRect.value.set(rect.x, 1 - rect.y - rect.height, rect.width, rect.height);
+    if (!texture) uniforms.uClip.value = 0;
+  }
+
+  /** Show this much of the clip over the still picture: 0 none, 1 all. Nothing shows until there is a clip. */
+  setClipShare(amount: number): void {
+    const uniforms = this.mesh.material.uniforms;
+    uniforms.uClip.value = uniforms.uVideo.value ? Math.min(1, Math.max(0, amount)) : 0;
+  }
+
+  /** The canvas's size against its own, about its middle: 1, or up to three tenths more while a clip plays. */
+  setGrowth(factor: number): void {
+    this.mesh.material.uniforms.uGrow.value = Math.min(1 + WALKIN_GROW_LIMIT, Math.max(1, factor));
+  }
+
+  /**
+   * 0 full relief, 1 the relief smoothed away to an even surface at the flat
+   * canvas's distance. A clip has no depth of its own, so it plays on that.
+   * Seen from the seat the picture does not move: every point only slides
+   * along its own line of sight. Notes, marks and the ground are placed on
+   * the full relief at the canvas's own size; they are put away for as long
+   * as this is above 0 (the ground follows it itself: see ground.ts).
+   */
+  setSmooth(amount: number): void {
+    this.mesh.material.uniforms.uSmooth.value = Math.min(1, Math.max(0, amount));
   }
 
   /** Where the print sits on the page: the world matrix of a unit square there. */

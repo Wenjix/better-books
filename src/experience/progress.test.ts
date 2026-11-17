@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { savedState } from "./progress.js";
 import { type Progress, ProgressStore } from "./progress.js";
 
 function fakeStorage(broken = false): Storage {
@@ -53,5 +54,22 @@ describe("ProgressStore", () => {
     const storage = fakeStorage();
     storage.setItem("borodino-plate-progress", raw);
     expect(new ProgressStore(storage).load()).toBeNull();
+  });
+});
+
+describe("savedState", () => {
+  it("keeps the states a visit can be picked up in", () => {
+    expect(savedState("page")).toBe("page");
+    expect(savedState("plate")).toBe("plate");
+    expect(savedState("inside")).toBe("inside");
+  });
+
+  it("picks a visit left during the walk-in up inside the plate, where the walk-in began", () => {
+    expect(savedState("walkin")).toBe("inside");
+  });
+
+  it("keeps nothing on the opening spread or in the dark between plates", () => {
+    expect(savedState("book")).toBeNull();
+    expect(savedState("between")).toBeNull();
   });
 });

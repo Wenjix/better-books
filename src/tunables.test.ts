@@ -28,4 +28,10 @@ describe("readTunables", () => {
   it("leaves alone the parameters that are not tunables", () => {
     expect(readTunables("?debug=1&fail=depth&stats=1&mode=desktop&open=0.5", TUNABLES)).toEqual({ values: {}, refused: [] });
   });
+
+  it("reads how far the canvas grows during the walk-in, which defaults to fifteen per cent", () => {
+    expect(TUNABLES.walkinGrow).toBe(0.15);
+    expect(readTunables("?walkinGrow=0.3", TUNABLES).values).toEqual({ walkinGrow: 0.3 });
+    expect(readTunables("?walkinGrow=lots", TUNABLES).refused).toEqual(["walkinGrow"]);
+  });
 });
