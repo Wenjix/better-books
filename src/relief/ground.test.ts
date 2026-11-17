@@ -103,7 +103,7 @@ describe("Ground", () => {
   const eye = new Vector3(0, SEAT.eyeHeight, 0);
 
   /** A plain cylinder for a scene: the foot of the picture is an arc below the eye line. */
-  function scene(state: { open: number; light: number; lift: number; clip?: number }): PlateScene {
+  function scene(state: { open: number; light: number; lift: number; clip?: number; smooth?: number }): PlateScene {
     const anchor = (u: number, v: number, out = new Vector3()): Vector3 => {
       const az = (u - 0.5) * 110 * RAD;
       const el = (0.5 - v) * 56 * RAD * state.open;
@@ -123,6 +123,9 @@ describe("Ground", () => {
       },
       get clipShare() {
         return state.clip ?? 0;
+      },
+      get smooth() {
+        return state.smooth ?? 0;
       },
       shape: { D0: 3, near: 2.4, far: 15, coverageDeg: 110 },
       setLift: () => {},
@@ -244,6 +247,24 @@ describe("Ground", () => {
     state.clip = 0;
     ground.update();
     expect(ground.mesh.visible).toBe(true);
+    ground.dispose();
+  });
+
+  it("stays back for as long as the relief is smoothed away, clip or no clip: it is placed for the full relief", () => {
+    setTunable("groundGlow", 0.4);
+    const state = { open: 1, light: 1, lift: 1, clip: 0, smooth: 1 };
+    const ground = new Ground(scene(state), colours());
+    // Stepping back from the walk-in: the clip has gone, but the relief has not come back yet.
+    ground.update();
+    expect(ground.mesh.visible).toBe(false);
+
+    state.smooth = 0.5;
+    ground.update();
+    expect(ground.mesh.material.color.r).toBeCloseTo(0.2, 6);
+
+    state.smooth = 0;
+    ground.update();
+    expect(ground.mesh.material.color.r).toBeCloseTo(0.4, 6);
     ground.dispose();
   });
 

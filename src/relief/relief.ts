@@ -113,6 +113,7 @@ const FRAGMENT = /* glsl */ `
   uniform float uOpacity;
   uniform float uLight;
   uniform float uOpen;
+  uniform float uSmooth; // 0 full relief, 1 the relief smoothed away for a clip
   uniform vec3 uCanvas;  // x: distance to the flat canvas, y: its width, z: its height
   uniform vec3 uFeather; // x, y: the soft edge as shares of the picture; z: how bright the foot stays
   uniform vec3 uFoot[${GROUND_COLUMNS}]; // the colours the ground carries on with, along the foot
@@ -161,8 +162,9 @@ const FRAGMENT = /* glsl */ `
     float foot = smoothstep(0.0, max(uFeather.y, 0.0001), at.y);
     float sides = smoothstep(0.0, max(uFeather.x, 0.0001), inFromEdge.x);
     float head = smoothstep(0.0, max(uFeather.y, 0.0001), 1.0 - at.y);
-    // While a clip plays there is no ground for the foot to meet: it fades into the dark as the other edges do.
-    float ground = 1.0 - uClip;
+    // During a walk-in there is no ground for the foot to meet, from the moment the relief starts to smooth
+    // until it is back: the foot fades into the dark as the other edges do.
+    float ground = 1.0 - max(uClip, uSmooth);
     vec3 soft = mix(footColour(at.x) * ground, paint, foot) * sides * head * mix(uFeather.z * ground, 1.0, foot);
     paint = mix(paint, soft, uOpen);
 
@@ -372,7 +374,8 @@ export class Relief implements PlateScene {
    * canvas's distance. A clip has no depth of its own, so it plays on that.
    * Seen from the seat the picture does not move: every point only slides
    * along its own line of sight. Notes, marks and the ground are placed on
-   * the full relief still; they are put away while this is in use.
+   * the full relief at the canvas's own size; they are put away for as long
+   * as this is above 0 (the ground follows it itself: see ground.ts).
    */
   setSmooth(amount: number): void {
     this.mesh.material.uniforms.uSmooth.value = Math.min(1, Math.max(0, amount));

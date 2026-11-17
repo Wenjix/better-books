@@ -191,8 +191,10 @@ export class Ground {
   update(): void {
     const scene = this.scene;
     // It arrives over the second half of the opening, and leaves as the plate folds.
-    // While a clip plays over the picture the ground steps back: its colours are the still picture's, not the clip's.
-    const level = Math.min(1, Math.max(0, TUNABLES.groundGlow)) * scene.light * smooth((scene.open - 0.5) / 0.5) * (1 - (scene.clipShare ?? 0));
+    // During a walk-in the ground steps back: its colours are the still picture's, not the clip's, and it is
+    // placed for the full relief at the canvas's own size, so it waits until the relief is back.
+    const away = Math.max(scene.clipShare ?? 0, scene.smooth ?? 0);
+    const level = Math.min(1, Math.max(0, TUNABLES.groundGlow)) * scene.light * smooth((scene.open - 0.5) / 0.5) * (1 - away);
     this.mesh.visible = scene.lift >= 0.999 && level > 0.002;
     if (!this.mesh.visible) return;
     this.mesh.material.color.setScalar(level);

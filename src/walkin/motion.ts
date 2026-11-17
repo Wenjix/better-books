@@ -54,14 +54,17 @@ export function steppingIn(progress: number): { smooth: number; clip: number } {
 }
 
 /**
- * Stepping back, for progress 0 to 1, from a canvas `grown` to that size: the
- * clip goes first, the canvas returns to its own size, and the relief comes
- * back last, so depth never shows under a moving picture.
+ * Stepping back, for progress 0 to 1, from a canvas `grown` to that size.
+ * First the clip goes and the canvas returns to its own size, together. Only
+ * then does the relief come back, and the ground with it: depth never shows
+ * under a moving picture, and the ground, which is placed for a canvas of its
+ * own size, never returns under a grown one.
  */
 export function steppingBack(progress: number, grown: number): { clip: number; growth: number; smooth: number } {
+  const first = ease(progress / 0.6);
   return {
-    clip: 1 - ease(progress / 0.7),
-    growth: 1 + (grown - 1) * (1 - ease(progress)),
-    smooth: 1 - ease((progress - 0.3) / 0.7),
+    clip: 1 - first,
+    growth: 1 + (grown - 1) * (1 - first),
+    smooth: 1 - ease((progress - 0.6) / 0.4),
   };
 }

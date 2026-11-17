@@ -17,6 +17,8 @@ export interface PlateScene {
   readonly light: number;
   /** How much of a clip is showing over the picture, 0 to 1, if this scene can play one. The ground steps back by as much. */
   readonly clipShare?: number;
+  /** How far the relief is smoothed away for a clip, 0 to 1. The ground is placed for the full relief, so it steps back by this too. */
+  readonly smooth?: number;
   /** How this plate hangs and opens right now: its own numbers over the shared tunables. */
   readonly shape: PlateShape;
   setLift(amount: number): void;

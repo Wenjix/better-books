@@ -76,6 +76,17 @@ describe("steppingBack", () => {
     expect(end.smooth).toBe(0);
   });
 
+  it("has the canvas back at its own size before the relief, and the ground with it, begin to return", () => {
+    // The ground is placed for a canvas of its own size: under a grown one the painted foot no longer meets it.
+    for (const progress of [0, 0.2, 0.4, 0.59]) expect(steppingBack(progress, 1.3).smooth).toBe(1);
+    const turning = steppingBack(0.6, 1.3);
+    expect(turning.growth).toBe(1);
+    expect(turning.clip).toBe(0);
+    expect(turning.smooth).toBe(1);
+    expect(steppingBack(0.8, 1.3).growth).toBe(1);
+    expect(steppingBack(0.8, 1.3).smooth).toBeLessThan(1);
+  });
+
   it("lets the clip go before the relief comes back, so depth never shows under a moving picture", () => {
     expect(steppingBack(0.3, 1.15).smooth).toBe(1);
     expect(steppingBack(0.7, 1.15).clip).toBe(0);
