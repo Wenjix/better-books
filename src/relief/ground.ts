@@ -191,7 +191,8 @@ export class Ground {
   update(): void {
     const scene = this.scene;
     // It arrives over the second half of the opening, and leaves as the plate folds.
-    const level = Math.min(1, Math.max(0, TUNABLES.groundGlow)) * scene.light * smooth((scene.open - 0.5) / 0.5);
+    // While a clip plays over the picture the ground steps back: its colours are the still picture's, not the clip's.
+    const level = Math.min(1, Math.max(0, TUNABLES.groundGlow)) * scene.light * smooth((scene.open - 0.5) / 0.5) * (1 - (scene.clipShare ?? 0));
     this.mesh.visible = scene.lift >= 0.999 && level > 0.002;
     if (!this.mesh.visible) return;
     this.mesh.material.color.setScalar(level);

@@ -6,7 +6,7 @@ import { readDebugOptions } from "../../src/dev/debugOptions.ts";
 const FILE = "docs/headset-check.md";
 /** Every `name=value` the script puts in a URL: written in the text as `?name=value` or `&name=value`. */
 const named = () => [...readFileSync(FILE, "utf8").matchAll(/[?&]([A-Za-z][A-Za-z0-9]*)=([^\s`&|)]*)/g)].map((m) => ({ name: m[1], value: m[2] }));
-const SWITCHES = ["debug", "stats", "mode", "plate", "state", "open", "fail"];
+const SWITCHES = ["debug", "stats", "mode", "plate", "state", "open", "fail", "loop", "walkin"];
 
 describe("the headset script", () => {
   it("exists, and covers what the session has to settle", () => {

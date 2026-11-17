@@ -62,6 +62,13 @@ export const TUNABLES = {
    */
   ribbonDropDeg: 40,
 
+  // --- The walk-in ----------------------------------------------------------
+  /**
+   * How much the canvas grows while a plate's walk-in clip plays, as a share of its size: 0.15 is fifteen
+   * per cent. It may be anything from 0 (none) to 0.3; more than that is taken as 0.3.
+   */
+  walkinGrow: 0.15,
+
   // --- The room while the plate is up -------------------------------------
   /** Lamp brightness once the plate has lifted. 1 is full. */
   lampDim: 0.3,

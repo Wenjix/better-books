@@ -5,6 +5,7 @@ import { TUNABLES } from "../tunables.js";
 import { type Grey16, decodeGrey16Png } from "./png16.js";
 import { DEADLINES, withTimeout } from "./timeout.js";
 import { LINKS_PER_PLATE, MAX_TEXTURE, NOTES_PER_PLATE, type Note, type PlateLink, linkProblems, noteProblems, shapeProblems } from "./rules.js";
+import { type Walkin, readWalkin, walkinProblems } from "../walkin/meta.js";
 
 /**
  * Everything the experience shows or says is data under /content, fetched as
@@ -73,6 +74,8 @@ export interface PlateMeta {
   world?: { file: string };
   /** Where the picture comes from and why it may be used. Shown on the credits page; required once it is no placeholder. */
   credit?: string;
+  /** A clip that carries the painting on from the picture, as `npm run walkin:prep` prints it, with its words. */
+  walkin?: Walkin;
   /** True while the picture is a generated stand-in. */
   placeholder?: boolean;
 }
@@ -93,6 +96,8 @@ export interface Plate {
   notes: Note[];
   /** Null for a plate with no depth map; it then opens as a flat, wrapped canvas. */
   depth: Grey16 | null;
+  /** The plate's walk-in, if its meta.json has a good one. The clip itself is fetched later, and only if it is on offer. */
+  walkin?: Walkin | null;
 }
 
 export const contentUrl = (file: string): string => `./content/${file}`;
@@ -181,13 +186,14 @@ export async function loadPlate(id: string): Promise<Plate> {
   }
 
   for (const problem of shapeProblems(meta, TUNABLES)) console.warn(`[content] ${file}: ${problem} The shared value is used.`);
+  if (meta.walkin !== undefined) for (const problem of walkinProblems(meta.walkin)) console.warn(`[content] ${file}: ${problem} The plate opens without its walk-in.`);
 
   const texture = new Texture(source);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
   texture.needsUpdate = true;
   // A relief with no depth to make it from is a flat canvas.
-  return { id, meta, texture, depth, notes, link: firstLink(id, meta), kind: kind === "relief" && !depth ? "flat" : kind };
+  return { id, meta, texture, depth, notes, link: firstLink(id, meta), kind: kind === "relief" && !depth ? "flat" : kind, walkin: readWalkin(meta) };
 }
 
 /**

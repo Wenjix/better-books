@@ -74,4 +74,21 @@ describe("panel and mode switches", () => {
     expect(readDebugOptions("?debug=0").panel).toBe(false);
     expect(readDebugOptions("?stats=0").stats).toBe(false);
   });
+
+  it("starts in the walk-in, and can keep the clip going round, to judge it", () => {
+    expect(readDebugOptions("?state=walkin").state).toBe("walkin");
+    expect(readDebugOptions("?state=walkin&loop=1").loop).toBe(true);
+    expect(readDebugOptions("?state=walkin").loop).toBe(false);
+    expect(readDebugOptions("?state=walkin&loop=0").loop).toBe(false);
+  });
+
+  it("offers the walk-in for this visit with ?walkin=1, whatever the build's own switch says", () => {
+    expect(readDebugOptions("").walkin).toBe(false);
+    expect(readDebugOptions("?walkin=1").walkin).toBe(true);
+    expect(readDebugOptions("?walkin=0").walkin).toBe(false);
+  });
+
+  it("can make the walk-in's clip fail", () => {
+    expect([...readDebugOptions("?fail=walkin,depth").fail]).toEqual(["walkin", "depth"]);
+  });
 });

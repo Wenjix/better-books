@@ -2,6 +2,7 @@ import { countWords } from "../book/layout.js";
 import { checkAudio } from "./checkAudio.js";
 import { parseTiming } from "../book/timing.js";
 import { LINKS_PER_PLATE, MAX_TEXTURE, NOTES_PER_PLATE, type PlateShape, linkProblems, noteProblems, shapeProblems } from "./rules.js";
+import { WALKIN_BYTES_LIMIT, type Walkin, walkinProblems } from "../walkin/meta.js";
 
 /**
  * Checks everything under public/content before it ships. Run it with
@@ -170,6 +171,7 @@ export function checkContent(source: ContentSource, shape?: PlateShape): string[
       notes?: string;
       links?: unknown;
       narration?: unknown;
+      walkin?: unknown;
       world?: { file?: unknown };
       credit?: unknown;
       placeholder?: unknown;
@@ -198,6 +200,32 @@ export function checkContent(source: ContentSource, shape?: PlateShape): string[
     }
     for (const problem of shapeProblems(meta, shape)) problems.push(`${metaFile}: ${problem}`);
     if (meta.narration !== undefined) referenced(metaFile, "narration", `${dir}/${meta.narration}`, meta.narration);
+
+    // Its walk-in, if it has one: the entry keeps the rules, and the clip is the one the entry was made from.
+    if (meta.walkin !== undefined) {
+      const entryProblems = walkinProblems(meta.walkin);
+      for (const problem of entryProblems) problems.push(`${metaFile}: ${problem}`);
+      const walkin = (meta.walkin && typeof meta.walkin === "object" ? meta.walkin : {}) as Partial<Walkin>;
+      const fileIsPlain = !entryProblems.some((problem) => problem.startsWith("walkin: file"));
+      const clip = fileIsPlain ? referenced(metaFile, "walkin.file", `${dir}/${walkin.file}`, walkin.file) : null;
+      if (clip) {
+        const clipFile = `${dir}/${walkin.file}`;
+        // Every MP4 names its kind in its first box.
+        const kind = String.fromCharCode(...clip.subarray(4, 8));
+        if (kind !== "ftyp") problems.push(`${clipFile} is not an MP4.`);
+        if (clip.length > WALKIN_BYTES_LIMIT) {
+          problems.push(`${clipFile} is ${(clip.length / 1e6).toFixed(1)} MB; a clip may be ${WALKIN_BYTES_LIMIT / 1e6} MB at the most. Keep fewer seconds, or encode it smaller.`);
+        }
+        if (typeof walkin.bytes !== "number" || typeof walkin.sha256 !== "string") {
+          problems.push(`${metaFile}: walkin: bytes and sha256 are missing. Paste the whole entry npm run walkin:prep prints.`);
+        } else {
+          const digest = source.digest?.(clipFile) ?? null;
+          if (walkin.bytes !== clip.length || (digest !== null && digest !== walkin.sha256)) {
+            problems.push(`${clipFile} is not the clip this entry was made from. Run npm run walkin:prep again and paste what it prints.`);
+          }
+        }
+      }
+    }
 
     // A world plate must say which file its world is in.
     if (meta.scene === "world") referenced(metaFile, "world.file", `${dir}/${meta.world?.file}`, meta.world?.file);

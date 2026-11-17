@@ -103,7 +103,7 @@ describe("Ground", () => {
   const eye = new Vector3(0, SEAT.eyeHeight, 0);
 
   /** A plain cylinder for a scene: the foot of the picture is an arc below the eye line. */
-  function scene(state: { open: number; light: number; lift: number }): PlateScene {
+  function scene(state: { open: number; light: number; lift: number; clip?: number }): PlateScene {
     const anchor = (u: number, v: number, out = new Vector3()): Vector3 => {
       const az = (u - 0.5) * 110 * RAD;
       const el = (0.5 - v) * 56 * RAD * state.open;
@@ -120,6 +120,9 @@ describe("Ground", () => {
       },
       get light() {
         return state.light;
+      },
+      get clipShare() {
+        return state.clip ?? 0;
       },
       shape: { D0: 3, near: 2.4, far: 15, coverageDeg: 110 },
       setLift: () => {},
@@ -220,6 +223,27 @@ describe("Ground", () => {
     state.light = 0;
     ground.update();
     expect(ground.mesh.visible).toBe(false);
+    ground.dispose();
+  });
+
+  it("steps back while a clip plays over the picture: its colours are the still picture's, not the clip's", () => {
+    setTunable("groundGlow", 0.4);
+    const state = { open: 1, light: 1, lift: 1, clip: 0 };
+    const ground = new Ground(scene(state), colours());
+    ground.update();
+    expect(ground.mesh.material.color.r).toBeCloseTo(0.4, 6);
+
+    state.clip = 0.5;
+    ground.update();
+    expect(ground.mesh.material.color.r).toBeCloseTo(0.2, 6);
+
+    state.clip = 1;
+    ground.update();
+    expect(ground.mesh.visible).toBe(false);
+
+    state.clip = 0;
+    ground.update();
+    expect(ground.mesh.visible).toBe(true);
     ground.dispose();
   });
 

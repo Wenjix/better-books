@@ -35,6 +35,22 @@ To skip straight to a state while tuning it, add `&state=page`, `&state=plate` o
 | 9 | Leave the session with the headset's own button. | The first page returns and offers **Continue** and **Start again**. Continue should land where you were. | A fault if it does not. |
 | 10 | Glance at the panel one last time. | "uncaught 0", and no line in amber that you did not cause. | Write down any line you see, word for word. |
 
+## The walk-in
+
+It is off for readers until this has been done: `FEATURE_WALKIN` in `src/features.ts` is `false`. These two addresses show it without a rebuild. Do them seated, after the script above.
+
+| Address | Do | Look at | If it is wrong |
+| --- | --- | --- | --- |
+| `?state=walkin&loop=1&debug=1` | Press **Enter** and watch the clip go round four or five times. | **Does it still look like Hess?** The first second is the painting. After that the model adds figures of its own. Decide whether that is something you want a reader to see under the caption. **Frame rate** on the panel should hold while the clip plays. | If it is not: leave the flag off, or keep fewer seconds (`npm run walkin:prep -- <clip> --seconds 4`). If the frame rate drops, say so: the clip can be made smaller. |
+| the same | Watch the picture's size as the clip plays. | **The growth.** The canvas grows by 15% over the clip, about its middle. It should read as stepping forward, not as the room swimming. | Set it from the address: `&walkinGrow=0` for none, up to `&walkinGrow=0.3`. Tell me the number that feels right. |
+| the same | Read the line under the picture. | **The caption.** "A world model continues the painting from here." Sharp, and there the whole time the clip plays. | Too low, too small, or in the way of the picture: say which. |
+| `?walkin=1&debug=1` | Open the plate as usual. A few seconds after it opens, find the small dark plaque under the painting: "Step past the frame". Point at it with a hand resting low, and pinch. | **The plaque's place and reach.** It hangs one row above where the ribbon comes, at the book's distance. The ray from a low hand should reach it without touching the book. It swells slowly, to say it can be pinched. | If the pinch closes the plate instead, or the plaque sits on the figures' feet in a way that bothers you, say so: it can move. |
+| the same | Watch the moment after the pinch, and lean a little as it happens. | **Stepping in.** The relief smooths away and the clip's first frame comes over the picture. From the seat nothing should jump. The clip is softer than the plate; the change should read as a dissolve, not a cut. | A jump in the picture's place: note which way. A hard cut: the dissolve can be made longer. |
+| the same | Let the clip end. | **Stepping back.** The painting returns as it was, the ground and the rings come back, and the plaque and the ribbon after them. Nothing can be pinched while the clip plays; that is meant. | Anything left on screen from the clip, or a ribbon that does not come back: note it. |
+| the same | Take the **headset off** half way through the clip. Count to five. Put it back on. | The clip should have waited, and carry on from where it was. | If it ran on without you, note it. |
+
+Then decide. To let it out, set `FEATURE_WALKIN` to `true` and rebuild; the credits page then names what made the clip.
+
 ## If something fails to load
 
 The build steps down instead of stopping. To see each step down on purpose:
@@ -46,6 +62,7 @@ The build steps down instead of stopping. To see each step down on purpose:
 | `?debug=1&fail=audio` | Silence, and the lit line still reads down the page. |
 | `?debug=1&fail=sounds` | The voice as usual, with the synthesised wind, guns and clicks in place of the recorded ones. |
 | `?debug=1&fail=marks` | Marks you leave stay on the headset; the page shows no count. |
+| `?debug=1&walkin=1&fail=walkin` | No plaque under the painting. The plate is as it always was. |
 
 ## Afterwards
 
