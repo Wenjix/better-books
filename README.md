@@ -361,7 +361,7 @@ Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches th
 - **No brand names or logos** in the UI or in shipped assets.
 - **Every load has a deadline and a step down.** A failed or slow load never leaves a blank scene or an unhandled promise; it is noted with `problems.note` and the build carries on with less.
 - **A warning in the console means something of ours.** Expected step downs are written as information, and the one deprecation notice the framework raised is silenced in the build.
-- **Every third-party dependency and asset is listed** in [`THIRD_PARTY.md`](THIRD_PARTY.md).
+- **Every third-party dependency, asset, model and tool is listed** in [`THIRD_PARTY.md`](THIRD_PARTY.md) with its licence or terms. Non-commercial licences are acceptable for this project (the owner's decision, 2026-11-16). Any attribution a licence requires goes on the credits page.
 
 ## Layout
 

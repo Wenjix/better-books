@@ -1,6 +1,8 @@
 # Third-party code and assets
 
-Everything in this repository that was not written for it, with its licence and where it came from. Update this file in the same change that adds or removes a dependency or an asset.
+Everything in this repository that was not written for it, with its licence and where it came from. Update this file in the same change that adds or removes a dependency, an asset, or a model or tool that makes one.
+
+**Licence policy.** Non-commercial licences are acceptable for this project (the owner's decision, 2026-11-16). No licence is ruled out for being non-commercial. Instead, every model and tool that made something in the build is listed below with its licence or terms, and any attribution a licence requires is on the credits page (`credits.html`).
 
 ## Starter kit
 
@@ -28,7 +30,7 @@ The kit's demo splats, logo image, demo panel, example sphere and README media w
 | Peter von Hess, *The Battle of Borodino* (1843): a 16:9 picture of it, 1280 × 720 | `public/content/plates/hess/plate.jpg` | The painting is long out of copyright: it is of 1843 and its painter died in 1871. **The licence of this reproduction is not recorded.** | **Not recorded.** The owner supplied it as a screenshot; what the screenshot was taken from, and any edits made to it before that, are not documented. World Labs Atlas resized and centre-cropped it to 1280 × 720. The screenshot's file name, size and hash are in `public/content/plates/hess/depth-source.json`. |
 | The narration: a synthetic voice reading the page's text | `public/content/page.mp3`, and its timing in `public/content/page.timing.json` | Generated with ElevenLabs on a paid plan (`creator`). Its terms (https://elevenlabs.io/terms-of-use, last updated 9 October 2026) let a paid subscriber use the service commercially, and leave the rights in the output with the user. | ElevenLabs text-to-speech, a stock voice, on 2026-11-16. Voice, model, settings and levels: `docs/licences/elevenlabs.md`. |
 | Sound effects: the ambient bed, four distant guns, and the sounds of the page, the plate and the interface | `public/content/audio/*.wav`, `*.mp3` | As the narration: generated with ElevenLabs on the same paid plan, under the same terms. | ElevenLabs sound effects, from the written descriptions in `public/content/audio/sfx.json`, on 2026-11-16. Every file, with the take it came from: `docs/licences/elevenlabs.md`. |
-| The depth map for that picture | `public/content/plates/hess/depth.png`, and its provenance in `public/content/plates/hess/depth-source.json` | Model output, made for this build from the picture above. The terms the service puts on its output are not recorded here. | Estimated by World Labs Atlas (`images2PosedRGBD`) on 2026-11-15, then converted to 16-bit with `npm run depth`. The operation, the raw statistics and the range kept are in `depth-source.json`. The service was used once, while the build was made; nothing calls it while the book is read. |
+| The depth map for that picture | `public/content/plates/hess/depth.png`, and its provenance in `public/content/plates/hess/depth-source.json` | Model output, made for this build from the picture above through World Labs' developer API. Its terms (https://www.worldlabs.ai/terms-of-service, last updated 21 January 2026, as read on 2026-11-16): output from API access may be used for commercial purposes (section 3.3(d)); API users must "maintain appropriate attribution to World Labs as specified in the API documentation" (section 2.10(a)), and that documentation names no particular form; the origin of an output must not be misrepresented (section 3.7(b)(i)). The credits page names World Labs and the task beside the painting. | Estimated by World Labs Atlas (`images2PosedRGBD`) on 2026-11-15, then converted to 16-bit with `npm run depth`. The operation, the raw statistics and the range kept are in `depth-source.json`. The service was used once, while the build was made; nothing calls it while the book is read. |
 
 ## Services
 
@@ -38,6 +40,20 @@ The kit's demo splats, logo image, demo panel, example sphere and README media w
 | ElevenLabs (speech and sound-effect generation), through its CLI `@elevenlabs/cli` | Making the narration and the sound effects, while the build was made. It is never called while the book is read, and the CLI is not a dependency of the build: it is installed on the machine that runs `npm run narration` and `npm run sfx`. | https://elevenlabs.io/terms-of-use |
 
 `@vercel/blob` in the table below runs in the service only. It is not part of what a reader's browser downloads.
+
+## Models and tools that made the content
+
+A model or tool is listed here if it produced a file in the build, or changed one on the way in. None of them runs while the book is read. A hosted model comes with no licence of its own: the terms of the service that runs it govern what it makes. The software the build itself is made of is in the npm tables further down.
+
+| Model or tool | Made by | Used for | Licence or terms | Attribution it requires | Source |
+| --- | --- | --- | --- | --- | --- |
+| `eleven_multilingual_v2`, a hosted speech model | ElevenLabs | The narration | Proprietary. Used under the ElevenLabs Terms of Service (last updated 9 October 2026) on a paid plan, which allows commercial use and leaves the rights in the output with the user; see `docs/licences/elevenlabs.md`. | None: the terms have no attribution clause. The credits page says the voice is synthetic and names it. | https://elevenlabs.io/terms-of-use |
+| `eleven_text_to_sound_v2` and `eleven_text_to_sound_v3`, hosted sound-effect models | ElevenLabs | The twelve sound effects. Which model made each file is in `public/content/audio/audio.json`. | As the row above. | None. The credits page says the sounds were generated, and with what. | https://elevenlabs.io/terms-of-use |
+| `@elevenlabs/cli` 1.8.0 | ElevenLabs | Calling those models from `npm run narration` and `npm run sfx` | MIT | None: it is not distributed with the build. | https://github.com/elevenlabs/cli |
+| `images2PosedRGBD`, task version v1: a hosted model reached through World Labs' developer API, called World Labs Atlas elsewhere in this repository | World Labs Technologies, Inc. | Resizing and centre-cropping the Hess picture to 1280 × 720, and estimating its depth | Proprietary. Used under the World Labs Terms of Service (last updated 21 January 2026); the clauses that bear on the output are quoted in the depth map's row above. | Yes: "appropriate attribution to World Labs". It is on the credits page, in the line under the painting, which comes from `credit` in `public/content/plates/hess/meta.json`. | https://www.worldlabs.ai/terms-of-service |
+| FFmpeg 9.0.2, as installed on the machine that made the audio (a build with `--enable-gpl --enable-version3`), with its LAME MP3 encoder | The FFmpeg developers | Decoding, resampling, encoding and measuring the audio in `npm run narration` and `npm run sfx` | GPL version 3 or later for that build. The licence covers the program, not the files it writes. | None: it is not distributed with the build. | https://ffmpeg.org/legal.html |
+
+The `npm run depth` converter and the two audio scripts are this repository's own code.
 
 ### Placeholders
 
