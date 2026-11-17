@@ -321,6 +321,7 @@ export class Experience {
 
     presence.onChange((present) => {
       mixer.setPresent(present && !this.atFirstPage);
+      this.holdClip();
       if (present) {
         this.reanchorIfDrifted(true);
         this.release("absent");
@@ -415,8 +416,9 @@ export class Experience {
     // Nobody is watching: hold everything. A hidden session stops sending frames
     // by itself, but one under the system menu may keep going. The same goes for
     // a reader who is at the first page, with the book behind it.
-    const watched = this.presence.isPresent && !this.atFirstPage;
-    // A clip that is playing waits with everything else, and carries on after.
+    const watched = this.watched;
+    // A clip that is playing waits with everything else. The events that end and
+    // begin the watching have told it already; this only keeps the two in step.
     this.clip?.setHeld(!watched);
     if (!watched) return;
     const step = Math.min(dt, LONGEST_FRAME);
@@ -553,6 +555,21 @@ export class Experience {
     this.look?.easeTo(0, 0);
   }
 
+  /** Whether anyone is watching: the viewer is there, and in the book, not at the first page. */
+  private get watched(): boolean {
+    return this.presence.isPresent && !this.atFirstPage;
+  }
+
+  /**
+   * Make the clip wait, or let it carry on, to match whether anyone is
+   * watching. This is called from the events themselves, not left to the
+   * frame loop: when a headset comes off the frames stop, and a video would
+   * play on by itself with nobody there.
+   */
+  private holdClip(): void {
+    this.clip?.setHeld(!this.watched);
+  }
+
   /** Each frame of the walk-in: the canvas grows with the clip, and when the clip is over the plate comes back. */
   private followClip(dt: number): void {
     const relief = this.relief;
@@ -610,6 +627,8 @@ export class Experience {
         }
         this.clip?.dispose();
         this.clip = clip;
+        // It may have arrived while nobody was watching.
+        this.holdClip();
         this.plaque.setReady(true);
       },
       (err) => problems.note(`The walk-in for plate "${plate.id}" did not load, so it is not offered.`, err),
@@ -872,6 +891,7 @@ export class Experience {
     if (waiting === this.atFirstPage) return;
     this.atFirstPage = waiting;
     this.mixer.setPresent(!waiting && this.presence.isPresent);
+    this.holdClip();
     if (waiting) {
       this.hold("landing");
       this.saveProgress();
