@@ -594,7 +594,7 @@ export class ReaderControls {
       demo = experience.demo!;
     const profile = profiles[mark.actor],
       who = profiles[demo.persona].name;
-    const close = action("Close", () => this.startTask("explore"));
+    const close = action("Close", () => state.clearTask());
     const edit = mark.replies[demo.persona] !== undefined;
     const entries = Object.entries(mark.replies) as [Actor, number][];
     if (state.task === "thought") {

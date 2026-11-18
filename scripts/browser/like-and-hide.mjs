@@ -195,10 +195,29 @@ async function visit(page, side) {
   await select("Return to painting");
   await select("Friends");
   await select("Maya Chen");
+  const mayaMark = (await state()).selected;
+  const livePins = () => page.evaluate(() => window.__route.e.controls.pins.root.children
+    .filter((o) => o.name.startsWith("Mark · ") && o.visible && o.pointerEvents === "auto")
+    .map((o) => o.name).sort());
+  const friendPins = await livePins();
+  assert(friendPins.includes("Mark · " + mayaMark));
   await select("👍 Like · 2");
   await select("👍 Liked · 3");
   await select("Close");
   assert.deepEqual((await labels()).sort(), ["Friends", "Hide overlays", "Leave a mark", "Menu"]);
+  assert.deepEqual(await livePins(), friendPins, "closing a thought keeps its portrait pins available");
+  await page.evaluate(async (id) => {
+    const { aim, centre, e, press } = window.__route;
+    const pin = e.controls.root.getObjectByName("Mark · " + id);
+    await aim(centre(pin));
+    await press();
+  }, mayaMark);
+  assert.equal((await state()).task, "thought");
+  assert.equal((await state()).selected, mayaMark);
+  await select("Close");
+  await select("Friends");
+  await select("Close");
+  assert.deepEqual(await livePins(), [], "closing the Friends chooser clears its portrait pins");
   await select("Leave a mark");
   // A pinch on the placement instructions must not pass through to the paint.
   await page.evaluate(async () => {
