@@ -4,7 +4,7 @@ import { PX, Sheet, surfaceCanvas, wrap, type Choice } from "./sheet.js";
 import { circle, drawGlyph } from "./paintingTools.js";
 
 interface CommentAction extends Choice {
-  icon?: "like" | "reply" | "close";
+  icon?: "like" | "reply" | "close" | "persona";
   count?: number;
 }
 

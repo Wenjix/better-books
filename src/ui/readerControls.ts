@@ -2,7 +2,7 @@ import { Group, type Object3D } from "three";
 import type { Experience } from "../experience/experience.js";
 import type { Note } from "../content/rules.js";
 import { KINDS } from "../marks/model.js";
-import { profiles, observations, replies, type Actor } from "../social/fixtures.js";
+import { profiles, replies, type Actor } from "../social/fixtures.js";
 import type { DemoMark } from "../social/store.js";
 import { HandLesson } from "./handLesson.js";
 import { PaintingPins } from "./paintingPins.js";
@@ -119,16 +119,18 @@ export class ReaderControls {
     const painting = exposed && inside && state.task === "explore";
     const rings = exposed && inside && state.task === "learn";
     experience.notes.root.visible = rings;
-    experience.ribbon.root.visible = painting;
+    experience.ribbon.root.visible = painting && !experience.demo;
     experience.marks.root.visible = painting && !experience.demo;
-    experience.plaque.root.visible = painting || experience.inClip;
+    experience.plaque.root.visible = (painting && !experience.demo) || experience.inClip;
     experience.book.setCloseHint(painting);
     setPinchScope(
       (o) =>
         experience.watched &&
         (under(o, this.root) ||
           (exposed &&
-            (!inside || (painting && !under(o, experience.notes.root)) || (rings && under(o, experience.notes.root))))),
+            (!inside ||
+              (painting && (experience.demo ? o === experience.book.closeTarget.object : !under(o, experience.notes.root))) ||
+              (rings && under(o, experience.notes.root))))),
     );
     // The regular reader's public mark surface handles bare paint while it is visible.
     const background = inside && experience.watched && !this.readyGate &&
@@ -182,7 +184,7 @@ export class ReaderControls {
         () =>
           this.change(() => {
             this.usedMenu = true;
-            this.menu(inside && !this.readyGate ? "more" : "session");
+            this.menu("session");
           }),
         teach && !this.usedMenu,
         !this.readyGate && (experience.machine.state === "book" || experience.machine.state === "page"),
@@ -196,14 +198,22 @@ export class ReaderControls {
 
   private paintingDock(): void {
     const state = this.state;
-    const menu = () => this.change(() => this.menu("more"));
     const hide = () => this.toggleOverlays();
+    const demo = this.experience.demo;
     if (!state.menu && state.inGallery) {
-      paintingTool(this.sheet, "menu", "Menu", menu, -2.5 * toolPitch, friendsY);
-      paintingTool(this.sheet, "close", "Hide overlays", hide, 2.5 * toolPitch, friendsY, "Hide controls");
-      if (this.experience.demo?.persona === "maya")
-        paintingTool(this.sheet, "persona", "Return to You", () => this.change(() => state.leave(() => this.switchPersona("you"))),
-          0, -0.404, "Maya · Return to You");
+      if (demo?.persona === "maya") {
+        // Once the reply is posted, its primary action is on the card.
+        if (state.task !== "thread")
+          paintingTool(this.sheet, "persona", "Return to You", () => this.change(() => this.switchPersona("you")),
+            -toolPitch / 2, friendsY);
+        paintingTool(this.sheet, "close", "Hide overlays", hide, state.task === "thread" ? 0 : toolPitch / 2, friendsY, "Hide controls");
+      } else {
+        paintingTool(this.sheet, "back", "Back to tools", () => this.change(() => {
+          state.browse(null); // Park a reply with its portrait before putting Friends away.
+          this.startTask("explore");
+        }), -2.5 * toolPitch, friendsY);
+        paintingTool(this.sheet, "close", "Hide overlays", hide, 2.5 * toolPitch, friendsY, "Hide controls");
+      }
       return;
     }
     const tools: [ToolIcon, string, () => void][] = [];
@@ -212,7 +222,9 @@ export class ReaderControls {
         if (this.experience.demo) tools.push(["friends", "Friends", () => this.change(() => state.browse(null))]);
         tools.push(["add", "Leave a mark", () => this.change(() => this.beginMark())]);
       }
-      tools.push(["menu", "Menu", menu]);
+      tools.push(demo
+        ? ["menu", "Back to book", () => this.change(() => state.leave(() => this.experience.navigate("book")))]
+        : ["menu", "Menu", () => this.change(() => this.menu("more"))]);
     } else if (state.menu === "more" || state.menu === "session") {
       tools.push(["back", "Resume", () => this.change(() => this.menu(null))]);
     }
@@ -310,19 +322,11 @@ export class ReaderControls {
       case "more":
         this.panel("Painting", [
           action("Session", () => this.menu("session")),
-          ...(state.inGallery ? [
-            action("All friends", () => state.browse(null)),
-            action("Leave a mark", () => state.leave(() => this.beginMark())),
-            action("Hide friends", () => { state.browse(null); this.startTask("explore"); }),
-          ] : []),
           ...(experience.activePlate?.notes.length && state.task !== "learn"
             ? [action("Learn", () => state.leave(() => this.startTask("learn")))]
             : []),
           ...(experience.passage && state.task !== "read"
             ? [action("Read & explore", () => state.leave(() => this.startTask("read")))]
-            : []),
-          ...(experience.demo
-            ? [action("Demo preview", () => this.menu("preview"))]
             : []),
           ...(experience.clipAvailable
             ? [
@@ -347,33 +351,11 @@ export class ReaderControls {
           action("Back to book", () => state.leave(() => experience.navigate("book"))),
         ]);
         break;
-      case "preview":
-        this.panel("Demo friends · fictional profiles. Activity stays on this device.", [
-          ...(experience.demo?.persona === "you"
-            ? [action("Preview as Maya", () => state.leave(() => this.switchPersona("maya")))]
-            : [action("Return to You", () => state.leave(() => this.switchPersona("you")))]),
-          ...(experience.demo?.canReset ? [action("Reset demo activity", () => this.menu("reset"))] : []),
-          action("Back", () => this.menu("more")),
-        ]);
-        break;
-      case "reset":
-        this.panel("Remove local marks and responses and restore the demo examples?", [
-          action("Reset demo activity", () =>
-            state.leave(() => {
-              experience.demo?.reset();
-              state.resetGallery("you");
-              this.markReturn = null;
-              this.startTask("explore");
-            }),
-          ),
-          action("Cancel", () => this.menu("preview")),
-        ]);
-        break;
       case "session": {
         const machine = experience.machine;
         const reading = !this.readyGate && !machine.isTransitioning && machine.state === "page";
         this.panel("Session", [
-          ...(reading && experience.relief && !experience.book.plateMissing
+          ...(!experience.demo && reading && experience.relief && !experience.book.plateMissing
             ? [
                 action("Open painting", () => {
                   this.menu(null);
@@ -381,7 +363,7 @@ export class ReaderControls {
                 }),
               ]
             : []),
-          action("Help", () => this.menu("help")),
+          ...(!experience.demo ? [action("Help", () => this.menu("help"))] : []),
           action("Centre view", () => this.menu("centre")),
           action("Finish", () => this.menu("finish")),
           ...(experience.inClip ? [action("Return to painting", () => experience.navigate("painting"))] : []),
@@ -392,8 +374,7 @@ export class ReaderControls {
         break;
       }
       case "help":
-        this.panel("Point and pinch with either hand. In the painting, pinch an unmarked detail to show or hide tools." +
-          (experience.demo ? " Choose the people icon for Friends." : ""), [
+        this.panel("Point and pinch with either hand. In the painting, pinch an unmarked detail to show or hide tools.", [
           back,
         ]);
         break;
@@ -426,11 +407,13 @@ export class ReaderControls {
   private switchPersona(persona: "you" | "maya"): void {
     const demo = this.experience.demo!;
     const selected = demo.list(this.experience.currentPlateId).find((m) => m.id === this.state.selected);
+    if (!selected || selected.actor !== "you") return;
     demo.persona = persona;
-    this.markReturn = null;
-    this.state.browseAs(persona, persona === "you" && selected ? selected.actor : null);
-    if (persona === "you" && selected) this.state.openComment(selected);
-    this.replyPage = 0;
+    this.state.browseAs(persona, selected.actor);
+    this.state.openComment(selected);
+    const mayaReply = Object.keys(selected.replies).indexOf("maya");
+    this.replyPage = Math.max(0, mayaReply);
+    if (persona === "you" && mayaReply >= 0) this.state.task = "thread";
   }
   private beginMark(): void {
     const { state, experience } = this;
@@ -501,45 +484,25 @@ export class ReaderControls {
         this.sheet.tile({ label: "Point at a painted detail and pinch to place your mark." }, 0, 0.27, 0.64, 0.17);
         this.row(rows[2], [cancel]);
         break;
-      case "phrase":
+      case "phrase": {
         this.row(0.263, [spot, cancel]);
-        for (let i = 0; i < KINDS.length; i += 2) {
+        const phrases = demo ? KINDS.slice(0, 2) : KINDS;
+        for (let i = 0; i < phrases.length; i += 2) {
           this.row(
             rows[i / 2],
-            KINDS.slice(i, i + 2).map((label, n) =>
+            phrases.slice(i, i + 2).map((label, n) =>
               action(label, () => {
                 state.phrase = i + n;
-                state.task = demo ? "observation" : "review";
+                state.task = "review";
               }),
             ),
           );
         }
         break;
-      case "observation":
-        this.panel(KINDS[state.phrase] + " · Add an observation?", [
-          ...observations.map((label, i) =>
-            action(label, () => {
-              state.observation = i;
-              state.task = "review";
-            }),
-          ),
-          action("Skip", () => {
-            state.observation = null;
-            state.task = "review";
-          }),
-          spot,
-          cancel,
-        ]);
-        break;
+      }
       case "review":
         this.panel(
-          [
-            profiles[demo?.persona ?? "you"].name + " → " + destination,
-            KINDS[state.phrase],
-            state.observation === null ? "" : observations[state.observation],
-          ]
-            .filter(Boolean)
-            .join("\n"),
+          profiles[demo?.persona ?? "you"].name + " → " + destination + "\n" + KINDS[state.phrase],
           [
             action(demo ? "Share with demo friends" : "Share mark", () => {
               if (!state.spot) return;
@@ -549,7 +512,7 @@ export class ReaderControls {
                   plate: experience.currentPlateId,
                   ...state.spot,
                   phrase: state.phrase,
-                  observation: state.observation,
+                  observation: null,
                 });
                 if (!shared) {
                   state.task = "limit";
@@ -579,7 +542,8 @@ export class ReaderControls {
 
   private gallery(marks: DemoMark[]): void {
     const state = this.state;
-    const visible = state.filter ? marks.filter((m) => m.actor === state.filter) : marks;
+    const preview = this.experience.demo!.persona === "maya";
+    const visible = marks.filter((m) => preview ? m.id === state.selected : !state.filter || m.actor === state.filter);
     const selected = visible.find((m) => m.id === state.selected);
     const open = (mark: DemoMark) => {
       state.openComment(mark);
@@ -590,23 +554,24 @@ export class ReaderControls {
     const ordered = selected ? [selected, ...visible.filter((m) => m !== selected)] : visible;
     const places = !!state.filter && !selected;
     const pose = this.pins.draw(this.sheet, ordered, state.selected, places, (m) => this.change(() => open(m)));
-    (Object.keys(profiles) as Actor[]).forEach((actor, index) => {
-      friendButton(this.sheet, actor, index, marks.filter((m) => m.actor === actor).length, state.filter === actor, () =>
-        this.change(() => {
-          this.replyPage = 0;
-          this.pages.delete("spots");
-          if (state.filter === actor) state.browse(null);
-          else state.chooseFriend(actor, marks);
-        }),
-      );
-    });
+    if (!preview) {
+      (Object.keys(profiles) as Actor[]).forEach((actor, index) => {
+        friendButton(this.sheet, actor, index, marks.filter((m) => m.actor === actor).length, state.filter === actor, () =>
+          this.change(() => {
+            this.replyPage = 0;
+            this.pages.delete("spots");
+            if (state.filter === actor) state.browse(null);
+            else state.chooseFriend(actor, marks);
+          }),
+        );
+      });
+    }
     if (selected && pose) {
       const content = this.conversation(selected);
       content.actions = content.actions.map((row) => row.map((c) => ({ ...c, run: c.run && (() => this.change(c.run!)) })));
       drawCommentCard(this.sheet, pose, content);
       return;
     }
-    const all = action("All friends", () => state.browse(null));
     if (!state.filter) return;
     if (visible.length) {
       const directions = visible.map(({u, v}) => {
@@ -622,15 +587,13 @@ export class ReaderControls {
         const label = directions.filter((name) => name === place).length > 1 ? place + " " + number : place;
         return action(label, () => open(m));
       });
-      const more = visible.length > 3
-        ? action("More places", () => this.pages.set("spots", (page + 1) % Math.ceil(visible.length / 3)))
-        : all;
-      this.placeChoices([...spots, more]);
+      if (visible.length > 3)
+        spots.push(action("More places", () => this.pages.set("spots", (page + 1) % Math.ceil(visible.length / 3))));
+      this.placeChoices(spots);
     } else {
       this.placeChoices([
         { label: "No comments here" },
         ...(state.filter === this.experience.demo!.persona ? [action("Leave a mark", () => this.beginMark())] : []),
-        all,
       ]);
     }
   }
@@ -646,6 +609,8 @@ export class ReaderControls {
     const state = this.state, demo = this.experience.demo!;
     const author = profiles[mark.actor].name;
     const first = author.split(" ")[0];
+    const preview = demo.persona === "maya";
+    const own = mark.actor === demo.persona;
     const ownReply = mark.replies[demo.persona];
     const entries = Object.entries(mark.replies) as [Actor, number][];
     const close = action("Close", () => state.browse(state.filter));
@@ -658,11 +623,11 @@ export class ReaderControls {
       const cancel = action("Cancel", () => state.leave(() => state.openComment(mark)));
       if (state.reply === null) {
         const choices = replies.map((text, i) => action(text, () => { state.reply = i; }));
-        return { title: "Reply to " + first, actions: [[choices[0], choices[1]], [choices[2], cancel]] };
+        return { title: preview ? "Reply as Maya" : "Reply to " + first, actions: [[choices[0], choices[1]], [choices[2], cancel]] };
       }
       const sentence = state.reply;
       return {
-        title: "Your draft to " + first,
+        title: preview ? "Maya’s draft to You" : "Your draft to " + first,
         text: replies[sentence],
         actions: [[action("Post reply", () => {
           demo.post(mark.id, sentence);
@@ -675,11 +640,14 @@ export class ReaderControls {
     if (state.task === "thread") {
       const entry = entries[this.replyPage] ?? entries[0];
       const next = action("Next reply", () => { this.replyPage = (this.replyPage + 1) % entries.length; });
+      const actions = preview ? [action("Return to You", () => this.switchPersona("you")), compose]
+        : [own ? action("Back to book", () => this.experience.navigate("book")) : compose, back];
+      if (entries.length > 1) actions.push(next);
       return {
         title: entry ? profiles[entry[0]].name + " · Reply" : author,
         text: entry ? replies[entry[1]] : "No replies yet.",
-        credit: "On " + first + "’s comment",
-        actions: [[compose, ...(entries.length > 1 ? [next] : []), back]],
+        credit: mark.actor === "you" ? "On the mark you shared" : "On " + first + "’s comment",
+        actions: [actions],
       };
     }
     const liked = mark.likes.includes(demo.persona);
@@ -688,13 +656,16 @@ export class ReaderControls {
       this.replyPage = 0;
       state.task = "thread";
     });
+    const actions: CommentContent["actions"][number] = [];
+    if (own) actions.push({ ...action("Preview as Maya", () => this.switchPersona("maya")), icon: entries.length ? "persona" : undefined });
+    else actions.push({ ...like, icon: "like", count: mark.likes.length });
+    if (entries.length || !own) actions.push({ ...(entries.length ? thread : compose), icon: "reply", count: entries.length || undefined });
+    if (!preview) actions.push({ ...close, icon: "close" });
     return {
-      title: author,
+      title: preview ? "You · Viewing as Maya" : own ? "Your comment" : author,
       text: mark.text,
       credit: mark.likes.length ? "Liked by " + mark.likes.map((a) => profiles[a].name.split(" ")[0]).join(", ") : undefined,
-      actions: [[{ ...like, icon: "like", count: mark.likes.length },
-        { ...(entries.length ? thread : compose), icon: "reply", count: entries.length || undefined },
-        { ...close, icon: "close" }]],
+      actions: [actions],
     };
   }
 }

@@ -34,6 +34,7 @@ async function visit(page, side) {
   );
   await page.click("#demo-entry");
   await page.waitForFunction(() => window.__plate?.experience.demo);
+  assert.equal(await page.locator("#demo-reset").isVisible(), false);
   assert.equal(await page.evaluate(() => window.IWER_DEVICE.primaryInputMode), "hand", "fresh emulator input mode");
   await page.evaluate((side) => {
     const d = window.IWER_DEVICE,
@@ -189,36 +190,28 @@ async function visit(page, side) {
   });
   assert(summon.hover && summon.width === summon.height && summon.width >= 0.1 && summon.width <= 0.13);
   assert.equal(summon.menu, "session");
-  assert(!(await labels()).includes("Back to book"));
+  assert.deepEqual((await labels()).sort(), ["Centre view", "Finish", "Resume"]);
   await select("Resume");
   await select("Open painting");
   await machine("inside");
   assert.deepEqual(await labels(), ["Painting tools"]);
   await pinchPaint();
-  assert.deepEqual((await labels()).sort(), ["Friends", "Hide overlays", "Leave a mark", "Menu"]);
+  assert.deepEqual((await labels()).sort(), ["Back to book", "Friends", "Hide overlays", "Leave a mark"]);
+  assert(await page.evaluate(() => {
+    const e = window.__route.e;
+    return !e.plaque.root.visible && !e.ribbon.root.visible;
+  }));
   await pinchPaint();
   assert.deepEqual(await labels(), ["Painting tools"]);
   await select("Painting tools");
-  await select("Menu");
-  await select("Demo preview");
-  assert(!(await labels()).includes("Reset demo activity"));
-  await select("Back");
-  await select("Learn");
-  await select("The painting");
-  await select("Hide overlays");
-  assert((await state()).hidden, "note hide");
-  await select("Show overlays");
-  await select("Close");
-  await select("Menu");
-  await select("Read & explore");
-  assert(!(await labels()).includes("Previous"));
-  await select("Next");
-  await select("Return to painting");
   await select("Friends");
-  assert.deepEqual((await labels()).sort(), ["Hide overlays", "Leo Martin", "Maya Chen", "Menu", "Nia Brooks", "You"]);
+  assert.deepEqual((await labels()).sort(), ["Back to tools", "Hide overlays", "Leo Martin", "Maya Chen", "Nia Brooks", "You"]);
   await select("You");
-  assert((await labels()).includes("Leave a mark"));
-  await select("All friends");
+  await select("Leave a mark");
+  await select("Cancel");
+  await select("Discard draft and continue");
+  assert.deepEqual([(await state()).filter, (await state()).selected], ["you", ""]);
+  await select("You");
   await select("Maya Chen");
   const mayaMark = (await state()).selected;
   const livePins = () => page.evaluate(() => window.__route.e.controls.pins.root.children
@@ -235,11 +228,7 @@ async function visit(page, side) {
   assert.deepEqual(await livePins(), ["Mark · " + mayaMark]);
   await select("Like 2");
   await select("Liked 3");
-  await select("Menu");
-  await select("Leave a mark");
-  await select("Cancel");
-  await select("Discard draft and continue");
-  assert.deepEqual([(await state()).filter, (await state()).selected], ["maya", mayaMark]);
+  assert(!(await labels()).includes("Preview as Maya"));
   await select("Leo Martin");
   assert.equal((await state()).task, "friends");
   assert.deepEqual(await livePins(), ["Mark · hess-leo", "Mark · leo-ridge"]);
@@ -263,14 +252,13 @@ async function visit(page, side) {
   await select("Cancel");
   await select("Discard draft and continue");
   await select("Close");
-  await select("All friends");
+  await select("Leo Martin");
   assert.equal((await livePins()).length, 4);
   await choosePortrait(mayaMark);
   assert.equal((await state()).task, "thought");
   assert.equal((await state()).selected, mayaMark);
   await select("Close");
-  await select("Menu");
-  await select("Hide friends");
+  await select("Back to tools");
   assert.deepEqual(await livePins(), [], "closing the Friends chooser clears its portrait pins");
   await select("Leave a mark");
   // A pinch on the placement instructions must not pass through to the paint.
@@ -287,8 +275,9 @@ async function visit(page, side) {
     await press();
   });
   assert((await state()).task === "phrase", "no placement");
+  assert(!(await labels()).includes("Beautiful"));
   await select("This stayed with me");
-  await select("Skip");
+  assert.equal((await state()).task, "review");
   await select("Hide overlays");
   const hidden = await page.evaluate(() => {
     const live = [];
@@ -304,25 +293,31 @@ async function visit(page, side) {
   await page.waitForTimeout(300);
   await select("Show overlays");
   assert((await state()).task === "review", "lost draft");
-  await select("Menu");
   await select("Back to book");
   await select("Keep editing");
+  // A returning presenter may already have left another mark on this plate.
+  if (side === "right") await page.evaluate(() => window.__route.e.demo.share({
+    id: "earlier-mark", plate: "hess", u: 0.28, v: 0.68, phrase: 4, observation: 1,
+  }));
   await select("Share with demo friends");
-  const mark = await page.evaluate(() => window.__route.e.demo.own("hess")[0]);
+  const mark = await page.evaluate(() => {
+    const e = window.__route.e;
+    return e.demo.own("hess").find((m) => m.id === e.controls.state.selected);
+  });
   assert(Math.abs(mark.u - 0.73) < 0.025 && Math.abs(mark.v - 0.36) < 0.025, "anchor " + JSON.stringify(mark));
-  await select("Menu");
-  await select("Demo preview");
-  assert((await labels()).includes("Reset demo activity"));
+  assert(!(await labels()).some((label) => /Like \d|^Reply$|Reset/.test(label)));
   await select("Preview as Maya");
-  await select("Menu");
-  await select("Demo preview");
-  assert.deepEqual((await labels()).sort(), ["Back", "Hide overlays", "Reset demo activity", "Return to You"]);
-  await select("Back");
-  await select("Resume");
-  await select("You");
+  assert.deepEqual((await labels()).sort(), ["Hide overlays", "Like 0", "Reply", "Return to You"]);
+  assert.deepEqual(await livePins(), ["Mark · " + mark.id]);
   await select("Like 0");
   await select("Reply");
   await select("I noticed that too.");
+  if (side === "right") {
+    await select("Return to You");
+    assert.equal((await state()).task, "thought");
+    await select("Preview as Maya");
+    assert.deepEqual([(await state()).selected, (await state()).reply], [mark.id, 0]);
+  }
   const recovered = await page.evaluate(async (side) => {
     const { e, d, wait } = window.__route,
       hand = d.hands[side];
@@ -342,34 +337,12 @@ async function visit(page, side) {
   await select("That changes how I see it.");
   await select("Post reply");
   await select("Return to You");
-  await select("1 reply");
+  assert.deepEqual([(await state()).selected, (await state()).task], [mark.id, "thread"]);
+  assert(!(await labels()).includes("Edit reply"));
   const reply = await page.evaluate(() => window.__route.surfaces().map((o) => o.name).join(" "));
   assert(reply.includes("Maya Chen") && reply.includes("That changes how I see it."), "missing response " + reply);
   await select("Back");
-  await select("Close");
-  await select("All friends");
-  await select("Menu");
-  await select("Hide friends");
-  await select("Menu");
-  await select("World preview · 10 seconds");
-  await machine("walkin");
-  await select("Menu");
-  const held = await page.evaluate(() => {
-    const r = window.__route,
-      e = r.e;
-    const a = e.clip.video.paused;
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
-    document.dispatchEvent(new Event("visibilitychange"));
-    delete document.hidden;
-    document.dispatchEvent(new Event("visibilitychange"));
-    return a && e.clip.video.paused;
-  });
-  assert(held, "menu/absence hold");
-  await select("Resume");
-  await select("Return to painting");
-  await machine("inside");
-  if ((await labels()).includes("Painting tools")) await pinchPaint();
-  await select("Menu");
+  await select("1 reply");
   await select("Back to book");
   await machine("page");
   await select("Menu");
@@ -391,24 +364,21 @@ async function visit(page, side) {
   });
   await machine("inside");
   await pinchPaint();
-  await select("Menu");
   await select("Back to book");
   await machine("page");
   await select("Menu");
-  await select("Help");
-  await select("Back");
   await select("Centre view");
   await select("Centre view");
   await page.evaluate(() => window.__plate.world.exitXR());
   await page.waitForFunction(() => !document.querySelector("#landing").hidden);
   await page.reload();
   await page.waitForFunction(() => window.__plate?.experience.demo);
-  const result = await page.evaluate(() => ({
+  const result = await page.evaluate((id) => ({
     persona: window.__plate.experience.demo.persona,
-    mark: window.__plate.experience.demo.own("hess")[0],
+    mark: window.__plate.experience.demo.own("hess").find((m) => m.id === id),
     publicProgress: localStorage.getItem("borodino-plate-progress"),
     publicMarks: localStorage.getItem("borodino-plate"),
-  }));
+  }), mark.id);
   assert(result.persona === "you" && result.mark.replies.maya === 2 && result.mark.likes.join() === "maya", "reload");
   assert(result.publicMarks === sentinel && result.publicProgress === "public progress", "public storage changed");
   for (const label of ["Credits", "Privacy"]) {
@@ -418,9 +388,45 @@ async function visit(page, side) {
     await page.waitForFunction(() => window.__plate?.experience.demo);
     assert.equal(await page.textContent("#enter"), "Continue");
   }
+  await page.locator("#demo-reset summary").click();
+  assert(await page.evaluate(() => window.__plate.experience.demo.canReset));
+  await page.click("#confirm-demo-reset");
+  assert.equal(await page.locator("#demo-reset").isVisible(), false);
+  assert.equal(await page.textContent("#enter"), "Continue");
+  assert.equal(await page.evaluate(() => window.__plate.experience.demo.own("hess").length), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem("borodino-plate")), sentinel);
   assert.deepEqual(errors, []);
   assert(requests.length === 0, requests.join("\n"));
-  return { mark: result.mark, requests, held, finished: true };
+  return { mark: result.mark, requests, finished: true };
+}
+
+// The study board and the Quest panels share these surfaces and transitions.
+async function study(page) {
+  await page.goto(origin + "/studies/hands-first/index.html");
+  const scene = page.locator("#scene");
+  const card = scene.locator(".annotation");
+  const press = (name, area = scene) => area.getByRole("button", { name, exact: true }).click();
+  await press("Open the illustrated plate");
+  await press("Painting tools");
+  await press("Friends");
+  await press("Maya Chen, 1 comment");
+  assert.match(await card.innerText(), /people at the edge/);
+  await press("Back to tools");
+  await press("Leave a mark");
+  await press("Use centre");
+  await press("This stayed with me");
+  await press("Share with demo friends");
+  await press("Preview as Maya", card);
+  await press("Like 0", card);
+  await press("Reply", card);
+  await press("I noticed that too.", card);
+  await press("Post reply", card);
+  await press("Return to You", card);
+  assert.match(await card.innerText(), /Maya Chen · Reply/);
+  assert.match(await card.innerText(), /I noticed that too/);
+  assert.equal(await card.getByRole("button", { name: "Edit reply" }).count(), 0);
+  await press("Back to book", card);
+  assert(await scene.getByRole("button", { name: "Open the illustrated plate" }).isVisible());
 }
 
 const playwright = await import(process.argv[2] ? pathToFileURL(resolve(process.argv[2])).href : "playwright");
@@ -441,6 +447,8 @@ try {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
   try {
     console.log("Recovery", await recovery(await context.newPage(), origin));
+    await study(await context.newPage());
+    console.log("Study completed through Maya’s reply and the return to the book.");
   } finally {
     await context.close();
   }

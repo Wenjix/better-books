@@ -1076,7 +1076,7 @@ export class Experience {
     }
     this.notes.setPlate(this.relief, plate.notes);
     this.marks.setPlate(this.demo ? null : this.relief, this.demo ? null : plate.id);
-    this.ribbon.setLink(plate.link);
+    this.ribbon.setLink(this.demo ? null : plate.link);
     this.plaque.setWords(this.options.walkin && plate.walkin ? plate.walkin : null);
     this.noteVisit(plate);
   }
@@ -1122,7 +1122,7 @@ export class Experience {
 
     // Fetch and decode, in the background, every plate the reader can go to from here:
     // the one the ribbon leads to, and the book's own, which a close returns to.
-    const link = plate.link;
+    const link = this.demo ? null : plate.link;
     this.cache.keep([plate.id, this.bookPlateId, ...(link ? [link.to] : [])]);
     if (link) {
       this.cache.prepare(link.to).then(

@@ -55,7 +55,7 @@ Each unit delivers a usable slice and records its relevant automated/emulator ev
 
 **Primary files:** `src/experience/overlays.ts`, experience, `src/notes/notes.ts`, `src/notes/placement.ts`, `src/marks/layer.ts`, `src/marks/pickerList.ts`; proposed `src/ui/paintingDock.ts` and `src/ui/overlayState.ts`.
 
-**Prove:** Hide → tracking loss → Show restores the task; hidden objects do not receive rays; Close does not place a mark; all six mark phrases fit without reducing readable type; low-hand rays reach Menu/Show/Close without hitting the book.
+**Prove:** Hide → tracking loss → Show restores the task; hidden objects do not receive rays; Close does not place a mark; the full reader’s six mark phrases and the demo’s two choices fit at readable type; low-hand rays reach Menu/Show/Close without hitting the book.
 
 ### 3. Local social data and the complete response loop
 
@@ -65,7 +65,7 @@ Each unit delivers a usable slice and records its relevant automated/emulator ev
 - Select demo mode before constructing any anonymous client or issuing margin-count, list or retry requests. Proposed entry: `?social=demo`. Use a separate demo progress/storage namespace; preserve public-mode behaviour and real device identity.
 - Add the thought card, forward friend/mark chooser, single-level thread and sentence composer. Keep only one panel active; any long list gets explicit Next/Previous.
 - Place new marks using the existing painting projection/anchor math. Phrase selection previews; final Share commits once. Preserve the three-own-marks limit and make every posted mark findable.
-- Add labelled Preview as Maya / Return to You under Demo preview. Responses only result from explicit actions. Returning/reloading defaults persona to You and restores committed local activity.
+- Place Preview as Maya on a shared personal mark and Return to You beside the active preview. Responses only result from explicit actions. Returning/reloading defaults persona to You and restores committed local activity.
 - Provide storage-failure messaging and a separately confirmed Reset demo activity action. Start again resets reading progress only.
 - Copy the selected generated portrait asset into runtime assets with its provenance/credit record. Fall back to readable initials if it fails. No Facebook logo or login dependency.
 

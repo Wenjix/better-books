@@ -9,17 +9,15 @@ export async function recovery(page, origin = "https://localhost:8081") {
   );
   await page.waitForFunction(() => window.__plate?.experience.relief);
   await page.click("#enter");
-  await page.evaluate(() => {
-    window.__testClickPoint = (label) => {
+  async function pick(label) {
+    const point = await page.evaluate((label) => {
       const { world, experience: e } = window.__plate;
       const o = e.controls.sheet.root.children.find((o) => o.name === label && o.pointerEvents === "auto");
       if (!o) throw Error("Missing " + label + " among " + e.controls.sheet.root.children.map((o) => o.name));
       const p = o.getWorldPosition(world.camera.position.clone()).project(world.camera);
       return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2];
-    };
-  });
-  async function pick(label) {
-    await page.mouse.click(...(await page.evaluate((label) => window.__testClickPoint(label), label)));
+    }, label);
+    await page.mouse.click(...point);
     await page.waitForTimeout(80);
   }
   await pick("Open painting");
@@ -69,7 +67,7 @@ export async function recovery(page, origin = "https://localhost:8081") {
     return { state: e.machine.state, saved: e.progress(), mark: e.demo.own("hess")[0]?.id };
   });
   assert.deepEqual(reset, { state: "book", saved: null, mark: kept });
-  const clipURL = origin + "/?social=demo&mode=desktop&state=inside&walkin=1";
+  const clipURL = origin + "/?mode=desktop&state=inside&walkin=1";
   await page.goto(clipURL);
   await page.waitForFunction(() => window.__plate?.experience.clipAvailable);
   await page.click("#enter");
@@ -84,6 +82,39 @@ export async function recovery(page, origin = "https://localhost:8081") {
         e.relief.smooth === 0
       );
     });
+  // Education and the optional film remain reachable in the full reader.
+  await pick("Painting tools");
+  await pick("Menu");
+  await pick("Learn");
+  await pick("The painting");
+  await pick("Hide overlays");
+  await pick("Show overlays");
+  await pick("Close");
+  await pick("Menu");
+  await pick("Read & explore");
+  await pick("Next");
+  await pick("Return to painting");
+  await pick("Menu");
+  await pick("Session");
+  await pick("Help");
+  await pick("Back");
+  await pick("Resume");
+  await pick("Menu");
+  await pick("World preview · 10 seconds");
+  await page.waitForFunction(() => window.__plate.experience.machine.state === "walkin");
+  await pick("Menu");
+  assert(await page.evaluate(() => {
+    const e = window.__plate.experience;
+    const paused = e.clip.video.paused;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+    return paused && e.clip.video.paused;
+  }), "menu/absence hold");
+  await pick("Resume");
+  await pick("Return to painting");
+  await inside();
   // Request return on the same task that starts entry.
   await page.evaluate(() => {
     const e = window.__plate.experience;
@@ -119,7 +150,7 @@ export async function recovery(page, origin = "https://localhost:8081") {
       };
     });
     await disabledStorage.route("**/content/demo/profiles.webp", (r) => r.abort());
-    await disabledStorage.goto(clipURL + "&fail=walkin");
+    await disabledStorage.goto(clipURL + "&social=demo&fail=walkin");
     await disabledStorage.waitForFunction(() => window.__plate?.experience.machine.state === "inside");
     await disabledStorage.click("#enter");
     const fallback = await disabledStorage.evaluate(() => {

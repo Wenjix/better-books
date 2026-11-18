@@ -10,12 +10,11 @@ export type Task =
   | "spot"
   | "phrase"
   | "review"
-  | "observation"
   | "learn"
   | "note"
   | "read"
   | "limit";
-export type Menu = "more" | "session" | "help" | "centre" | "finish" | "preview" | "reset" | "discard";
+export type Menu = "more" | "session" | "help" | "centre" | "finish" | "discard";
 
 /** A menu covers the current task. Hide changes neither layer. */
 export class OverlayState {
@@ -26,7 +25,6 @@ export class OverlayState {
   selected = "";
   spot: { u: number; v: number } | null = null;
   phrase = 0;
-  observation: number | null = null;
   reply: number | null = null;
   private replyDrafts = new Map<string, number | null>();
   private viewer: Actor = "you";
@@ -34,7 +32,7 @@ export class OverlayState {
   private suspendedMenu: Menu | null = null;
 
   get drafting(): boolean {
-    return ["spot", "phrase", "observation", "review", "reply"].includes(this.task);
+    return ["spot", "phrase", "review", "reply"].includes(this.task);
   }
   get held(): boolean {
     return this.task !== "explore" || this.menu !== null;
@@ -105,7 +103,6 @@ export class OverlayState {
     this.task = "explore";
     this.spot = null;
     this.reply = null;
-    this.observation = null;
     this.pending = undefined;
   }
 }

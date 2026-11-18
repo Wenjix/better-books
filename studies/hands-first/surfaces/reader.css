@@ -145,7 +145,7 @@
 }
 [data-native] .tool-glyph { background-image: url("painting-tools.png"); }
 .g-friends { --glyph: 12.5%; }.g-add { --glyph: 25%; }.g-menu { --glyph: 37.5%; }.g-close { --glyph: 50%; }
-.g-like { --glyph: 87.5%; }.g-reply { --glyph: 100%; }
+.g-back { --glyph: 62.5%; }.g-persona { --glyph: 75%; }.g-like { --glyph: 87.5%; }.g-reply { --glyph: 100%; }
 .icon-rail .target:is(:hover,:focus-visible) { box-shadow: none; }
 .icon-rail .target:is(:hover,:focus-visible) .tool-disc { background: #ffe2a0; }
 .icon-rail .target:is(:hover,:focus-visible,[aria-pressed=true]) .face { border-color: #ffdc94; }

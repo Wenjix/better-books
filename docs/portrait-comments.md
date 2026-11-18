@@ -1,6 +1,6 @@
 # Portrait comments on the painting
 
-The painting opens with a small three-dot control below the reader’s sightline. Point at an empty patch and pinch once to reveal four icons. The two people open Friends, the speech bubble with a plus starts a mark, the open book opens the menu, and the cross puts the tools away. Pointing at an icon reveals its name.
+The painting opens with a small three-dot control below the reader’s sightline. Pinch an empty patch to reveal four icons. The two people open Friends, the speech bubble with a plus starts a mark, the open book returns to the illustrated page, and the cross puts the tools away. Pointing at an icon reveals its name.
 
 ![The four painting tools as seen in the running reader.](../output/painting-tools.jpg)
 
@@ -15,10 +15,12 @@ With Friends open, a portrait on the painting shows who spoke and which detail t
 | Open the plate | Pinch the mounted print on the right page, or choose **Open painting**. | The illustration lifts from the spread. The small **•••** marks where the tools open. |
 | Open Friends | Pinch empty paint or **•••**, then pinch the two people. | Faces appear at the marked details. The lower row shows four friends. Point at a face to see its name and comment count. |
 | Find someone | Point at Maya on the rail and pinch once. Release and pinch Leo. | Maya’s single comment opens immediately. Leo’s two portraits and the named choices **Centre** and **Upper right** replace it. Pinch Leo again to see everyone. |
-| Read a detail | Pinch either Leo portrait or its location name. | One angled card opens with the author, words, likes and actions. A line connects its edge to the selected face. **Close** restores the current filter. **All friends** restores everyone. |
+| Read a detail | Pinch either Leo portrait or its location name. | One angled card opens with the author, words, likes and actions. A line connects its edge to the selected face. **Close** restores the current filter. Pinching Leo on the rail again shows everyone. |
 | Respond | Pinch **Like**, or choose **Reply**, a sentence and **Post reply**. | Like toggles for that comment. The reader sees the reply addressed to its author before posting. A posted reply can be reopened and edited. |
 | Switch mid-reply | Pinch another friend, then return to the original comment. Or pinch empty paint to hide the conversation and pinch again to restore it. | The unfinished sentence returns on its own card. |
-| Leave a comment | Choose **Leave a mark**, pinch a detail, choose a phrase, review and share. | The draft ring gives way to the author’s portrait. **Preview as Maya** lets the reader respond to their own saved spot from another local profile. |
+| Leave a comment | Choose **Back to tools → Leave a mark**, pinch a detail, choose **Look here** or **This stayed with me**, then share. | The draft ring gives way to your portrait and your comment. |
+| See the other side | Choose **Preview as Maya** on your comment, like it, choose a reply and post. | The card stays at the same detail. **Return to You** opens Maya’s posted reply. |
+| Finish | Choose **Back to book** on Maya’s reply, then **Menu → Finish** at the book. The open-book icon in the painting tools also returns to the page. | The landing page can continue the visit, start again at the book, or restore the demo examples. |
 
 The headset gesture throughout is an ordinary hand-ray selection. A fresh press selects the highlighted target, and release rearms the next selection. Desktop uses a click or tap on the same target.
 

@@ -27,12 +27,16 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 18px;
   padding: 24px;
+  overflow-y: auto;
   box-sizing: border-box;
   text-align: center;
   background: #000;
+}
+#landing > * {
+  flex-shrink: 0;
 }
 #landing h1 {
   margin: 0;
@@ -52,6 +56,15 @@ button:focus-visible {
   gap: 14px;
   justify-content: center;
   margin-top: 10px;
+}
+#demo-reset {
+  max-width: 32ch;
+  font-size: 16px;
+  line-height: 1.4;
+}
+#demo-reset summary {
+  cursor: pointer;
+  padding: 8px;
 }
 #landing button {
   padding: 13px 34px;

@@ -77,9 +77,21 @@ async function boot(): Promise<void> {
   const demo = new URLSearchParams(location.search).get("social") === "demo" ? new DemoSocialStore(browserStorage()) : undefined;
   const progress = new ProgressStore(browserStorage(), demo ? DEMO_PROGRESS : undefined);
   const demoLink = document.querySelector<HTMLAnchorElement>("#demo-entry")!;
+  const resetDemo = document.querySelector<HTMLDetailsElement>("#demo-reset")!;
+  const refreshDemoReset = () => {
+    resetDemo.hidden = !demo?.canReset;
+    resetDemo.open = false;
+  };
   if (demo) {
     demoLink.hidden = true;
-    document.querySelector(".line")!.textContent = "Fictional friends. Pinch an empty spot on the painting to open its tools.";
+    document.querySelector(".line")!.textContent = "Open the illustrated page. Pinch empty paint to find comments from fictional friends.";
+    refreshDemoReset();
+    document.querySelector("#confirm-demo-reset")!.addEventListener("click", () => {
+      demo.reset();
+      refreshDemoReset();
+      landing.say(demo.status || "Demo examples restored.");
+      document.getElementById("enter")?.focus();
+    });
   } else {
     const url = new URL(location.href);
     url.searchParams.set("social","demo");
@@ -92,12 +104,12 @@ async function boot(): Promise<void> {
     [experience, headset] = await Promise.all([
       Experience.create(world, stage, look, {
         plateId: debug.plate,
-        onFinish: () => { landing.setResume(experience.progress() !== null); landing.show(); },
+        onFinish: () => { landing.setResume(experience.progress() !== null); refreshDemoReset(); landing.show(); },
         progress,
         demo,
         seat,
         // Off for readers until the build says otherwise; on for one visit from the address, to judge it.
-        walkin: FEATURE_WALKIN || debug.walkin || debug.state === "walkin",
+        walkin: debug.state === "walkin" || (!demo && (FEATURE_WALKIN || debug.walkin)),
         loop: debug.loop,
       }),
       headsetOnOffer(),
@@ -170,6 +182,7 @@ async function boot(): Promise<void> {
     if (visibility === VisibilityState.NonImmersive) {
       // Before the first entry the offer is what was saved last time; after it, wherever this visit has got to.
       landing.setResume(entered ? experience.progress() !== null : saved !== null && !resumed);
+      refreshDemoReset();
       landing.show();
       experience.setAtFirstPage(true);
     } else {

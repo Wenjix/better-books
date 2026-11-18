@@ -2,9 +2,17 @@
 
 An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
 
-A pinch turns the page and starts the reading. Pinch the illustration on the right page or the **Open painting** button above it. The small hand icon opens **Menu**, which offers Learn, Read & explore, the next available painting and the return to the book. **Leave a mark** lets you choose a painted detail and review a phrase before sharing it. Wind, distant guns and interface sounds play through one mixer. Hess uses a user-supplied painting image and an Atlas depth map. The voice and sounds were generated with ElevenLabs. The second plate still uses placeholder artwork and depth.
+A pinch turns the page and starts the reading. Pinch the illustration on the right page or the **Open painting** button above it. In the full reader, the hand icon opens the book menu. The painting menu offers Learn, Read & explore, the next available painting and the return to the book. **Leave a mark** lets you choose a painted detail and review a phrase before sharing it. Wind, distant guns and interface sounds play through one mixer. Hess uses a user-supplied painting image and an Atlas depth map. The voice and sounds were generated with ElevenLabs. The second plate still uses placeholder artwork and depth.
 
-For the local social experience, select **Like & hide demo** on the landing page. Open the tipped-in painting. Point at an empty patch of paint and pinch once, or select the small **•••** below. The two-person icon opens **Friends**. Select Maya’s portrait to read her comment, or Leo’s to find his two places. A heart and reply arrow sit on the comment. Pinch the background again to put everything away. Use **Menu → Demo preview → Preview as Maya** to respond to a mark you left as You. Activity and reading progress stay on this device. [Design and implementation plan](docs/portrait-comments.md) · [Headset check](docs/headset-check.md)
+For a presentation, open **Like & hide demo** on the landing page or bookmark `?social=demo`. Start at the book and use the same point-and-pinch throughout.
+
+1. Turn the page and open the Borodino illustration. Pinch empty paint or **•••**, then choose **Friends**.
+2. Pinch **Maya** to open her comment. Pinch **Leo** and choose **Upper right** to see how two comments can belong to different details.
+3. Choose **Back to tools → Leave a mark**. Pinch a detail, choose a phrase and **Share with demo friends**.
+4. On the mark you just shared, choose **Preview as Maya**. Like it, choose a reply and post it. **Return to You** shows Maya’s words at the same spot.
+5. Choose **Back to book** on Maya’s reply, then **Menu → Finish**. On the landing page, **Start again** restarts the book. **Reset demo activity** lets the presenter restore the fictional examples between audiences.
+
+Activity and reading progress stay on this device. [Portrait comment design](docs/portrait-comments.md) · [Headset check](docs/headset-check.md)
 
 ## Run it
 
@@ -297,13 +305,13 @@ Notes, marks, the ribbon, the sealed count and the positions the guns sound from
 
 The **×** hides the painting controls and keeps the current task, draft, selected detail and media hold. A fresh pinch on empty paint or the small **•••** restores them. The restored panel accepts its next action after release. Menu, notes, mark drafts and conversations share the controls in `src/ui/readerControls.ts`.
 
-**World preview · 10 seconds** appears in Menu and on the plaque when a plate has a loaded clip and the preview is enabled. The relief smooths and the clip dissolves over it. A caption attributes the continuation to a world model. The canvas grows around its centre while the clip plays. **Menu** pauses playback and **Return to painting** restores the relief, scale and ground. The same transition runs on completion or failure. `FEATURE_WALKIN` stays false pending the owner’s headset decision.
+In the full reader, **World preview · 10 seconds** appears in Menu and on the plaque when a plate has a loaded clip and the preview is enabled. The relief smooths and the clip dissolves over it. A caption attributes the continuation to a world model. The canvas grows around its centre while the clip plays. **Menu** pauses playback and **Return to painting** restores the relief, scale and ground. The same transition runs on completion or failure. `FEATURE_WALKIN` stays false pending the owner’s headset decision.
 
 **No hard edge.** The open canvas fades into the dark over `edgeFeatherDeg` (5°) at its sides and top. At its foot it dissolves instead into a dim ground that carries the colours of the picture's foot on towards the seat and falls away to nothing (`src/relief/ground.ts`), so the wrapped canvas no longer ends in a black arc. The ground is one small unlit mesh with a colour at each vertex: no texture, no blending, nothing a pointer can hit. Its colours are read once from the foot of the picture and smoothed; the relief's shader blends its foot into the same colours, so the two are one colour where they meet. `groundGlow` (0.4) is how bright the ground is against the paint; 0 takes it away, and the foot then fades into the dark like the other edges. If the picture's colours cannot be read there is no ground.
 
 ## Marks
 
-Choose **Leave a mark**, point at a painted detail, then pinch and release. The cursor marks that image coordinate while you select one of six phrases and review the result. **Choose another spot** changes its location. **Share** commits it. Demo readers can also add a preset observation. A separate confirmation protects the draft if you leave before sharing.
+Choose **Leave a mark**, point at a painted detail, then pinch and release. The cursor marks that image coordinate while you choose a phrase and review the result. The full reader offers six phrases. **Choose another spot** changes its location. **Share** commits it. The friends demo offers **Look here** and **This stayed with me**. A separate confirmation protects the draft if you leave before sharing.
 
 A mark is `{ id, plate, u, v, kind, emblem, colour, createdAt, likes }`. `u` and `v` are picture coordinates, as for notes (`v` from the top), so a mark stays on its detail whatever the opening or the tunables do. It is drawn as its glyph in the reader's colour with the reader's emblem beside it. A reader may leave three marks in a plate; after that a pinch shows one quiet line. The scene draws at most 40: the reader's own, then the rest by likes and recency. A mark that would land within 2° of another is moved out to 2°. Pointing at a mark shows its label, and for the reader's own it adds "yours": the small emblem beside every mark is the sign of the reader who left it, not a count. No number is shown beside a mark; likes, when they are on, appear only in that label.
 

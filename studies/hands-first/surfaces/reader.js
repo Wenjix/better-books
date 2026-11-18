@@ -31,13 +31,13 @@
   const replyPhrases = ["I noticed that too.", "I read it differently.", "That changes how I see it."];
   const ownLimit = 3;
   const comments = s => [...demoComments, ...s.own];
-  const visibleComments = s => comments(s).filter(c => !s.filter || c.author === s.filter);
+  const visibleComments = s => comments(s).filter(c => s.preview ? c.id === s.selected : !s.filter || c.author === s.filter);
   const atBook = s => s.step === "book";
   const writing = s => ["point", "phrase", "review"].includes(s.step);
   const selectedComment = s => s.step === "note" && !s.hidden && !s.menu
     ? visibleComments(s).find(c => c.id === s.selected) : null;
   function initial() {
-    return { study: "book", step: "book", hidden: false, menu: false, filter: null, selected: null,
+    return { study: "book", step: "book", hidden: false, menu: false, preview: false, filter: null, selected: null,
       liked: [], own: [], replies: {}, replyDrafts: {}, readingReply: false, spot: null, phrase: 0, returnTo: null, milestones: [] };
   }
   let state = initial(), revision = 0, enabled = !native;
@@ -48,7 +48,7 @@
   const markStep = (s, step) => { if (!s.milestones.includes(step)) s.milestones.push(step); };
 
   function enter(s, step) {
-    Object.assign(s, { step, hidden: false, menu: false, filter: null, selected: null, readingReply: false, spot: null, returnTo: null });
+    Object.assign(s, { step, hidden: false, menu: false, preview: false, filter: null, selected: null, readingReply: false, spot: null, returnTo: null });
   }
 
   function openComment(s, comment) {
@@ -90,11 +90,12 @@
 
   function transition(action, value) {
     if (state.hidden && action !== "show") return;
-    if (state.menu && !["back", "gallery", "friends", "place", "hide", "resume", "exit"].includes(action)) return;
+    if (state.menu && !["resume", "exit"].includes(action)) return;
+    if (state.preview && ["place", "filter", "friends", "gallery", "close", "back"].includes(action)) return;
     const s = JSON.parse(JSON.stringify(state));
     const comment = selectedComment(s);
     switch (action) {
-      case "menu": s.menu = true; break;
+      case "menu": if (!atBook(s) || !native) return; s.menu = true; break;
       case "resume": s.menu = false; break;
       case "exit":
         if (native && s.menu) StudyHost.finishStudy(revision);
@@ -116,16 +117,26 @@
         if (!hit) return;
         openComment(s, hit); break;
       }
+      case "preview":
+        if (comment?.author !== "you" || s.preview) return;
+        s.preview = true; s.readingReply = false; break;
+      case "return-to-you":
+        if (!s.preview || !comment) return;
+        s.preview = false;
+        s.readingReply = Object.hasOwn(s.replies, comment.id);
+        if (s.readingReply) markStep(s, "returned");
+        break;
       case "like": {
-        if (!comment || comment.author === "you" || Object.hasOwn(s.replyDrafts, comment.id)) return;
+        if (!comment || (comment.author === "you" && !s.preview) || Object.hasOwn(s.replyDrafts, comment.id)) return;
         if (s.liked.includes(comment.id)) s.liked = s.liked.filter(id => id !== comment.id);
         else { s.liked.push(comment.id); markStep(s, "liked"); }
         break;
       }
       case "reply":
-        if (!comment || comment.author === "you") return;
+        if (!comment) return;
         if (Object.hasOwn(s.replies, comment.id) && !s.readingReply) s.readingReply = true;
-        else s.replyDrafts[comment.id] = null;
+        else if (comment.author !== "you" || s.preview) s.replyDrafts[comment.id] = null;
+        else return;
         break;
       case "reply-choice":
         if (!comment || !Object.hasOwn(s.replyDrafts, comment.id) || !replyPhrases[Number(value)]) return;
@@ -156,7 +167,7 @@
         s.step = "phrase"; markStep(s, "pointed"); break;
       case "phrase":
         if (s.step !== "phrase" || !phrases[Number(value)]) return;
-        s.phrase = Number(value); s.step = "review"; markStep(s, "phrased"); break;
+        s.phrase = Number(value); s.step = "review"; break;
       case "save": {
         if (s.step !== "review" || !s.spot || s.own.length >= ownLimit) return;
         const number = s.own.length + 1;
@@ -247,12 +258,8 @@
   function rail(buttons, label = "Gallery controls") {
     return '<nav class="rail" aria-label="' + label + '">' + buttons.join("") + '</nav>';
   }
-  const addMark = s => button("place", s.own.length >= ownLimit ? "Your comments" : "Add comment");
-  const menuButton = () => button("menu", "Menu", { style: "quiet" });
-  const allFriends = () => button("friends", "All friends", { style: "quiet" });
   const iconRail = (buttons, name = "Painting tools") => '<nav class="icon-rail" aria-label="' + name + '">' + buttons.join("") + '</nav>';
   const dismiss = () => tool("hide", "Hide overlays", "close", { caption: "Hide controls" });
-  const galleryMenu = () => tool("menu", "Menu", "menu");
 
   function rosterView(s) {
     const all = comments(s);
@@ -263,7 +270,7 @@
       return button("filter", label, { value: author, style: "person", pressed: s.filter === author,
         name: p.name + ", " + count + (count === 1 ? " comment" : " comments") });
     });
-    return iconRail([galleryMenu(), ...roster, dismiss()], "Filter painting comments by reader");
+    return iconRail([tool("gallery", "Back to tools", "back"), ...roster, dismiss()], "Filter painting comments by reader");
   }
 
   function friendsView(s) {
@@ -272,11 +279,11 @@
     const p = people[s.filter];
     let choices;
     if (!spots.length) {
-      choices = '<span class="place-status">No comments here</span>' + (s.filter === "you" ? addMark(s) : "");
+      choices = '<span class="place-status">No comments here</span>' + (s.filter === "you" ? button("place", "Leave a mark") : "");
     } else {
       choices = spots.map(c => button("comment", c.place, { value: c.id, name: "Read comment at " + c.place })).join("");
     }
-    return '<nav class="places" aria-label="' + p.name + '’s places">' + choices + allFriends() + '</nav>' + rosterView(s);
+    return '<nav class="places" aria-label="' + p.name + '’s places">' + choices + '</nav>' + rosterView(s);
   }
 
   function commentView(s, c) {
@@ -285,41 +292,50 @@
     const cancel = button("cancel-reply", "Cancel");
     const slip = (title, words, actions) => '<article class="comment-slip"><header>' + title +
       '</header><blockquote>“' + words + '”</blockquote><div class="comment-actions">' + actions + '</div></article>';
-    if (Object.hasOwn(s.replyDrafts, c.id)) {
+    const own = c.author === "you" && !s.preview;
+    if (!own && Object.hasOwn(s.replyDrafts, c.id)) {
       const draft = s.replyDrafts[c.id];
       if (draft === null) {
         const choices = replyPhrases.map((p, i) => button("reply-choice", p, { value: i }));
-        return '<article class="comment-slip"><header>Reply to ' + first + '</header><div class="reply-choices">' +
+        return '<article class="comment-slip"><header>' + (s.preview ? "Reply as Maya" : "Reply to " + first) + '</header><div class="reply-choices">' +
           '<div>' + choices[0] + choices[1] + '</div><div>' + choices[2] + cancel + '</div></div></article>';
       }
-      return slip('Your draft to ' + first, replyPhrases[draft],
+      return slip(s.preview ? "Maya’s draft to You" : "Your draft to " + first, replyPhrases[draft],
         button("post-reply", "Post reply", { style: "primary" }) + button("change-reply", "Edit") + cancel);
     }
     if (s.readingReply && Object.hasOwn(s.replies, c.id)) {
-      return slip("Your reply to " + first, replyPhrases[s.replies[c.id]],
-        button("original", "Back", { name: "Back to original comment" }) + button("reply", "Edit reply") + close);
+      const original = button("original", "Back", { name: "Back to original comment" });
+      const edit = button("reply", "Edit reply");
+      const actions = s.preview ? button("return-to-you", "Return to You") + edit
+        : own ? button("back", "Back to book") + original : original + edit + close;
+      return slip(c.author === "you" ? "Maya Chen · Reply" : "Your reply to " + first, replyPhrases[s.replies[c.id]],
+        actions);
     }
-    if (c.author === "you") return slip("Your comment", c.text, allFriends() + close);
     const liked = s.liked.includes(c.id);
-    const count = c.likes + Number(liked);
+    const count = (c.likes || 0) + Number(liked);
     const like = tool("like", (liked ? "Liked " : "Like ") + count, "like", { pressed: liked, count });
     const hasReply = Object.hasOwn(s.replies, c.id);
     const reply = tool("reply", hasReply ? "1 reply" : "Reply", "reply", { count: hasReply ? 1 : undefined });
-    return slip(person.name, c.text, like + reply + close);
+    if (own) {
+      const preview = hasReply ? tool("preview", "Preview as Maya", "persona", { caption: "As Maya" }) : button("preview", "Preview as Maya");
+      return slip(liked ? "Your comment · Maya liked" : "Your comment", c.text, preview + (hasReply ? reply : "") + close);
+    }
+    return slip(s.preview ? "You · Viewing as Maya" : person.name, c.text, like + reply + (s.preview ? "" : close));
   }
 
   function controlsView(s) {
     if (s.hidden) return iconRail([tool("show", s.step === "gallery" ? "Painting tools" : "Show overlays", "tools")]);
     if (s.menu) {
-      const shortcuts = atBook(s) ? "" : '<div class="phrase-choices">' +
-        (s.step === "note" ? allFriends() : button("gallery", "Back to painting")) + button("back", "Back to book") + addMark(s) + '</div>';
-      return sheet(atBook(s) ? "Book menu" : "Gallery menu", shortcuts,
-        button("resume", "Resume") + (atBook(s) ? "" : hide()) + (native ? button("exit", "Finish study") : ""), "");
+      return sheet("Finish this study?", "", button("resume", "Keep reading") + button("exit", "Finish study"), "");
+    }
+    if (s.preview) {
+      const posted = s.readingReply && !Object.hasOwn(s.replyDrafts, s.selected);
+      return iconRail(posted ? [dismiss()] : [tool("return-to-you", "Return to You", "persona"), dismiss()], "Viewing as Maya");
     }
     switch (s.step) {
-      case "book": return rail([button("open", icon("lift") + "Open painting"), ...(native ? [menuButton()] : [])], "Book controls");
+      case "book": return rail([button("open", icon("lift") + "Open painting"), ...(native ? [button("menu", "Finish study", { style: "quiet" })] : [])], "Book controls");
       case "gallery": return iconRail([tool("friends", "Friends", "friends"),
-        tool("place", s.own.length >= ownLimit ? "Your comments" : "Add comment", "add"), galleryMenu(), dismiss()]);
+        tool("place", s.own.length >= ownLimit ? "Your comments" : "Leave a mark", "add"), tool("back", "Back to book", "menu"), dismiss()]);
       case "friends": return friendsView(s);
       case "note": return rosterView(s);
       case "point": return rail([button("centre", "Use centre"), button("close", "Cancel"), hide()]);
@@ -327,7 +343,7 @@
         phrases.map((p, i) => button("phrase", p, { value: i })).join("") + '</div>',
         button("place", "Change spot") + button("close", "Cancel"));
       case "review": return sheet("Your draft", '<blockquote>“' + phrases[s.phrase] + '”</blockquote>',
-        button("save", "Save comment", { style: "primary" }) + button("place", "Change spot") + button("close", "Cancel"));
+        button("save", "Share with demo friends", { style: "primary" }) + button("place", "Change spot") + button("close", "Cancel"));
     }
   }
 

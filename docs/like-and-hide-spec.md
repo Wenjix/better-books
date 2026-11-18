@@ -6,7 +6,7 @@ PR #11 introduced the hands-first reader. A pinch on empty paint now reveals a c
 
 ## 1. Experience and completion
 
-A seated reader opens the book, pinches the Borodino illustration and enters the painting. They can learn about a detail, return to the passage, see what friends noticed, leave a mark, and optionally watch the Reactor world preview. Friends’ marks make the painting feel visited without turning it into a permanent social feed.
+A seated reader opens the book, pinches the Borodino illustration and enters the painting. They open a friend’s comment, leave a mark of their own, respond to that mark as Maya and return to read her reply. The full reader also offers historical notes, passage reading and the optional Reactor world preview. Friends’ marks make the painting feel visited without turning it into a permanent social feed.
 
 The hackathon requirement applies from the headset’s browser through finishing and returning to the browser. A person must complete the experience without pairing or using a controller, a desktop helper, a physical keyboard or speech. Either hand alone must work. Every required physical action fits within a two-foot / 0.61 m radius from the seated reader; the virtual painting can be farther away.
 
@@ -37,24 +37,24 @@ The choice to keep this short seated experience to one interaction is deliberate
 | --- | --- | --- |
 | Browser entry | Open the shared demo link/bookmark with system hands; select **Enter** or **Continue** and handle browser prompts. | XR starts without a controller prompt being part of the intended path. A denied/unavailable session returns to an actionable browser message and Retry. |
 | First use | A short hand example beside the real page-turn target. One usable hand is enough. | Opening narration waits for readiness. A successful page turn completes the lesson; no timer or second practice gesture is required. |
-| Returning reader | Seat is aligned; **Continue reading** appears forward. | The saved scene waits until a fresh pinch. Re-entering while pinched cannot advance it. **Help** can repeat the lesson. |
+| Returning reader | Seat is aligned; **Continue reading** appears forward. | The saved scene waits until a fresh pinch. Re-entering while pinched cannot advance it. |
 | Open painting | Pinch the illustration or the visible **Open painting** button above it. | Existing lift/open sequence; stationary camera and no walking instruction. A menu/exit path remains available through transitions. |
-| Explore | Pinch bare paint or the low **•••**. | Four round icons open in the demo. Friends, Leave a mark, Menu and Hide each have a distinct glyph. The regular reader offers the three applicable tools. |
-| Learn | **Menu → Learn** shows the real note titles. Select a title or its hotspot. | One note with explicit **Close**. No eight-second timeout. The title list makes distant hotspots optional. |
-| Read & explore | **Menu → Read & explore** shows an excerpt from the existing book content and **Return to painting**. | Read at the reader’s pace. Reuse verified passage text; no invented quotation or new historical narration. Longer text uses labelled Previous/Next, never mandatory scrolling. |
+| Explore | Pinch bare paint or the low **•••**. | Four round icons open in the demo. Friends, Leave a mark, Back to book and Hide each have a distinct glyph. The regular reader offers the three applicable tools. |
+| Full reader · Learn | **Menu → Learn** shows the real note titles. Select a title or its hotspot. | One note with explicit **Close**. No eight-second timeout. The title list makes distant hotspots optional. |
+| Full reader · Read & explore | **Menu → Read & explore** shows an excerpt from the existing book content and **Return to painting**. | Read at the reader’s pace. Reuse verified passage text; no invented quotation or new historical narration. Longer text uses labelled Previous/Next, never mandatory scrolling. |
 | Friends | Pinch the two-person icon to see portraits on the painting and four faces on the rail. Pointing reveals a name and count. | A painted portrait opens its comment. A rail portrait filters by person. One comment opens immediately, multiple comments offer named places, and zero shows an empty state. Selecting the same filter again shows everyone. |
 | Thought | The author and observation appear on an angled card linked to the selected face. | **Like**, **Reply** or the existing reply count, and **Close** sit on the card. One pinch switches friends on the rail. Close returns to the current filter. |
 | Like | Pinch **Like**. | Changes to **Liked**, updates the count once and gives feedback. A later fresh pinch removes that local demo like. Looking at or opening a thought never likes it. |
 | Reply | Pinch **Reply**, choose a sentence, review and **Post reply**. Existing replies open from their count. | The card identifies the recipient. Editing a posted reply updates that persona’s existing response at this spot. |
 | Leave a mark | Pinch **Leave a mark**, point at the painting and pinch a spot. Choose a mark phrase, review, then **Share with demo friends**. | Placement is armed explicitly. The pin stays at the chosen detail while choosing. Cancel creates nothing. Final Share creates exactly one mark. |
 | Hide / restore | Pinch **×** or unmarked paint while browsing. Pinch **•••** or empty paint to restore. | Either hand restores the exact comment, filter or draft. |
-| Another painting | Choose the available ribbon or **Menu → Next painting** when ready. | Both routes share the existing transition; a low ribbon is never the only route. |
-| Optional world preview | **Menu → World preview · 10 seconds** when enabled and ready. | Seated clip, world-model disclosure, persistent **Return to painting** and menu access. Early return and normal end restore the same plate. |
-| Return / finish | **Menu → Back to book**, or **Menu → Session → Finish → Finish**. | Return preserves marks. Finish saves a stable progress point, holds media and exits XR. Confirmation also offers **Keep reading**. Browser offers Continue/Start again, credits and privacy, usable with system hands. |
+| Full reader · Another painting | Choose the available ribbon or **Menu → Next painting** when ready. | Both routes share the existing transition; a low ribbon is never the only route. |
+| Full reader · Optional world preview | **Menu → World preview · 10 seconds** when enabled and ready. | Seated clip, world-model disclosure, persistent **Return to painting** and menu access. Early return and normal end restore the same plate. |
+| Return / finish | Choose **Back to book** on Maya’s reply or the open-book icon in the tools. At the book, choose **Menu → Finish**. | Return preserves marks. Finish saves progress and returns to the browser. **Keep reading** dismisses the confirmation. |
 
-At the book, a stationary hand icon above the page opens **Menu**. In the painting the open-book icon serves the same purpose. Pointing reveals its name. The hand icon has a 120 mm target and the painting tools have 106 mm targets at 1.4 m. The illustration highlights on hover. Its **Open painting** button appears when the print is ready. The reading menu also offers this action.
+The book menu offers **Centre view**, **Finish** and **Resume**. During the lift it also offers **Back to book**. The print highlights on hover and **Open painting** appears when it is ready. The stationary hand icon at the book has a 120 mm target. Painting tools have 106 mm targets at 1.4 m.
 
-**Menu** separates content actions from a short **Session** page with Resume, Help, Centre view and Finish. Resume stays in the same footer slot on both main menu pages. Submenus use a single Back or Cancel. Paging arrows appear only for available directions. Closing the Friends chooser clears the portrait pins and returns to quiet Explore. Closing a thought dismisses the card and keeps the pins available. Menu pages may use two columns or explicit Next/Previous to preserve target sizes. Opening Menu pauses the story; Resume/Close restores the previous task. Centre view asks the reader to face comfortably forward and pinch, then realigns under a short fade.
+**Back to tools** puts away Friends and parks an unfinished reply with its comment. **Close** on a comment dismisses the card and keeps the current filter. Pointing at the open-book icon reveals **Back to book**. The full reader has its own painting menu for learning, the passage and available destinations.
 
 ## 4. What “hideable” means
 
@@ -70,7 +70,7 @@ LH-5: On a fresh XR entry/reload, show the readiness/Continue control and visibl
 
 ## 5. Social layer and authoring
 
-**SO-1. Demo profiles.** The landing page and demo-persona chooser identify Maya, Leo, Nia and You as fictional profiles. The heart on each comment displays its local like count. [Portrait provenance](../output/borodino-social-gallery-assets/README.md)
+**SO-1. Demo profiles.** The landing page identifies the friends as fictional. The preview card identifies Maya while the reader is responding as her. The heart on each comment displays its local like count. [Portrait provenance](../output/borodino-social-gallery-assets/README.md)
 
 Store fixture likes as actor-to-mark relationships. Leo and Nia like Maya’s sample, Maya likes Leo’s centre comment, and Maya and Leo like Nia’s. Leo’s upper-right comment and newly authored marks start with zero likes and replies. Derive displayed names and counts from those relationships.
 
@@ -78,19 +78,11 @@ Store fixture likes as actor-to-mark relationships. Leo and Nia like Maya’s sa
 
 **SO-3. Replies.** Offer three sentences on the card. Choosing one opens a review addressed to the comment’s author, with **Post reply**, **Edit** and **Cancel**. Each persona has one editable reply per mark. **Edit reply** changes that record. Readers can page through responses and resume an unfinished sentence after switching friends.
 
-**SO-4: intentional placement.** Only Leave a mark arms the painting surface. A cursor previews the spot; the next eligible pinch stores the painting’s actual normalised image coordinates. Show **Choose another spot**, **Cancel**, and the six existing phrases:
-- Look here
-- This stayed with me
-- I didn’t expect this
-- Beautiful
-- Terrible
-- I don’t understand this
+**SO-4. Intentional placement.** Choose **Leave a mark** to arm the painting. A cursor previews the spot and the next pinch stores its normalised image coordinates. The demo offers two phrases, **Look here** and **This stayed with me**. A review shows the phrase, author and audience before **Share with demo friends**. The reader can change the phrase or spot, or cancel. At three authored marks on a plate, **View your marks** opens the existing spots.
 
-Use a two-column, three-row chooser or a layout that meets the target/reading constraints. Picking a phrase updates a preview; it does not post. An optional observation can be chosen from a small authored sentence palette, with a visible **Skip**. Review shows the destination, chosen phrase and optional observation before **Share with demo friends**. Preserve the existing three-own-marks-per-plate cap; at the limit explain it and provide **View your marks**. Posted marks remain accessible through the chooser even if their pins are collapsed.
+Hide preserves a draft. Leaving the painting during composition offers **Keep editing** and **Discard draft and continue**. The chosen spot stays visible during review.
 
-The visible card/thread/composer replaces the previous panel rather than stacking on it. While composing or placing, conflicting dock actions are inactive. Menu and Hide remain usable. A command that would abandon a draft offers **Keep editing** or an explicit **Discard draft and continue**; ordinary closing of a completed thought needs no confirmation.
-
-**SO-5. Respond as a friend.** After You posts a mark, **Menu → Demo preview → Preview as Maya** changes the local demo persona. A return icon below the friends rail reveals **Maya · Return to You** on pointing. Maya can find You’s exact mark, like it and post a reply. Returning to You shows the saved response. Persona switching with a draft uses the same keep/discard rule.
+**SO-5. Respond as a friend.** Sharing opens your own comment. **Preview as Maya** on the card opens that exact spot from Maya’s perspective. Her controls are Like, Reply, Return to You and Hide. **Return to You** displays Maya’s posted reply in place. An unfinished reply stays with Maya and the mark if you switch back before posting.
 
 The full loop is deliberate local interaction, not a simulated live notification. It demonstrates a future friend’s visit on the same device; it does not claim cross-device delivery.
 
@@ -147,11 +139,11 @@ A proposed `?social=demo` entry selects a dedicated local demo provider before a
 
 Demo mode must not instantiate or call the anonymous marks service, including book-margin counts and pending-write retries. Switching persona never changes the real anonymous device ID. Existing public-mode marks keep their existing API schema, limits and persistence. Demo fixtures never enter a real snapshot or public reader count.
 
-Local storage failure falls back to memory; corrupt demo data can be reset through a labelled demo reset action with confirmation. **Start again** resets reading progress only; **Reset demo activity** is separate and explains that it removes local demo responses. Returning from Maya to You or reloading defaults identity to You while preserving committed activity. Full social backend integration is outside this build.
+Local storage failure falls back to memory; corrupt demo data can be reset from the demo landing page by opening **Reset demo activity** and confirming **Restore demo examples**. **Start again** resets reading progress only; **Reset demo activity** is separate and explains that it removes local demo responses. Returning from Maya to You or reloading defaults identity to You while preserving committed activity. Full social backend integration is outside this build.
 
 ## 9. Definition of done
 
-- HF-1–HF-6: a tester completes browser entry, page turn, painting, learning, reading, social response, mark creation, hide/restore, pause/help/recentre, return, Finish and Continue using one hand at a time.
+- For HF-1–HF-6, use one hand to enter, open the illustration, find a friend, share a mark, respond as Maya, return to You and finish. Repeat with hide/restore, recentering and resuming a saved visit. Exercise Learn, passage reading and Help in the full reader.
 - LH-1–LH-5: hiding preserves context and removes hidden hit targets; restoring is always reachable and never clicks through.
 - SO-1–SO-5: truthful fixtures, findable marks, explicit replies/placement, and You → Maya → You all work locally without reaching the real marks API.
 - Controllers are not required at any point. Perform the acceptance run with controllers unpaired on a suitable test headset; do not change the owner’s pairings automatically. Record any browser/OS prerequisite as a setup dependency, not as an app feature already proven.
