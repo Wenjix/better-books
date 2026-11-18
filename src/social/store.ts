@@ -72,9 +72,16 @@ export class DemoSocialStore {
         Array.isArray(data.marks) &&
         data.marks.every(valid) &&
         new Set(data.marks.map((m: DemoMark) => m.id)).size === data.marks.length
-      )
-        this.marks = data.marks;
-      else this.status = unreadable;
+      ) {
+        const saved: DemoMark[] = data.marks;
+        // Older visits already have reactions and authored marks. Insert newly
+        // introduced examples in seed order so a pristine visit still compares equal.
+        const byId = new Map(saved.map((mark) => [mark.id, mark]));
+        const examples = seed().map((mark) => byId.get(mark.id) ?? mark);
+        const exampleIds = new Set(examples.map((mark) => mark.id));
+        this.marks = [...examples, ...saved.filter((mark) => !exampleIds.has(mark.id))];
+        if (this.marks.length !== saved.length) this.save();
+      } else this.status = unreadable;
     } catch {
       this.status = "Saved for this visit.";
     }

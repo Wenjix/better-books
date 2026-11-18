@@ -1,4 +1,4 @@
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from "three";
+import { CanvasTexture, CircleGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from "three";
 import { SEAT } from "../config.js";
 import { PinchTarget } from "../platform/pinch.js";
 
@@ -10,9 +10,16 @@ export interface Choice {
   faces?: number[];
 }
 export const action = (label: string, run: () => void): Choice => ({ label, run });
-const DISTANCE = 1.4;
+export const DISTANCE = 1.4;
 const EM = 0.0355;
-const PX = 1200;
+export const PX = 1200;
+
+export function surfaceCanvas(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(width * PX);
+  canvas.height = Math.ceil(height * PX);
+  return canvas;
+}
 
 export function wrap(text: string, width: number, measure: (word: string) => number): string[] {
   const lines: string[] = [];
@@ -142,14 +149,32 @@ export class Sheet {
     this.tile(action("Resume", close), menuX, rows[3], 0.17, 0.112);
   }
 
-  tile(choice: Choice, x: number, y: number, width: number, height: number): Mesh {
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(width * PX);
-    canvas.height = Math.ceil(height * PX);
+  drawFace(ctx: CanvasRenderingContext2D, portrait: number, x: number, y: number, size: number): void {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x + size / 2, y + size / 2, size / 2, 0, 2 * Math.PI);
+    ctx.clip();
+    if (this.portraits.naturalWidth) {
+      const half = this.portraits.naturalWidth / 2;
+      ctx.drawImage(this.portraits, (portrait % 2) * half, Math.floor(portrait / 2) * half, half, half, x, y, size, size);
+    } else {
+      ctx.fillStyle = "#426381";
+      ctx.fillRect(x, y, size, size);
+      ctx.fillStyle = "white";
+      ctx.font = "600 " + size * 0.62 + "px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(["M", "L", "N", "Y"][portrait], x + size / 2, y + size / 2);
+    }
+    ctx.restore();
+  }
+
+  tile(choice: Choice, x: number, y: number, width: number, height: number, parent = this.root): Mesh {
+    const canvas = surfaceCanvas(width, height);
     const ctx = canvas.getContext("2d")!;
     const w = canvas.width,
       h = canvas.height;
-    ctx.fillStyle = choice.selected || choice.label.startsWith("👍") ? "#245a9f" : choice.run ? "#20354b" : "#17212a";
+    ctx.fillStyle = choice.selected || choice.label.startsWith("Like ") ? "#245a9f" : choice.run ? "#20354b" : "#17212a";
     ctx.beginPath();
     ctx.roundRect(2, 2, w - 4, h - 4, 16);
     ctx.fill();
@@ -162,34 +187,7 @@ export class Sheet {
       const size = Math.min(h - 14, EM * PX * 1.5);
       const offset = inset;
       inset += size * 0.72 + 8;
-      ctx.save();
-      ctx.translate(offset, 0);
-      ctx.beginPath();
-      ctx.arc(8 + size / 2, h / 2, size / 2, 0, 2 * Math.PI);
-      ctx.clip();
-      if (this.portraits.naturalWidth) {
-        const half = this.portraits.naturalWidth / 2;
-        ctx.drawImage(
-          this.portraits,
-          (portrait % 2) * half,
-          Math.floor(portrait / 2) * half,
-          half,
-          half,
-          8,
-          (h - size) / 2,
-          size,
-          size,
-        );
-      } else {
-        ctx.fillStyle = "#426381";
-        ctx.fillRect(0, 0, inset, h);
-        ctx.fillStyle = "white";
-        ctx.font = EM * PX + "px system-ui";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(["M", "L", "N", "Y"][portrait], 8 + size / 2, h / 2);
-      }
-      ctx.restore();
+      this.drawFace(ctx, portrait, offset + 8, (h - size) / 2, size);
     }
     ctx.font = "500 " + EM * PX + "px system-ui";
     ctx.textAlign = "center";
@@ -209,10 +207,10 @@ export class Sheet {
       ctx.lineTo(w - 11, 10);
       ctx.stroke();
     }
-    return this.mount(choice, canvas, x, y, width, height);
+    return this.mount(choice, canvas, x, y, width, height, undefined, parent);
   }
 
-  private mount(
+  mount(
     choice: Choice,
     canvas: HTMLCanvasElement,
     x: number,
@@ -220,10 +218,12 @@ export class Sheet {
     width: number,
     height: number,
     paintHover?: (pointed: boolean) => void,
-  ): Mesh {
+    parent = this.root,
+    disc = false,
+  ) {
     const map = new CanvasTexture(canvas);
     map.colorSpace = SRGBColorSpace;
-    const geometry = new PlaneGeometry(width, height);
+    const geometry = disc ? new CircleGeometry(width / 2, 48) : new PlaneGeometry(width, height);
     const material = new MeshBasicMaterial({
       map,
       transparent: true,
@@ -239,7 +239,7 @@ export class Sheet {
     mesh.pointerEvents = "auto";
     mesh.userData.actionable = !!choice.run;
     mesh.pointerEventsOrder = 2;
-    this.root.add(mesh);
+    parent.add(mesh);
     const target =
       choice.run &&
       new PinchTarget(mesh, {

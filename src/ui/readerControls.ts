@@ -10,6 +10,8 @@ import { cycles } from "../platform/handInput.js";
 import { setPinchScope } from "../platform/pinch.js";
 import { action, rows, Sheet, type Choice } from "./sheet.js";
 import { OverlayState, type Menu } from "./overlayState.js";
+import { friendButton } from "./galleryPortraits.js";
+import { drawCommentCard, type CommentContent } from "./commentCard.js";
 
 const under = (object: Object3D, root: Object3D): boolean => {
   for (let p: Object3D | null = object; p; p = p.parent) if (p === root) return true;
@@ -25,7 +27,7 @@ export class ReaderControls {
   private readonly pins: PaintingPins;
   private draftId = "";
   private note: Note | null = null;
-  private onlyOwn = false;
+  private markReturn: { filter: Actor | null; selected: string } | null = null;
   private replyPage = 0;
   private hint = false;
   private readyGate = false;
@@ -138,20 +140,6 @@ export class ReaderControls {
       ]);
       return;
     }
-    if (
-      exposed &&
-      inside &&
-      state.friends &&
-      ["explore", "thought", "friends"].includes(state.task) &&
-      experience.demo
-    ) {
-      const marks = experience.demo.list(experience.currentPlateId);
-      const selected = marks.find((m) => m.id === state.selected);
-      const peers = marks.filter((m) => m !== selected);
-      this.pins.draw(this.sheet, selected ? [selected, ...peers.slice(0, 3)] : peers.slice(0, 3), (m) =>
-        this.change(() => this.thought(m)),
-      );
-    }
     if (state.menu) this.drawMenu();
     else if (this.readyGate)
       this.panel(needsHand ? "Bring either hand into view. Release to begin." : "Your place is saved.", [
@@ -217,8 +205,8 @@ export class ReaderControls {
     const menu = this.state.menu;
     this.state.clearTask();
     this.state.menu = menu;
-    this.state.friends = false;
-    this.state.selected = "";
+    this.state.resetGallery(this.experience.demo?.persona ?? "you");
+    this.markReturn = null;
     this.state.hidden = false;
     this.pages.clear();
   }
@@ -233,7 +221,7 @@ export class ReaderControls {
     this.state.clearTask();
     this.state.task = task;
     if (task === "explore") {
-      this.state.friends = false;
+      this.state.filter = null;
       this.state.selected = "";
     }
   }
@@ -300,6 +288,10 @@ export class ReaderControls {
       case "more":
         this.panel("Painting", [
           action("Session", () => this.menu("session")),
+          ...(state.inGallery ? [
+            action("All friends", () => state.browse(null)),
+            action("Leave a mark", () => state.leave(() => this.beginMark())),
+          ] : []),
           ...(experience.activePlate?.notes.length && state.task !== "learn"
             ? [action("Learn", () => state.leave(() => this.startTask("learn")))]
             : []),
@@ -346,6 +338,8 @@ export class ReaderControls {
           action("Reset demo activity", () =>
             state.leave(() => {
               experience.demo?.reset();
+              state.resetGallery("you");
+              this.markReturn = null;
               this.startTask("explore");
             }),
           ),
@@ -405,22 +399,30 @@ export class ReaderControls {
         break;
     }
   }
-  private thought(mark: DemoMark): void {
-    this.startTask("thought");
-    this.state.friends = true;
-    this.state.selected = mark.id;
-    this.replyPage = 0;
-  }
   private switchPersona(persona: "you" | "maya"): void {
     const demo = this.experience.demo!;
-    demo.persona = persona;
-    this.onlyOwn = false;
     const selected = demo.list(this.experience.currentPlateId).find((m) => m.id === this.state.selected);
-    if (persona === "you" && selected) this.thought(selected);
-    else {
-      this.startTask("friends");
-      this.state.friends = true;
-    }
+    demo.persona = persona;
+    this.markReturn = null;
+    this.state.browseAs(persona, persona === "you" && selected ? selected.actor : null);
+    if (persona === "you" && selected) this.state.openComment(selected);
+    this.replyPage = 0;
+  }
+  private beginMark(): void {
+    const { state, experience } = this;
+    this.markReturn = state.inGallery ? { filter: state.filter, selected: state.selected } : null;
+    this.draftId = crypto.randomUUID();
+    state.phrase = 0;
+    const allowed = experience.demo ? experience.demo.canShare(experience.currentPlateId) : experience.marks.canMark;
+    this.startTask(allowed ? "spot" : "limit");
+  }
+  private cancelMark(): void {
+    const previous = this.markReturn;
+    this.markReturn = null;
+    if (!previous) return this.startTask("explore");
+    this.state.browse(previous.filter);
+    const mark = this.experience.demo?.list(this.experience.currentPlateId).find((m) => m.id === previous.selected);
+    if (mark) this.state.openComment(mark);
   }
   private painting(): void {
     const experience = this.experience,
@@ -428,9 +430,8 @@ export class ReaderControls {
       demo = experience.demo,
       plate = experience.activePlate;
     const marks = demo?.list(experience.currentPlateId) ?? [];
-    const mark = marks.find((m) => m.id === state.selected);
     const close = action("Close", () => this.startTask("explore"));
-    const cancel = action("Cancel", () => state.leave(() => this.startTask("explore")));
+    const cancel = action("Cancel", () => state.leave(() => this.cancelMark()));
     const spot = action("Choose another spot", () => {
       state.spot = null;
       state.task = "spot";
@@ -440,22 +441,8 @@ export class ReaderControls {
     switch (state.task) {
       case "explore": {
         const buttons = [
-          ...(demo && marks.length
-            ? [
-                action("Friends", () => {
-                  state.friends = true;
-                  this.onlyOwn = false;
-                  state.task = "friends";
-                }),
-              ]
-            : []),
-          action("Leave a mark", () => {
-            this.draftId = crypto.randomUUID();
-            state.phrase = 0;
-            this.startTask(
-              (demo ? demo.canShare(experience.currentPlateId) : experience.marks.canMark) ? "spot" : "limit",
-            );
-          }),
+          ...(demo ? [action("Friends", () => state.browse(null))] : []),
+          action("Leave a mark", () => this.beginMark()),
         ];
         this.row(rows[2], buttons);
         if (status) this.sheet.tile({ label: status }, 0, 0.23, 0.7, 0.16);
@@ -475,37 +462,17 @@ export class ReaderControls {
       case "read":
         this.panel(experience.passage, [action("Return to painting", () => this.startTask("explore"))]);
         break;
-      case "friends": {
-        const visible = this.onlyOwn ? marks.filter((m) => m.actor === demo?.persona) : marks;
-        this.panel("Demo friends · fictional profiles", [
-          ...visible.map((m) => ({
-            ...action(
-              profiles[m.actor].name +
-                (marks.filter((other) => other.actor === m.actor).length > 1
-                  ? " · " + (marks.filter((other) => other.actor === m.actor).indexOf(m) + 1)
-                  : ""),
-              () => this.thought(m),
-            ),
-            portrait: profiles[m.actor].portrait,
-          })),
-          close,
-        ]);
-        break;
-      }
+      case "friends":
       case "thought":
       case "thread":
       case "reply":
-        if (demo && mark) this.conversation(mark);
+        if (demo) this.gallery(marks);
         break;
       case "limit":
         this.panel("You have three marks in this painting.", [
           ...(demo
             ? [
-                action("View your marks", () => {
-                  this.onlyOwn = true;
-                  state.friends = true;
-                  state.task = "friends";
-                }),
+                action("View your marks", () => state.chooseFriend(demo.persona, marks)),
               ]
             : []),
           close,
@@ -569,7 +536,10 @@ export class ReaderControls {
                   state.task = "limit";
                   return;
                 }
-                this.thought(shared);
+                this.markReturn = null;
+                state.browse(shared.actor);
+                state.openComment(shared);
+                this.replyPage = 0;
                 experience.ribbon.noteMark();
                 experience.mixer.play("mark");
               } else {
@@ -588,100 +558,116 @@ export class ReaderControls {
     }
   }
 
-  private conversation(mark: DemoMark): void {
-    const experience = this.experience,
-      state = this.state,
-      demo = experience.demo!;
-    const profile = profiles[mark.actor],
-      who = profiles[demo.persona].name;
-    const close = action("Close", () => state.clearTask());
-    const edit = mark.replies[demo.persona] !== undefined;
-    const entries = Object.entries(mark.replies) as [Actor, number][];
-    if (state.task === "thought") {
-      const liked = mark.likes.includes(demo.persona);
-      const others = demo.list(experience.currentPlateId).filter((m) => m.actor === mark.actor);
-      const index = others.indexOf(mark);
-      this.sheet.tile({ label: profile.name + "\n" + mark.text, portrait: profile.portrait }, 0, 0.231, 0.75, 0.201);
-      const names = mark.likes.map((a) => profiles[a].name.split(" ")[0]);
-      this.sheet.tile(
-        {
-          label: names.length ? "Liked by " + names.join(", ") : "No likes yet",
-          faces: mark.likes.map((a) => profiles[a].portrait),
-        },
-        0,
-        0.081,
-        0.75,
-        0.075,
-      );
-      this.row(rows[1], [
-        {
-          ...action((liked ? "👍 Liked" : "👍 Like") + " · " + mark.likes.length, () => demo.like(mark.id, !liked)),
-          selected: liked,
-        },
-        action("Replies · " + entries.length, () => {
-          state.task = "thread";
+  private gallery(marks: DemoMark[]): void {
+    const state = this.state;
+    const visible = state.filter ? marks.filter((m) => m.actor === state.filter) : marks;
+    const selected = visible.find((m) => m.id === state.selected);
+    const open = (mark: DemoMark) => {
+      state.openComment(mark);
+      this.replyPage = 0;
+    };
+    // Lay out the selected face first so another reader at the same detail
+    // cannot displace it or change which comment the connector identifies.
+    const ordered = selected ? [selected, ...visible.filter((m) => m !== selected)] : visible;
+    const pose = this.pins.draw(this.sheet, ordered, state.selected, (m) => this.change(() => open(m)));
+    (Object.keys(profiles) as Actor[]).forEach((actor, index) => {
+      friendButton(this.sheet, actor, index, marks.filter((m) => m.actor === actor).length, state.filter === actor, () =>
+        this.change(() => {
+          this.replyPage = 0;
+          this.pages.delete("spots");
+          state.chooseFriend(actor, marks);
         }),
-        close,
-      ]);
-      this.row(rows[2], [
-        ...(index > 0 ? [action("Previous mark", () => this.thought(others[index - 1]))] : []),
-        ...(index + 1 < others.length ? [action("Next mark", () => this.thought(others[index + 1]))] : []),
-      ]);
-    } else if (state.task === "thread") {
-      const item = entries[this.replyPage];
-      this.panel(
-        profile.name + " · Replies\n" + (item ? profiles[item[0]].name + " · " + replies[item[1]] : "No replies yet."),
-        [
-          action(edit ? "Change your reply" : "Add a reply", () => {
-            state.reply = mark.replies[demo.persona] ?? null;
-            state.task = "reply";
-          }),
-          action("Back to thought", () => {
-            state.task = "thought";
-          }),
-          ...(this.replyPage > 0
-            ? [
-                action("Previous reply", () => {
-                  this.replyPage--;
-                }),
-              ]
-            : []),
-          ...(this.replyPage + 1 < entries.length
-            ? [
-                action("Next reply", () => {
-                  this.replyPage++;
-                }),
-              ]
-            : []),
-        ],
-        profile.portrait,
       );
+    });
+    if (selected && pose) {
+      const content = this.conversation(selected);
+      content.actions = content.actions.map((row) => row.map((c) => ({ ...c, run: c.run && (() => this.change(c.run!)) })));
+      drawCommentCard(this.sheet, pose, content);
+      return;
+    }
+    const all = action("All friends", () => state.browse(null));
+    const close = action("Hide friends", () => this.startTask("explore"));
+    const person = state.filter && profiles[state.filter].name;
+    if (person && visible.length) {
+      const directions = visible.map(({u, v}) => {
+        const across = u < 0.36 ? "left" : u > 0.63 ? "right" : "";
+        const high = v < 0.44 ? "Upper" : v > 0.64 ? "Lower" : "";
+        const name = [high, across].filter(Boolean).join(" ") || "Centre";
+        return name[0].toUpperCase() + name.slice(1);
+      });
+      const page = Math.min(this.pages.get("spots") ?? 0, Math.floor((visible.length - 1) / 3));
+      const spots = visible.slice(page * 3, page * 3 + 3).map((m, i) => {
+        const index = page * 3 + i, place = directions[index];
+        const number = directions.slice(0, index + 1).filter((name) => name === place).length;
+        const label = directions.filter((name) => name === place).length > 1 ? place + " " + number : place;
+        return action(label, () => open(m));
+      });
+      this.row(0.21, [...spots, all]);
+      this.row(rows[1], [
+        ...(page > 0 ? [action("Previous", () => this.pages.set("spots", page - 1))] : []),
+        ...(page * 3 + 3 < visible.length ? [action("Next", () => this.pages.set("spots", page + 1))] : []),
+      ]);
     } else {
-      this.panel(who + " → " + profile.name + "\n" + mark.text, [
-        ...replies.map((label, i) => ({
-          ...action(label, () => {
-            state.reply = i;
-          }),
-          selected: state.reply === i,
-        })),
-        {
-          label: "Post reply",
-          run:
-            state.reply === null
-              ? undefined
-              : () => {
-                  demo.post(mark.id, state.reply!);
-                  this.replyPage = Object.keys(mark.replies).indexOf(demo.persona);
-                  state.reply = null;
-                  state.task = "thread";
-                },
-        },
-        action("Cancel", () =>
-          state.leave(() => {
-            state.task = "thread";
-          }),
-        ),
+      const title = person ? person + " · No comments here" : "Demo friends · fictional profiles";
+      this.sheet.tile({ label: title }, 0, 0.27, 0.55, 0.088);
+      this.row(rows[0], [
+        ...(state.filter === this.experience.demo!.persona ? [action("Leave a mark", () => this.beginMark())] : []),
+        ...(person ? [all] : []), close,
       ]);
     }
+  }
+
+  private conversation(mark: DemoMark): CommentContent {
+    const state = this.state, demo = this.experience.demo!;
+    const author = profiles[mark.actor].name;
+    const first = author.split(" ")[0];
+    const ownReply = mark.replies[demo.persona];
+    const entries = Object.entries(mark.replies) as [Actor, number][];
+    const close = action("Close", () => state.browse(state.filter));
+    const back = action("Back", () => { state.task = "thought"; });
+    const compose = action(ownReply === undefined ? "Reply" : "Edit reply", () => {
+      state.reply = null;
+      state.task = "reply";
+    });
+    if (state.task === "reply") {
+      const cancel = action("Cancel", () => state.leave(() => state.openComment(mark)));
+      if (state.reply === null) {
+        const choices = replies.map((text, i) => action(text, () => { state.reply = i; }));
+        return { title: "Reply to " + first, actions: [[choices[0], choices[1]], [choices[2], cancel]] };
+      }
+      const sentence = state.reply;
+      return {
+        title: "Your draft to " + first,
+        text: replies[sentence],
+        actions: [[action("Post reply", () => {
+          demo.post(mark.id, sentence);
+          this.replyPage = Object.keys(mark.replies).indexOf(demo.persona);
+          state.endReply();
+          state.task = "thread";
+        }), action("Edit", () => { state.reply = null; }), cancel]],
+      };
+    }
+    if (state.task === "thread") {
+      const entry = entries[this.replyPage] ?? entries[0];
+      const next = action("Next reply", () => { this.replyPage = (this.replyPage + 1) % entries.length; });
+      return {
+        title: entry ? profiles[entry[0]].name + " · Reply" : author,
+        text: entry ? replies[entry[1]] : "No replies yet.",
+        credit: "On " + first + "’s comment",
+        actions: [[compose, ...(entries.length > 1 ? [next] : []), back]],
+      };
+    }
+    const liked = mark.likes.includes(demo.persona);
+    const like = { ...action((liked ? "Liked " : "Like ") + mark.likes.length, () => demo.like(mark.id, !liked)), selected: liked };
+    const thread = action(entries.length + (entries.length === 1 ? " reply" : " replies"), () => {
+      this.replyPage = 0;
+      state.task = "thread";
+    });
+    return {
+      title: author,
+      text: mark.text,
+      credit: mark.likes.length ? "Liked by " + mark.likes.map((a) => profiles[a].name.split(" ")[0]).join(", ") : undefined,
+      actions: [[like, entries.length ? thread : compose, close]],
+    };
   }
 }

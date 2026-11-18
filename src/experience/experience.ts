@@ -874,7 +874,7 @@ export class Experience {
         this.attachPlate(plate);
         if (book) {
           this.book.setPlateMissing(false);
-          this.book.setPlate(plate.meta);
+          this.book.setPlate(plate.meta, !!this.demo);
           this.showMargin();
           void this.askCount(id);
         }

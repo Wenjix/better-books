@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { OverlayState } from "./overlayState.js";
+import { DemoSocialStore } from "../social/store.js";
 it("keeps a covered or hidden draft and hold until explicit discard", () => {
   const ui = new OverlayState();
   ui.task = "review";
@@ -15,4 +16,32 @@ it("keeps a covered or hidden draft and hold until explicit discard", () => {
   ui.leave(() => left++);
   ui.confirm(true);
   expect([left, ui.task, ui.spot, ui.held]).toEqual([1, "explore", null, false]);
+});
+
+it("opens single comments, filters multiple spots and keeps the draft with its author and spot", () => {
+  const ui = new OverlayState();
+  const marks = new DemoSocialStore(null).list("hess");
+  ui.chooseFriend("you", marks);
+  expect([ui.task, ui.filter, ui.selected]).toEqual(["friends", "you", ""]);
+  ui.chooseFriend("maya", marks);
+  expect([ui.task, ui.filter, ui.selected]).toEqual(["thought", "maya", "hess-maya"]);
+  ui.task = "reply";
+  ui.reply = 2;
+  ui.chooseFriend("leo", marks);
+  expect([ui.task, ui.filter, ui.selected, ui.reply]).toEqual(["friends", "leo", "", null]);
+  ui.openComment(marks.find((m) => m.id === "leo-ridge")!);
+  expect([ui.task, ui.selected, ui.reply]).toEqual(["thought", "leo-ridge", null]);
+  ui.browseAs("maya", null);
+  ui.chooseFriend("maya", marks);
+  expect([ui.task, ui.reply]).toEqual(["thought", null]);
+  ui.browseAs("you", null);
+  ui.chooseFriend("maya", marks);
+  expect([ui.task, ui.reply]).toEqual(["reply", 2]);
+  ui.leave(() => ui.browse(null));
+  ui.confirm(false);
+  expect([ui.selected, ui.reply]).toEqual(["hess-maya", 2]);
+  ui.leave(() => ui.browse(null));
+  ui.confirm(true);
+  ui.chooseFriend("maya", marks);
+  expect([ui.task, ui.reply]).toEqual(["thought", null]);
 });

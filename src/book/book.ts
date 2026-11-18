@@ -29,6 +29,7 @@ import {
   drawPageNotice,
   drawHalfTitlePage,
   drawPlateCaption,
+  tippedMount,
   drawTextPage,
   drawTitlePage,
 } from "./pageCanvas.js";
@@ -266,7 +267,7 @@ export class Book {
    * Make room on the facing page for a plate: size the slot to the picture's
    * proportions and print the caption under it.
    */
-  setPlate(meta: PlateMeta): void {
+  setPlate(meta: PlateMeta, tipped = false): void {
     this.clearPlate();
     const { m } = this;
     const width = m.measure;
@@ -281,11 +282,14 @@ export class Book {
     this.plateSlot.position.set(x, top - height / 2, PRINT_CLEARANCE);
     this.plateSlot.scale.set(width, height, 1);
 
+    const paper = tipped ? tippedMount(caption, height / m.em, gap / m.em) : caption;
     this.caption = new Mesh(
-      new PlaneGeometry(width, captionHeight),
-      this.lit.add(new MeshBasicMaterial({ map: pageTexture(caption.canvas), transparent: true, opacity: 0, depthWrite: false })),
+      new PlaneGeometry(paper.widthEm * m.em, paper.heightEm * m.em),
+      this.lit.add(new MeshBasicMaterial({ map: pageTexture(paper.canvas), transparent: true, opacity: 0, depthWrite: false })),
     );
-    this.caption.position.set(x, top - height - gap - captionHeight / 2, PRINT_CLEARANCE);
+    const centre = tipped ? top - (height + gap + captionHeight) / 2 : top - height - gap - captionHeight / 2;
+    this.caption.position.set(x, centre, tipped ? PRINT_CLEARANCE / 2 : PRINT_CLEARANCE);
+    this.caption.pointerEvents = "none";
     this.rightBase.add(this.caption);
     this.fading.push({ material: this.caption.material, opacity: 0.92 });
   }

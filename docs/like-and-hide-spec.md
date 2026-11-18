@@ -2,7 +2,7 @@
 
 **Decision:** the owner selected **Like & hide** on 17 November 2026. This is the product specification for that direction. The [build plan](hands-interaction-plan.md) defines implementation order and verification. The first variant of the [visual study](../output/borodino-social-gallery-v2.html) is the visual reference; Vote trail and Reaction orbit remain unused explorations.
 
-The runtime is implemented on `implement/like-and-hide`. Automated and browser/emulator checks cover the interaction flow. Seated comfort and physical hand tracking await headset acceptance.
+PR #11 introduced the hands-first reader. The portrait comment design extends that reader with a persistent friends rail and an angled annotation at the selected detail. Seated comfort and physical hand tracking await headset acceptance. [Portrait comment design and plan](portrait-comments.md)
 
 ## 1. Experience and completion
 
@@ -42,10 +42,10 @@ The choice to keep this short seated experience to one interaction is deliberate
 | Explore | Painting, compact dock, **Hide overlays**; no friend cards. | Bare painting pinches do nothing unless placing a mark. Existing learning hotspots are available through Learn, with a forward list alternative. |
 | Learn | **Menu → Learn** shows the real note titles. Select a title or its hotspot. | One note with explicit **Close**. No eight-second timeout. The title list makes distant hotspots optional. |
 | Read & explore | **Menu → Read & explore** shows an excerpt from the existing book content and **Return to painting**. | Read at the reader’s pace. Reuse verified passage text; no invented quotation or new historical narration. Longer text uses labelled Previous/Next, never mandatory scrolling. |
-| Friends | Pinch **Friends**. Three fictional portraits appear at their painting details, with a small forward chooser. | Selecting a portrait or chooser row opens the same friend’s thought; the chooser closes. Pinching Friends again reopens the chooser. No camera movement. |
-| Thought | Author portrait/name, one observation, truthful reaction count, **Like**, **Replies**, **Close**. | Only one thought card is open. Close leaves the portrait pins; selecting a pin reopens its card. |
+| Friends | Pinch **Friends** to see portraits on the painting and four people with counts on the rail. | A painted portrait opens its comment. A rail portrait filters by person. One comment opens immediately, multiple comments offer named places, and zero shows an empty state. |
+| Thought | The author and observation appear on an angled card linked to the selected face. | **Like**, **Reply** or the existing reply count, and **Close** sit on the card. One pinch switches friends on the rail. Close returns to the current filter. |
 | Like | Pinch **Like**. | Changes to **Liked**, updates the count once and gives feedback. A later fresh pinch removes that local demo like. Looking at or opening a thought never likes it. |
-| Reply | Pinch **Replies → Add a reply**, choose a sentence, then **Post reply**. | Show the selected sentence and author before posting. Cancel creates nothing. Post adds one reply to this mark. No typing, dictation or controller keyboard. |
+| Reply | Pinch **Reply**, choose a sentence, review and **Post reply**. Existing replies open from their count. | The card identifies the recipient. Editing a posted reply updates that persona’s existing response at this spot. |
 | Leave a mark | Pinch **Leave a mark**, point at the painting and pinch a spot. Choose a mark phrase, review, then **Share with demo friends**. | Placement is armed explicitly. The pin stays at the chosen detail while choosing. Cancel creates nothing. Final Share creates exactly one mark. |
 | Hide / restore | Pinch **Hide overlays**; later pinch **Show overlays**. | Behaviour is specified in section 4. Both controls work with either relaxed hand. |
 | Another painting | Choose the available ribbon or **Menu → Next painting** when ready. | Both routes share the existing transition; a low ribbon is never the only route. |
@@ -72,11 +72,11 @@ LH-5: On a fresh XR entry/reload, show the readiness/Continue control and visibl
 
 **SO-1: bounded, honest demo.** Use fictional Maya, Leo, Nia and You, with **Demo friends · fictional profiles** identified on entry to Friends and in the demo-persona chooser. The generated portrait asset has [provenance](../output/borodino-social-gallery-assets/README.md). Familiar blue Like controls provide the requested Facebook association; no Facebook login or logo is needed for this selected design.
 
-Store fixture likes as actual actor-to-mark relationships, not unexplained numeric counts. Maya’s sample mark is liked by Leo and Nia; Leo’s by Maya; Nia’s by Maya and Leo. New marks have zero likes and zero replies. Derive displayed names, avatar stacks and counts from those relationships.
+Store fixture likes as actor-to-mark relationships. Leo and Nia like Maya’s sample, Maya likes Leo’s centre comment, and Maya and Leo like Nia’s. Leo’s upper-right comment and newly authored marks start with zero likes and replies. Derive displayed names and counts from those relationships.
 
-**SO-2: uncluttered discovery.** Begin with three friend pins. Keep image coordinates attached to the painted detail, using a short leader when a visible target needs separation. Every mark can also be selected from the forward chooser. If several marks belong to one person, use explicit Previous/Next within their card. Prioritise the selected pin and at most three peer pins; overflow remains reachable through the chooser. Do not move the camera or misplace the underlying anchor to unclutter a pin.
+**SO-2. Finding a person or place.** Opening Friends reveals each visible mark as its author’s portrait. Selecting a rail portrait filters the painting. Readers can choose between several marks by their named places on the forward rail. Coincident faces keep separate targets connected to their original coordinates. The rail remains usable with the card open. Opening and switching comments leaves the viewpoint fixed.
 
-**SO-3: manageable replies.** Use a single-level thread and three sentence choices: “I noticed that too.”, “I read it differently.” and “That changes how I see it.” The chosen text is visibly selected; Post is unavailable until a choice is made. For this demo, each persona has one editable reply per mark; **Change your reply** edits that record. Prevent duplicate submissions. Page through replies with labelled controls when they do not fit; no required scrolling. Keep author and selected mark identity visible while composing.
+**SO-3. Replies.** Offer three sentences on the card. Choosing one opens a review addressed to the comment’s author, with **Post reply**, **Edit** and **Cancel**. Each persona has one editable reply per mark. **Edit reply** changes that record. Readers can page through responses and resume an unfinished sentence after switching friends.
 
 **SO-4: intentional placement.** Only Leave a mark arms the painting surface. A cursor previews the spot; the next eligible pinch stores the painting’s actual normalised image coordinates. Show **Choose another spot**, **Cancel**, and the six existing phrases:
 - Look here
@@ -103,7 +103,7 @@ These are initial project tuning targets, not measured headset results or claime
 | Property | Starting requirement |
 | --- | --- |
 | Control area | Required controls and every corner of an active reading/choice panel stay within 20° of the seated forward axis. This is a 40°-diameter cone, not a centre-only check. Outer painting details can be wider because forward alternatives exist. |
-| Panel distance | Start new social/menu panels at 1.4 m; test within 1.2–1.5 m. Existing notes at 2 m can remain if their full bounds and text pass. |
+| Panel distance | Put the forward rail and menus at 1.4 m. Place the angled comment card at up to 1.88 m, scaling its controls with depth. Existing learning notes sit at 2 m. |
 | Targets | At least 4° in both dimensions, with about 1° clear separation. At 1.4 m, 4° is about 98 mm. The visible affordance should communicate most of that area; avoid invisible hit regions overlapping neighbours. |
 | Text | Preserve at least the existing 24 mm of em size per metre of viewing distance, then tune on headset. Wrap the longest phrase; never shrink essential names, counts or action text to fit. |
 | Placement | A card sits in the forward area, offset toward the selected detail only when full bounds remain comfortable. Pins may stay on distant details; the forward chooser supplies access. |

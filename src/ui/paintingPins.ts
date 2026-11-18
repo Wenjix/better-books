@@ -13,9 +13,10 @@ import {
 import { SEAT } from "../config.js";
 import { PinchTarget, type PinchInfo } from "../platform/pinch.js";
 import type { PlateScene } from "../relief/scene.js";
-import { profiles } from "../social/fixtures.js";
 import type { DemoMark } from "../social/store.js";
-import type { Sheet } from "./sheet.js";
+import { DISTANCE, type Sheet } from "./sheet.js";
+import { commentLayout } from "./commentLayout.js";
+import { clearFriendsRail, paintingPortrait } from "./galleryPortraits.js";
 
 const eye = new Vector3(0, SEAT.eyeHeight, 0);
 
@@ -78,49 +79,59 @@ export class PaintingPins {
     }
     this.leaders.length = 0;
   }
-  draw(sheet: Sheet, marks: DemoMark[], select: (mark: DemoMark) => void): void {
+  private connect(from: Vector3, to: Vector3): void {
+    const line = new Line(
+      new BufferGeometry().setFromPoints([from, to]),
+      new LineBasicMaterial({ color: 0xe9d09d, depthTest: false, depthWrite: false, transparent: true, opacity: 0.85 }),
+    );
+    line.pointerEvents = "none";
+    line.renderOrder = 29;
+    this.leaders.push(line);
+    this.root.add(line);
+  }
+  draw(sheet: Sheet, marks: DemoMark[], selected: string, select: (mark: DemoMark) => void) {
     if (!this.scene) return;
+    let card: ReturnType<typeof commentLayout> | undefined;
     const occupied: Vector3[] = [];
     for (const mark of marks) {
-      const profile = profiles[mark.actor];
       const anchor = this.scene.anchor(mark.u, mark.v);
       const at = anchor.clone().lerp(eye, 0.025);
+      clearFriendsRail(at);
       const distance = at.distanceTo(eye);
       const direction = at.clone().sub(eye).normalize();
-      // Preserve the true anchor; separate coincident badges in angular space.
-      while (occupied.some((p) => p.angleTo(direction) < 0.145)) {
-        direction.y += 0.15;
-        direction.normalize();
-        if (direction.y > 0.95) break;
+      if (mark.id === selected) {
+        card = commentLayout(at);
+        at.copy(card.badge);
+        direction.copy(at).sub(eye).normalize();
+        this.connect(at, card.edge);
+      } else {
+        // Separate coincident faces along the viewing sphere. Their leaders
+        // retain the actual depth-refined spots.
+        if (occupied.some((p) => p.angleTo(direction) < 0.1)) {
+          const original = direction.clone();
+          const right = new Vector3(-original.z, 0, original.x).normalize();
+          const up = right.clone().cross(original).normalize();
+          // Try a ring of neighbours before going farther from the detail.
+          // The named location buttons also distinguish completely coincident spots.
+          for (let i = 0; i < 16; i++) {
+            const angle = i * Math.PI / 4, radius = i < 8 ? 0.14 : 0.27;
+            direction.copy(original).addScaledVector(up, radius * Math.cos(angle))
+              .addScaledVector(right, radius * Math.sin(angle)).normalize();
+            if (occupied.every((p) => p.angleTo(direction) >= 0.1)) break;
+          }
+        }
+        at.copy(eye).addScaledVector(direction, distance);
       }
       occupied.push(direction.clone());
-      at.copy(eye).addScaledVector(direction, distance);
-      const pin = sheet.tile(
-        { label: profile.name.split(" ")[0], portrait: profile.portrait, run: () => select(mark) },
-        0,
-        0,
-        0.19,
-        0.11,
-      );
-      this.root.add(pin);
+      const pin = paintingPortrait(sheet, this.root, mark.actor, mark.id === selected, () => select(mark));
       pin.renderOrder = 30;
       pin.pointerEventsOrder = 1;
       pin.name = "Mark · " + mark.id;
       pin.position.copy(at);
-      pin.scale.setScalar(distance / 1.4);
+      pin.scale.setScalar(at.distanceTo(eye) / DISTANCE);
       pin.lookAt(eye);
-      // The sheet hover scales are local to its flat buttons. Pin geometry uses
-      // world size, so bake the distance into the geometry before hovering.
-      pin.geometry.scale(pin.scale.x, pin.scale.y, 1);
-      pin.scale.setScalar(1);
-      const line = new Line(
-        new BufferGeometry().setFromPoints([anchor, at]),
-        new LineBasicMaterial({ color: 0xe4d7bc, depthTest: false }),
-      );
-      line.pointerEvents = "none";
-      line.renderOrder = 29;
-      this.leaders.push(line);
-      this.root.add(line);
+      if (direction.angleTo(anchor.clone().sub(eye)) > 0.001) this.connect(anchor, at);
     }
+    return card;
   }
 }

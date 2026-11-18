@@ -2,10 +2,10 @@
 // Called by like-and-hide.mjs in a disposable browser context.
 import assert from "node:assert/strict";
 
-export async function recovery(page) {
+export async function recovery(page, origin = "https://localhost:8081") {
   await page.route(/\/api\/|marks-snapshot|facebook\.com/, (route) => route.abort());
   await page.goto(
-    "https://localhost:8081/?social=demo&mode=desktop&state=page&walkin=1&liftSeconds=4&openSeconds=.4&holdSeconds=.4&closeSeconds=.3&fadeSeconds=.2&returnSeconds=.3",
+    origin + "/?social=demo&mode=desktop&state=page&walkin=1&liftSeconds=4&openSeconds=.4&holdSeconds=.4&closeSeconds=.3&fadeSeconds=.2&returnSeconds=.3",
   );
   await page.waitForFunction(() => window.__plate?.experience.relief);
   await page.click("#enter");
@@ -69,7 +69,7 @@ export async function recovery(page) {
     return { state: e.machine.state, saved: e.progress(), mark: e.demo.own("hess")[0]?.id };
   });
   assert.deepEqual(reset, { state: "book", saved: null, mark: kept });
-  const clipURL = "https://localhost:8081/?social=demo&mode=desktop&state=inside&walkin=1";
+  const clipURL = origin + "/?social=demo&mode=desktop&state=inside&walkin=1";
   await page.goto(clipURL);
   await page.waitForFunction(() => window.__plate?.experience.clipAvailable);
   await page.click("#enter");

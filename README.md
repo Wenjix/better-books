@@ -4,7 +4,7 @@ An illustrated edition of *War and Peace* where the plate opens. A seated, hands
 
 A pinch turns the page and starts the reading. Pinch the illustration on the right page or the **Open painting** button above it. The small hand icon opens **Menu**, which offers Learn, Read & explore, the next available painting and the return to the book. **Leave a mark** lets you choose a painted detail and review a phrase before sharing it. Wind, distant guns and interface sounds play through one mixer. Hess uses a user-supplied painting image and an Atlas depth map. The voice and sounds were generated with ElevenLabs. The second plate still uses placeholder artwork and depth.
 
-For the local social experience, select **Like & hide demo** on the landing page. Find fictional friends, leave a mark as You, then use **Menu → Demo preview → Preview as Maya** to like it and post a sentence. **Return to You** shows the saved response. The demo keeps activity and reading progress on this device. The [headset check](docs/headset-check.md) covers the complete one-handed route.
+For the local social experience, select **Like & hide demo** on the landing page. Open the tipped-in painting and choose **Friends**. Pinch a face on the painting to read its comment, or choose a person on the rail to find their places. Leave a mark as You, then use **Menu → Demo preview → Preview as Maya** to like it and post a reply. **Return to You** shows the saved response. Activity and reading progress stay on this device. [Design and implementation plan](docs/portrait-comments.md) · [Headset check](docs/headset-check.md)
 
 ## Run it
 

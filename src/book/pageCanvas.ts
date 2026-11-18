@@ -351,6 +351,46 @@ export function drawPlateCaption(meta: PlateMeta): PlateCaption {
   return { canvas, widthEm, heightEm };
 }
 
+/** Paper mount for the social edition’s tipped-in illustration. The live relief
+ * occupies the blank image area and lifts away from the same printed caption. */
+export function tippedMount(caption: PlateCaption, imageHeightEm: number, gapEm: number): PlateCaption {
+  const em = PAGE.pixelsPerEm, margin = 0.65;
+  const widthEm = caption.widthEm + 2 * margin;
+  const heightEm = imageHeightEm + gapEm + caption.heightEm + 2 * margin;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(widthEm * em);
+  canvas.height = Math.ceil(heightEm * em);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(em, em);
+  const left = 0.12, top = 0.12, right = widthEm - 0.17, bottom = heightEm - 0.20, fold = 0.92;
+  ctx.shadowColor = "rgba(45,32,18,.46)";
+  ctx.shadowOffsetY = 0.09 * em;
+  ctx.shadowBlur = 0.09 * em;
+  ctx.fillStyle = "#f2e6c8";
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(right, top);
+  ctx.lineTo(right, bottom - fold);
+  ctx.lineTo(right - fold, bottom);
+  ctx.lineTo(left, bottom);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  const hinge = ctx.createLinearGradient(left, 0, left + 0.39, 0);
+  hinge.addColorStop(0, "#b9aa8e");
+  hinge.addColorStop(1, "#f2e6c8");
+  ctx.fillStyle = hinge;
+  ctx.fillRect(left, top, 0.39, bottom - top);
+  ctx.fillStyle = "#cab993";
+  ctx.beginPath();
+  ctx.moveTo(right - fold, bottom);
+  ctx.lineTo(right - fold, bottom - fold);
+  ctx.lineTo(right, bottom - fold);
+  ctx.fill();
+  ctx.drawImage(caption.canvas, margin, margin + imageHeightEm + gapEm, caption.widthEm, caption.heightEm);
+  return { canvas, widthEm, heightEm };
+}
+
 /** A few centred lines of italic type on a transparent ground: a quiet notice printed on the page. */
 export function drawPageNotice(lines: string[]): PlateCaption {
   const em = PAGE.pixelsPerEm;

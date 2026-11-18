@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
+const origin = process.env.READER_ORIGIN || "https://localhost:8081";
+
 async function visit(page, side) {
   const requests = [];
   const errors = [];
@@ -14,7 +16,7 @@ async function visit(page, side) {
     if (/\/api\/|marks-snapshot|facebook\.com/.test(r.url())) requests.push(r.method() + " " + r.url());
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("https://localhost:8081/privacy.html");
+  await page.goto(origin + "/privacy.html");
   const sentinel = JSON.stringify({
     device: "original-device",
     bookplate: { emblem: 1, colour: 2 },
@@ -28,7 +30,7 @@ async function visit(page, side) {
     localStorage.setItem("borodino-plate-progress", "public progress");
   }, sentinel);
   await page.goto(
-    "https://localhost:8081/?walkin=1&liftSeconds=.4&openSeconds=.5&holdSeconds=.3&closeSeconds=.4&returnSeconds=.3&fadeSeconds=.2&hotspotDelaySeconds=.2",
+    origin + "/?walkin=1&liftSeconds=.4&openSeconds=.5&holdSeconds=.3&closeSeconds=.4&returnSeconds=.3&fadeSeconds=.2&hotspotDelaySeconds=.2",
   );
   await page.click("#demo-entry");
   await page.waitForFunction(() => window.__plate?.experience.demo);
@@ -71,13 +73,17 @@ async function visit(page, side) {
       input.updatePinchValue(0);
       await wait(190);
     };
-    const choices = () =>
-      e.controls.sheet.root.children.filter((o) => o.visible && o.userData.actionable && o.pointerEvents === "auto");
+    const surfaces = () => {
+      const meshes = [];
+      e.controls.sheet.root.traverseVisible((o) => { if (o.isMesh) meshes.push(o); });
+      return meshes;
+    };
+    const choices = () => surfaces().filter((o) => o.userData.actionable && o.pointerEvents === "auto");
     const checkBounds = () => {
       const eye = new V(0, 1.2, 0);
       const actions = choices().map((o) => o.name);
       if (new Set(actions).size !== actions.length) throw Error("Duplicate visible action: " + actions.join(", "));
-      for (const o of e.controls.sheet.root.children) {
+      for (const o of surfaces()) {
         const { width, height } = o.geometry.parameters;
         for (const dx of [-width / 2, width / 2])
           for (const dy of [-height / 2, height / 2]) {
@@ -98,9 +104,11 @@ async function visit(page, side) {
       }
       if (!item) throw Error("Cannot find " + label + "; shown " + choices().map((o) => o.name));
       await aim(centre(item));
+      const hit = world.input.multiPointers[side].ray.pointer.getIntersection()?.object;
+      if (hit !== choices().find((o) => o.name === label)) throw Error(label + " obstructed by " + hit?.name);
       await press();
     };
-    window.__route = { e, d, side, press, pick, aim, centre, wait, choices };
+    window.__route = { e, d, side, press, pick, aim, centre, wait, choices, surfaces };
   }, side);
   await page.evaluate(() => {
     const request = navigator.xr.requestSession.bind(navigator.xr);
@@ -194,29 +202,60 @@ async function visit(page, side) {
   await select("Next");
   await select("Return to painting");
   await select("Friends");
+  await select("You");
+  assert((await labels()).includes("Leave a mark"));
+  await select("All friends");
   await select("Maya Chen");
   const mayaMark = (await state()).selected;
   const livePins = () => page.evaluate(() => window.__route.e.controls.pins.root.children
     .filter((o) => o.name.startsWith("Mark · ") && o.visible && o.pointerEvents === "auto")
     .map((o) => o.name).sort());
-  const friendPins = await livePins();
-  assert(friendPins.includes("Mark · " + mayaMark));
-  await select("👍 Like · 2");
-  await select("👍 Liked · 3");
-  await select("Close");
-  assert.deepEqual((await labels()).sort(), ["Friends", "Hide overlays", "Leave a mark", "Menu"]);
-  assert.deepEqual(await livePins(), friendPins, "closing a thought keeps its portrait pins available");
-  await page.evaluate(async (id) => {
-    const { aim, centre, e, press } = window.__route;
+  const choosePortrait = (id) => page.evaluate(async (id) => {
+    const { aim, centre, e, side, press } = window.__route;
     const pin = e.controls.root.getObjectByName("Mark · " + id);
     await aim(centre(pin));
+    const hit = window.__plate.world.input.multiPointers[side].ray.pointer.getIntersection()?.object;
+    if (hit !== pin) throw Error(pin.name + " obstructed by " + hit?.name);
     await press();
-  }, mayaMark);
+  }, id);
+  assert.deepEqual(await livePins(), ["Mark · " + mayaMark]);
+  await select("Like 2");
+  await select("Liked 3");
+  await select("Menu");
+  await select("Leave a mark");
+  await select("Cancel");
+  await select("Discard draft and continue");
+  assert.deepEqual([(await state()).filter, (await state()).selected], ["maya", mayaMark]);
+  await select("Leo Martin");
+  assert.equal((await state()).task, "friends");
+  assert.deepEqual(await livePins(), ["Mark · hess-leo", "Mark · leo-ridge"]);
+  await choosePortrait("hess-leo");
+  assert.equal((await state()).selected, "hess-leo");
+  await select("Close");
+  await choosePortrait("leo-ridge");
+  assert.equal((await state()).selected, "leo-ridge");
+  await select("Reply");
+  await select("I read it differently.");
+  await select("Hide overlays");
+  assert.deepEqual(await labels(), ["Show overlays"]);
+  assert.deepEqual(await livePins(), []);
+  await select("Show overlays");
+  assert.deepEqual([(await state()).selected, (await state()).reply], ["leo-ridge", 1]);
+  await select("Maya Chen");
+  assert.equal((await state()).selected, mayaMark);
+  await select("Leo Martin");
+  await select("Upper right");
+  assert.deepEqual([(await state()).reply, (await state()).task], [1, "reply"]);
+  await select("Cancel");
+  await select("Discard draft and continue");
+  await select("Close");
+  await select("All friends");
+  assert.equal((await livePins()).length, 4);
+  await choosePortrait(mayaMark);
   assert.equal((await state()).task, "thought");
   assert.equal((await state()).selected, mayaMark);
   await select("Close");
-  await select("Friends");
-  await select("Close");
+  await select("Hide friends");
   assert.deepEqual(await livePins(), [], "closing the Friends chooser clears its portrait pins");
   await select("Leave a mark");
   // A pinch on the placement instructions must not pass through to the paint.
@@ -266,9 +305,8 @@ async function visit(page, side) {
   await select("Back");
   await select("Resume");
   await select("You");
-  await select("👍 Like · 0");
-  await select("Replies · 0");
-  await select("Add a reply");
+  await select("Like 0");
+  await select("Reply");
   await select("I noticed that too.");
   const recovered = await page.evaluate(async (side) => {
     const { e, d, wait } = window.__route,
@@ -285,12 +323,17 @@ async function visit(page, side) {
   }, side);
   assert.deepEqual(recovered, { task: "reply", choice: 0 });
   await select("Post reply");
+  await select("Edit reply");
+  await select("That changes how I see it.");
+  await select("Post reply");
   await select("Return to You");
-  await select("Replies · 1");
-  const reply = await page.evaluate(() => window.__route.e.controls.sheet.root.children.map((o) => o.name).join(" "));
-  assert(reply.includes("Maya Chen") && reply.includes("I noticed that too."), "missing response " + reply);
-  await select("Back to thought");
+  await select("1 reply");
+  const reply = await page.evaluate(() => window.__route.surfaces().map((o) => o.name).join(" "));
+  assert(reply.includes("Maya Chen") && reply.includes("That changes how I see it."), "missing response " + reply);
+  await select("Back");
   await select("Close");
+  await select("All friends");
+  await select("Hide friends");
   await select("Menu");
   await select("World preview · 10 seconds");
   await machine("walkin");
@@ -348,7 +391,7 @@ async function visit(page, side) {
     publicProgress: localStorage.getItem("borodino-plate-progress"),
     publicMarks: localStorage.getItem("borodino-plate"),
   }));
-  assert(result.persona === "you" && result.mark.replies.maya === 0 && result.mark.likes.join() === "maya", "reload");
+  assert(result.persona === "you" && result.mark.replies.maya === 2 && result.mark.likes.join() === "maya", "reload");
   assert(result.publicMarks === sentinel && result.publicProgress === "public progress", "public storage changed");
   for (const label of ["Credits", "Privacy"]) {
     await page.getByRole("link", { name: label, exact: true }).click();
@@ -379,7 +422,7 @@ try {
   }
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
   try {
-    console.log("Recovery", await recovery(await context.newPage()));
+    console.log("Recovery", await recovery(await context.newPage(), origin));
   } finally {
     await context.close();
   }
