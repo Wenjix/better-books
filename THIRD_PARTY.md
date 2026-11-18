@@ -270,3 +270,7 @@ Build tools, type definitions and the desktop headset simulator. None of this sh
 | why-is-node-running | 3.2.1 | MIT | https://github.com/mafintosh/why-is-node-running |
 
 <!-- deps:end -->
+
+### Fictional demo portraits
+
+The four portraits in `public/content/demo/profiles.webp` were generated with OpenAI image generation on 17 November 2026 and optimized into a 640 × 640 WebP sprite. They depict invented adults. The generation tool did not identify a model version. The generation prompt and processing record are in [the asset notes](output/borodino-social-gallery-assets/README.md).

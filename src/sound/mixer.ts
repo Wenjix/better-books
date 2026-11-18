@@ -141,7 +141,7 @@ export class Mixer {
   }
 
   /** Call every frame the reader is present. */
-  update(dt: number, scene: { open: number; narrating: boolean }, camera: Camera): void {
+  update(dt: number, scene: { open: number; narrating: boolean; held?: boolean }, camera: Camera): void {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== "running") return;
     const t = TUNABLES;
@@ -153,7 +153,7 @@ export class Mixer {
     const now = ctx.currentTime;
     this.master.gain.setTargetAtTime(t.gainMaster, now, 0.05);
     this.narration.gain.setTargetAtTime(levels.narration, now, 0.05);
-    this.ambient.gain.setTargetAtTime(levels.ambient, now, 0.25);
+    this.ambient.gain.setTargetAtTime(scene.held ? 0 : levels.ambient, now, 0.25);
     this.ui.gain.setTargetAtTime(levels.interface, now, 0.05);
 
     // The ears follow the head, so the guns stay where they are in the room.
@@ -172,7 +172,7 @@ export class Mixer {
     }
 
     // Distant guns, at uneven intervals, once the plate is well open.
-    if (scene.open > 0.6 && this.emitters.length > 0) {
+    if (!scene.held && scene.open > 0.6 && this.emitters.length > 0) {
       this.gunTimer -= dt;
       if (this.gunTimer <= 0) {
         this.gunTimer = nextGunDelay(Math.random, t.gunMinSeconds, t.gunMaxSeconds);

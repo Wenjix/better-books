@@ -51,6 +51,12 @@ export class Narration {
     return this.started && !this.paused && !this.isFinished;
   }
 
+  reset(): void {
+    this.pause();
+    this.clock = 0;
+    this.started = false;
+  }
+
   start(): void {
     this.clock = 0;
     this.started = true;

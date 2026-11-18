@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "implement/like-and-hide": false
+    }
+  },
   "functions": {
     "api/**/*.ts": {
       "includeFiles": "public/content/plates.json",

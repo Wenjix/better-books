@@ -2,7 +2,9 @@
 
 An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
 
-Status: **M6, hardening.** A book lies open on a lamp-lit stand. A pinch turns the page and the chapter is read aloud. A pinch on the plate lifts it off the page to hang flat at its real size; it then opens into a relief with real depth and wraps round the viewer. Inside, a few rings glow on details of the painting and each opens a short note. A pinch anywhere else on the painting offers six marks; the one chosen stays on that spot for the next reader, kept by a small service. Wind, distant guns and interface sounds play through one mixer. After a while, or once a mark is left, a ribbon appears low in the view; a pinch on it folds the plate away and brings up another painting of the same day. A pinch on the book closes whichever plate is open. Hess uses a user-supplied painting image and an Atlas depth map. The narration is a synthetic voice and the sounds were generated, both with ElevenLabs. The second plate's picture and depth map remain placeholders. Every load now has a deadline and a step down, a visit can be picked up where it was left, and every number worth tuning can be set from the address, for one short session on a borrowed headset: see [`docs/headset-check.md`](docs/headset-check.md).
+A pinch turns the page and starts the reading. Pinch the illustration on the right page or the **Open painting** button above it. The small hand icon opens **Menu**, which offers Learn, Read & explore, the next available painting and the return to the book. **Leave a mark** lets you choose a painted detail and review a phrase before sharing it. Wind, distant guns and interface sounds play through one mixer. Hess uses a user-supplied painting image and an Atlas depth map. The voice and sounds were generated with ElevenLabs. The second plate still uses placeholder artwork and depth.
+
+For the local social experience, select **Like & hide demo** on the landing page. Find fictional friends, leave a mark as You, then use **Menu → Demo preview → Preview as Maya** to like it and post a sentence. **Return to You** shows the saved response. The demo keeps activity and reading progress on this device. The [headset check](docs/headset-check.md) covers the complete one-handed route.
 
 ## Run it
 
@@ -18,7 +20,7 @@ npm run dev          # https://localhost:8081
 | Mode | How | Input |
 | --- | --- | --- |
 | Plain desktop | Open the page with `?mode=desktop` and press **Enter**. (Without it, on `localhost`, the simulator counts as a headset and **Enter** starts a session.) | Drag to look, click to pinch. |
-| Headset simulator | Open the page on `localhost` and press **Enter**. | The simulator's on-page hands and controllers. |
+| Headset simulator | Open the page on `localhost` and press **Enter**. | Starts with both hands. Aim either hand and click **Pinch** in its panel. The hand/gamepad icon beside Play switches input modes. |
 | Real headset | Open the `Network` URL from the dev server in the headset's browser and press **Enter**. Not yet tried on a device; expect a certificate warning for the local HTTPS address. | Point and pinch, or a controller trigger. |
 
 The page opens on a plain first page: the title, one line, one **Enter** button. Where a headset is on offer the button starts a session; on a desktop it starts the mouse mode. A browser that cannot draw the book gets one plain sentence in place of the button. When a session ends the first page returns.
@@ -183,7 +185,7 @@ A plate is content only. No code changes.
 
 `u` and `v` say where on the picture the note is pinned, from 0 to 1. They are image coordinates, as an image editor shows them: `u` from the left edge, **`v` from the top edge**. `source` is required. It is never shown in the headset; it is for the credits.
 
-A ring appears on each point three seconds after the plate has opened. The ring is about 1.5° across and takes a pinch anywhere within 4°. It is a pale ring on a dark one, so it shows against pale paint as well as dark, and until its note has been read a second ring spreads out from it and fades, once every 2.6 seconds. A note opens about 2 m away, inside 20° of straight ahead, never over its own ring. It closes on a pinch anywhere, a second pinch of its ring, or after 8 seconds. While it is open the voice waits.
+Choose **Menu → Learn** to reveal the detail rings and their forward list. Pinch either a ring or its labelled entry to read the note. Narration waits while you read. Use **Close** to return to the painting or **All details** to choose another note.
 
 ### Checking content
 
@@ -293,15 +295,15 @@ Notes, marks, the ribbon, the sealed count and the positions the guns sound from
 
 **What can be pinched says so.** The plate on its page and the flat canvas before it opens both swell slowly with warm light at the rim (`setPulse` in `src/relief/relief.ts`); the rings send out a second ring; the book glows while a plate is open. All of it is slow (`src/platform/pulse.ts`): quick blinking is tiring in a headset.
 
-**One overlay at a time.** A note, the list of marks, the ribbon, the rings and the label of a mark can all hang in front of the painting. While the list is open, the ribbon and every ring step back and take no pinch. While a note is open, the ribbon and the other rings step back, and pointing at a mark raises no label. The rule is one small function, `quietFor` in `src/experience/overlays.ts`.
+**Hide overlays** keeps the current task, draft, selected detail and media hold. The artwork and **Show overlays** remain visible. The restored panel accepts its next action after release. Menu, notes, mark drafts and conversations share the controls in `src/ui/readerControls.ts`.
 
-**The walk-in.** A plate whose `meta.json` has a `walkin` can offer a second way in. A small dark plaque, like the label under a frame, hangs one row above the ribbon and at the book's distance, and carries the entry's `label` ("Step past the frame"). A pinch on it smooths the relief away, lays the clip over the picture where its first frame sat, and plays it once; the plaque's place carries the `caption` meanwhile ("A world model continues the painting from here."), so a reader is never left to think the moving picture is the painter's. While it plays the canvas grows about its middle by `walkinGrow` (0.15: fifteen per cent; 0.3 at the most), nothing can be pinched, and the rings, marks, ribbon and ground are put away. When the clip ends the plate comes back as it was. The clip has no depth of its own: it plays on an even surface at the flat canvas's distance, and because every point of the relief only ever moves along its own line of sight, smoothing it away moves nothing as seen from the seat. The clip is fetched when the plate opens, never before, and only if the walk-in is on offer. **It is off**: `FEATURE_WALKIN` in `src/features.ts` is `false` until the clip has been checked in a headset. The state is `walkin` (`src/experience/experience.ts`); the arithmetic is in `src/walkin/motion.ts`.
+**World preview · 10 seconds** appears in Menu and on the plaque when a plate has a loaded clip and the preview is enabled. The relief smooths and the clip dissolves over it. A caption attributes the continuation to a world model. The canvas grows around its centre while the clip plays. **Menu** pauses playback and **Return to painting** restores the relief, scale and ground. The same transition runs on completion or failure. `FEATURE_WALKIN` stays false pending the owner’s headset decision.
 
 **No hard edge.** The open canvas fades into the dark over `edgeFeatherDeg` (5°) at its sides and top. At its foot it dissolves instead into a dim ground that carries the colours of the picture's foot on towards the seat and falls away to nothing (`src/relief/ground.ts`), so the wrapped canvas no longer ends in a black arc. The ground is one small unlit mesh with a colour at each vertex: no texture, no blending, nothing a pointer can hit. Its colours are read once from the foot of the picture and smoothed; the relief's shader blends its foot into the same colours, so the two are one colour where they meet. `groundGlow` (0.4) is how bright the ground is against the paint; 0 takes it away, and the foot then fades into the dark like the other edges. If the picture's colours cannot be read there is no ground.
 
 ## Marks
 
-Inside a plate, a pinch on the painting that lands on no ring and no mark opens a list of six beside that spot. Each row is a glyph with its words, so all six can be read at once and nothing has to be pointed at to be understood; the whole row takes the pinch. A pinch on one leaves that mark there. Anything else, or six seconds, closes the list. Nobody types or speaks: the six are *Look here*, *This stayed with me*, *I didn't expect this*, *Beautiful*, *Terrible* and *I don't understand this*. Each has its own shape, so they can be told apart without colour. None is a shape an interface already uses for something else: *Terrible* is a jagged bolt, never a cross, which reads as "close".
+Choose **Leave a mark**, point at a painted detail, then pinch and release. The cursor marks that image coordinate while you select one of six phrases and review the result. **Choose another spot** changes its location. **Share** commits it. Demo readers can also add a preset observation. A separate confirmation protects the draft if you leave before sharing.
 
 A mark is `{ id, plate, u, v, kind, emblem, colour, createdAt, likes }`. `u` and `v` are picture coordinates, as for notes (`v` from the top), so a mark stays on its detail whatever the opening or the tunables do. It is drawn as its glyph in the reader's colour with the reader's emblem beside it. A reader may leave three marks in a plate; after that a pinch shows one quiet line. The scene draws at most 40: the reader's own, then the rest by likes and recency. A mark that would land within 2° of another is moved out to 2°. Pointing at a mark shows its label, and for the reader's own it adds "yours": the small emblem beside every mark is the sign of the reader who left it, not a count. No number is shown beside a mark; likes, when they are on, appear only in that label.
 
@@ -313,7 +315,7 @@ A mark is `{ id, plate, u, v, kind, emblem, colour, createdAt, likes }`. `u` and
 
 ### Picking
 
-The whole view is one unseen target (`src/marks/layer.ts`). It reports each pointer's ray; `PlateScene.pick(origin, direction)` turns the ray into a point of the picture and a place on the real surface, so the cursor and the marks sit on the painting in stereo. The ray is first met with a plain cylinder, then the cylinder is resized to the surface's own distance at the point found and the ray met again, a few times over (`src/relief/pick.ts`). A hand's cursor therefore sits where its ray meets the paint, not a few degrees off.
+During placement, the painting target uses `PlateScene.pick(origin, direction)` to project the pointer ray onto the relief. The calculation intersects a cylinder, then refines the intersection using the surface depth. The preview and committed mark use the resulting image coordinates.
 
 One thing to know about the pointer library: on a pointer event, `ray` is right for a hand or controller but not for the mouse, where its direction always points down -Z. `PinchTarget` takes the ray's origin and the point that was hit and works the direction out from those, which is right for every pointer.
 
@@ -369,7 +371,7 @@ Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches th
 
 ### Marks tunables
 
-`markDeg` (the glyph's size, 1.5°), `markApartDeg` (2°), `markHitDeg` (how near a pointer must be to a mark for its label), `pickerRowDeg` (a row's height), `pickerPitchDeg` (the spacing of the rows), `pickerDistanceM` and `pickerSeconds`. The type in the list never goes below the legibility floor, whatever the row height. The list is placed beside the spot so that every corner of it is within 20° of straight ahead (`placeList` in `src/marks/pickerList.ts`). It is about 17° by 18°, so near the middle of the view it stands hard up against the spot; the ring that marks the spot is drawn over it.
+`markDeg`, `markApartDeg` and `markHitDeg` control public glyph size, separation and label targeting. The mark chooser uses the same forward controls and explicit paging as the other reader panels.
 
 ## Rules this build keeps
 
@@ -378,7 +380,7 @@ Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches th
 - **Seated and fixed.** No locomotion, no grabbing. `SeatSystem` recentres the viewer on the seat when a session starts.
 - **Nothing from third-party servers at runtime.** Hand models, fonts and content are served from this build. The only requests after load go to this site's own marks service.
 - **No free input and nothing personal.** Readers never type or speak. The device keeps a random id, a bookplate and marks; the service keeps only salted hashes of the id and the address.
-- **No invented marks.** No mark or count is ever seeded. Test marks live in the `dev` circle and cannot reach `competition`.
+- Public marks and counts come from anonymous readers. The local Like & hide demo uses labelled fictional profiles and its own storage.
 - **From the seat, depth changes nothing.** Every vertex of the relief moves only along the line from the seated eye through its place on the flat canvas, so depth shows through head movement and stereo alone (`src/relief/math.ts`). The relief is one mesh and one draw call, driven by two uniforms.
 - **Never wait on sound.** If the browser blocks audio, or the clip is missing, the page still reads along in silence.
 - **Plate assets load in the page state, never before,** so the opening is not held up by them.
@@ -407,7 +409,7 @@ src/
     pick.ts                which point of the picture a pointer's ray lands on
     ground.ts              the dim ground below the open canvas
   notes/
-    notes.ts               the rings on the painting and the note panel
+    notes.ts               the rings on the painting and the selected detail
     placement.ts           angles and sizes; where a note panel may go
   links/
     ribbon.ts              the strip that leads from the open plate to another
@@ -422,10 +424,12 @@ src/
     service.ts             the service's rules as one function with no platform in it
     client.ts              the browser's side: two-second deadline, snapshot fallback, held marks
     storage.ts             what the device remembers, wrapped so storage can never throw
-    layer.ts               the cursor, the list of six, the drawn marks and their labels
+    layer.ts               the public marks and their labels
     pickerList.ts          where the list of six may open
     glyphs.ts              the six glyphs, twelve emblems and six colours, drawn in code
     flags.ts               the likes switch
+  ui/                      one-handed reader controls, placement, lessons and overlay state
+  social/                  local demo profiles, marks, likes and replies
   sound/
     mixer.ts               three buses under one master; starts on the first gesture
     gains.ts               the mixing rules as plain arithmetic

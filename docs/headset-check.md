@@ -1,17 +1,23 @@
 # Headset check
 
-A ten-minute script for the one session on a borrowed headset. Nothing here needs developer access to the headset: every change is a change to the address.
+## Hands-only acceptance
 
-## Before you put it on
+Use a test headset already set up for system hand tracking with controllers unpaired. Record headset model, OS and browser versions, build branch and revision or working-tree snapshot, first-use or returning state, lighting, seat height and elbow support. Bookmark the build and optional clip override before testing. Keep both controllers out of the session and leave the owner's pairing settings alone.
 
-1. Open the build's address in the headset's browser with `?debug=1` on the end, and bookmark it. The panel up and to the left is your console: frame rate, draw calls, triangles, textures, where the experience is, and the last three things that went wrong.
-2. To change a number, edit the part of the address after the `?` and reload. Join several with `&`: `?debug=1&near=2.1&openSeconds=3`. A value the build cannot take is ignored and named on the panel.
-3. Sit in the chair you will be judged in. Hands free, nothing to hold.
-4. Keep a second device beside you with this page open, to write down the numbers that worked.
+Start at the headset browser. Run the following with the left hand alone, then with the right hand alone. Rest the elbow and keep physical movement within 0.61 m. Each choice uses the hand ray, an ordinary pinch and release. Count first-attempt hits on 20 selections per hand, including the hand-shaped Menu icon, Show overlays, portrait, chooser, long phrase, review, reply, Return and Finish. Record the target and result of each miss, accidental action, raised elbow or uncomfortable posture. Acceptance requires at least 19/20 first attempts for each hand and zero accidental actions.
 
-To skip straight to a state while tuning it, add `&state=page`, `&state=plate` or `&state=inside`. To use the test plate, whose shapes make depth and marks easy to judge, add `&plate=test`.
+1. Open **Like & hide demo**, select **Enter** and handle browser prompts. Bring one hand into view, turn the glowing page, read, then find **Open painting** above the right-hand illustration before pointing at it. Pinch the button on one run and the illustration on the other. Hold the pinch through a transition.
+2. Look for the stationary hand icon above the page and at the left of the painting dock. Point at it until the Menu label appears. Pinch to open it and keep the fingers together over a second action to check that release is required. Select **Menu → Learn**, choose a detail from the list or its ring, read at leisure and close. Open **Read & explore**, page through the excerpt and return. Leave the hand resting out of view while reading.
+3. Open **Friends**. Check the fictional profile label. Select Maya, Like, unlike and close. Reopen her thought from its pin. Check that the painting stays still.
+4. Select **Leave a mark**. Pinch an identifiable painted detail, choose a phrase and skip or add an observation. Hide the review. Point and pinch at the former buttons and paint. Only **Show overlays** should respond. Restore and check the draft and spot. Open Menu over it, try Back to book and choose **Keep editing**. Share once.
+5. Under **Menu → Demo preview**, choose **Preview as Maya**, find **You**, like the new mark and choose **Replies → Add a reply**. Select a sentence and **Post reply**. **Return to You** and read Maya's response. Repeat an edit and verify that the reply count stays the same.
+6. Use Menu and the ribbon to change paintings. Try Back to book during a lift or fold, with the menu still open. Try Session, Help, Centre view and Finish. Choose Keep reading once, then confirm Finish. The browser should offer Continue and Start again. Re-enter, release and choose **Continue reading**. Confirm that the mark remains after reload. Start again resets reading progress. **Reset demo activity** has its own confirmation.
+7. Repeat as an interruption run. Lose tracking while pinched and while composing. Restore while still pinched, release and switch hands. Try two simultaneous pinches. Cover or remove the headset, open system UI and return with the menu over the draft. Verify that the cursor clears, sound stops immediately, pending work survives and dismissing one pause leaves the others in effect.
+8. Record frame behaviour, text legibility, occlusion by the book, ray access from both low hand positions and any discomfort. Repeat failures with the same target and posture. Keep headset findings separate from emulator results.
 
-## The script
+## Artwork and sound
+
+For a separate tuning visit, a prepared bookmark with `?debug=1` shows frame rate, draw calls, textures and problems. Use the defaults for the hands-only acceptance runs.
 
 | Min | Do | Look at | If it is wrong |
 | --- | --- | --- | --- |
@@ -25,45 +31,18 @@ To skip straight to a state while tuning it, add `&state=page`, `&state=plate` o
 | 4 | Pinch the plate on the facing page: its rim swells slowly with warm light, to say it can be pinched. Watch it lift, hang, and open. Do nothing else. | **Comfort of the opening.** The flat picture should feel like a canvas on a wall about three metres off, its rim swelling the same way while it hangs. As it opens nothing should lurch, swim or pull at the eyes. | Opens too fast: `&openSeconds=6`. Hangs too long before opening: `&holdSeconds=3`. Canvas too near or far when flat: `&D0=3.5`. Nearest paint uncomfortably close: `&near=3`. Too little depth: `&far=25`. Wraps too far round, or towers: `&coverageDeg=96`. |
 | 4 | Look at the edges of the open painting, and down at its foot. | **Edges.** No hard edge anywhere: the sides and top fade into the dark, and the foot runs on into a dim ground that carries its colours towards you. | Edge too soft or too hard: `&edgeFeatherDeg=3` (0 is a hard edge). Ground too bright: `&groundGlow=0.25`. No ground at all: `&groundGlow=0`. |
 | 5 | Move your head a hand's width side to side. | Depth edges. Dark gaps should open only where near things stand in front of far ones, and only a little. | Gaps too wide: `&cutFullM=0.05`. Prefer smeared paint to gaps: `&edgeMode=stretch`. |
-| 5 | Wait for the rings: each sends a second ring spreading out from it until its note has been read. Point at one and pinch. Read the note. Pinch anywhere to close it. | The rings should be easy to find against pale paint and dark, and easy to hit. The note should be sharp and near the middle of view; while it is open the other rings and the ribbon step back. The wind and guns should sit well under the voice. | Ring hard to hit: `&hotspotHitDeg=6`. Ring too small to see: `&hotspotRingDeg=2`. Note too close: `&noteDistanceM=2.4`. Bed too loud: `&gainAmbient=0.3` (it is 0.45). Clicks too loud: `&gainInterface=0.35`. |
 | 5 | Do nothing for a full minute. Listen. | **The bed and the guns.** Wind in grass, steady, under the voice when it speaks. It comes round every 30 seconds: there must be no click, gap or jump when it does. The guns are far off, from inside the painting, a few every minute, and never make you start. | Guns too loud or too near: `&gainGuns=0.5` (it is 0.8). Too many: `&gunMinSeconds=9&gunMaxSeconds=22`. A click or gap in the bed is a fault: note roughly when in the half minute it falls. |
-| 6 | Pinch a bare patch of the painting. Pick one of the six from the list. | **Posting a mark.** A small ring follows each hand on the paint. A list of six opens beside the spot, each row a glyph with its words, all readable at once and none farther than 20° from straight ahead. Each row should be easy to hit, and the **mark** should land where you pointed. A soft press sounds as it lands. Nothing else lies across the list: the rings and the ribbon step back while it is open. | Rows hard to hit: `&pickerPitchDeg=3.6&pickerRowDeg=3.3`. Mark too small to read: `&markDeg=2`. List closes too soon: `&pickerSeconds=9`. |
-| 7 | Leave two more marks, then try a fourth. Point at a mark. | The fourth gives one quiet line and nothing else. Pointing at a mark shows its label; yours says "yours". The small sign beside each mark is its reader's own, the one stamped at the foot of your page. | Labels hard to raise: `&markHitDeg=3`. |
 | 7 | Wait for the ribbon, just above the book and below the painting's figures, and pinch it. | **The ribbon's height.** It hangs about 30° below straight ahead: check it can be read with a glance down and no strain. Then the fold, the dark, and the second painting coming up flat and then opening. Nothing should flash or hitch in the light. | Ribbon too low to read: `&ribbonDropDeg=22` (a smaller number lifts it; 14 puts it back over the painting). Arrives too late: `&ribbonSeconds=20`. Too abrupt: `&foldSeconds=2&fadeSeconds=1&linkHoldSeconds=3`. |
 | 8 | Take the **headset off**. Count to ten. Put it back on. | Everything should have stopped, sound included, and carry on from the start of the line it stopped in. | If it did not stop, note what kept going. There is no parameter for this; it is a fault. |
 | 9 | Look down, pinch the book. | The plate folds with a soft settling swell, goes dark, and the page returns with the plate on it and your stamp in the margin. | Too slow: `&closeSeconds=2&returnSeconds=1.5`. Book too low to find: `&bookDropM=0.3`. Lamp too dim to find it by: `&lampDim=0.45`. |
-| 9 | Leave the session with the headset's own button. | The first page returns and offers **Continue** and **Start again**. Continue should land where you were. | A fault if it does not. |
 | 10 | Glance at the panel one last time. | "uncaught 0", and no line in amber that you did not cause. | Write down any line you see, word for word. |
 
-## The walk-in
+## Optional world preview
 
-It is off for readers until this has been done: `FEATURE_WALKIN` in `src/features.ts` is `false`. These two addresses show it without a rebuild. Do them seated, after the script above.
+Use a prepared local demo bookmark with `?social=demo&walkin=1`. Open **Menu → World preview · 10 seconds** while seated. Watch the first-frame dissolve, growth around the canvas centre, ground fade and world-model disclosure. Use **Return to painting** during entry and playback. Let a second playback end naturally. Check the restored ground, painting scale, overlays and input each time.
 
-| Address | Do | Look at | If it is wrong |
-| --- | --- | --- | --- |
-| `?state=walkin&loop=1&debug=1` | Press **Enter** and watch the clip go round four or five times. | **Does it still look like Hess?** The first second is the painting. After that the model adds figures of its own. Decide whether that is something you want a reader to see under the caption. **Frame rate** on the panel should hold while the clip plays. | If it is not: leave the flag off, or keep fewer seconds (`npm run walkin:prep -- <clip> --seconds 4`). If the frame rate drops, say so: the clip can be made smaller. |
-| the same | Watch the picture's size as the clip plays. | **The growth.** The canvas grows by 15% over the clip, about its middle. It should read as stepping forward, not as the room swimming. | Set it from the address: `&walkinGrow=0` for none, up to `&walkinGrow=0.3`. Tell me the number that feels right. |
-| the same | Read the line under the picture. | **The caption.** "A world model continues the painting from here." Sharp, and there the whole time the clip plays. | Too low, too small, or in the way of the picture: say which. |
-| `?walkin=1&debug=1` | Open the plate as usual. A few seconds after it opens, find the small dark plaque under the painting: "Step past the frame". Point at it with a hand resting low, and pinch. | **The plaque's place and reach.** It hangs one row above where the ribbon comes, at the book's distance. The ray from a low hand should reach it without touching the book. It swells slowly, to say it can be pinched. | If the pinch closes the plate instead, or the plaque sits on the figures' feet in a way that bothers you, say so: it can move. |
-| the same | Watch the moment after the pinch, and lean a little as it happens. | **Stepping in.** The relief smooths away and the clip's first frame comes over the picture. From the seat nothing should jump. The clip is softer than the plate; the change should read as a dissolve, not a cut. | A jump in the picture's place: note which way. A hard cut: the dissolve can be made longer. |
-| the same | Let the clip end. | **Stepping back.** The painting returns as it was, the ground and the rings come back, and the plaque and the ribbon after them. Nothing can be pinched while the clip plays; that is meant. | Anything left on screen from the clip, or a ribbon that does not come back: note it. |
-| the same | Take the **headset off** half way through the clip. Count to five. Put it back on. | The clip should have waited, and carry on from where it was. | If it ran on without you, note it. |
+Open Menu during playback. Remove and replace the headset with Menu open. The clip should stay at the same time through both holds and continue on Resume. Repeat with a prepared `fail=walkin` bookmark to check the painting, menu and finish path when the clip cannot load. Use `?state=walkin&loop=1` for an extended frame-rate and comfort check. Record motion, image changes, caption legibility and any discomfort. Enabling the default requires the owner's decision after this run.
 
-Then decide. To let it out, set `FEATURE_WALKIN` to `true` and rebuild; the credits page then names what made the clip.
+## Failure and recovery
 
-## If something fails to load
-
-The build steps down instead of stopping. To see each step down on purpose:
-
-| Address | What should happen |
-| --- | --- |
-| `?debug=1&fail=image` | The page says the plate did not arrive. A pinch there brings it. |
-| `?debug=1&fail=depth` | The plate opens flat, with no depth. |
-| `?debug=1&fail=audio` | Silence, and the lit line still reads down the page. |
-| `?debug=1&fail=sounds` | The voice as usual, with the synthesised wind, guns and clicks in place of the recorded ones. |
-| `?debug=1&fail=marks` | Marks you leave stay on the headset; the page shows no count. |
-| `?debug=1&walkin=1&fail=walkin` | No plaque under the painting. The plate is as it always was. |
-
-## Afterwards
-
-Put the numbers that worked into `src/tunables.ts` as the new defaults, one commit, and deploy. For the frame rate alone, with nothing else on screen, use `?stats=1`.
+Use local fault overrides for image, depth, audio and sounds. Verify the visible painting Retry, flat fallback, silent reading highlight and synthesized sounds. Deny the session prompt once, then use Retry. Test denied local storage in a separate browser profile and confirm “Saved for this visit.” Keep public-service fault testing on isolated test content.

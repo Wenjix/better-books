@@ -1,5 +1,5 @@
 import { createSystem } from "@iwsdk/core";
-import { Euler, Quaternion, Vector3 } from "three";
+import { BackSide, Euler, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3 } from "three";
 import { SEAT } from "../config.js";
 import { horizontalDrift } from "./drift.js";
 
@@ -38,6 +38,23 @@ export class SeatSystem extends createSystem({}, {}) {
   private readonly seat = new Vector3(0, SEAT.eyeHeight, 0);
   private readonly headNow = new Vector3();
 
+  private fadeTime = -1;
+  private readonly curtain = new Mesh(new SphereGeometry(.4, 12, 8),new MeshBasicMaterial({
+    color:0x000000,side:BackSide,transparent:true,opacity:0,depthWrite:false,depthTest:false,
+  }));
+
+  init(): void {
+    this.camera.add(this.curtain);
+    this.curtain.pointerEvents = "none";
+    this.curtain.renderOrder = 10000;
+    this.curtain.visible = false;
+  }
+
+  centreWithFade(): void {
+    this.fadeTime = 0;
+    this.curtain.visible = true;
+  }
+
   /** Ask for a fresh recentre on the next tracked frame. */
   requestRecentre(): void {
     this.needsRecentre = true;
@@ -54,7 +71,14 @@ export class SeatSystem extends createSystem({}, {}) {
     refSpace?.addEventListener("reset", this.handleReset);
   }
 
-  update(): void {
+  update(dt:number): void {
+    if (this.fadeTime >= 0) {
+      const previous = this.fadeTime;
+      this.fadeTime += Math.min(dt,.05);
+      if (previous < .14 && this.fadeTime >= .14) this.needsRecentre = true;
+      this.curtain.material.opacity = Math.min(1,this.fadeTime/.12,Math.max(0,(.34-this.fadeTime)/.14));
+      if (this.fadeTime >= .34) { this.curtain.visible = false; this.fadeTime = -1; }
+    }
     const session = this.xrManager.getSession();
     if (!session) {
       if (this.wasInSession) {

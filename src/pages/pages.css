@@ -67,6 +67,27 @@ button:focus-visible {
   color: #e9dcc0;
   background: transparent;
 }
+#demo-entry,
+#landing nav a,
+.sheet .back a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 12px;
+}
+#demo-entry {
+  padding-inline: 24px;
+  border: 1px solid #84959f;
+  border-radius: 4px;
+  background: #20354b;
+  color: #fff9eb;
+  font-size: 20px;
+  text-decoration: none;
+}
+#demo-entry:hover {
+  background: #245a9f;
+}
 #landing button:disabled {
   opacity: 0.45;
   cursor: default;
@@ -83,6 +104,15 @@ button:focus-visible {
   bottom: 22px;
   font-size: 15px;
   opacity: 0.7;
+}
+@media (max-height: 520px) {
+  #landing {
+    gap: 6px;
+    padding: 12px;
+  }
+  #landing nav {
+    position: static;
+  }
 }
 
 /* Credits and privacy: a column of reading text. */

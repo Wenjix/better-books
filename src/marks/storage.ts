@@ -47,11 +47,16 @@ function fresh(): Saved {
 }
 
 export class LocalStore {
-  private readonly data: Saved;
+  private loaded?: Saved;
 
-  constructor(private readonly storage: Storage | null) {
-    this.data = this.load();
-    this.save();
+  constructor(private readonly storage: Storage | null) {}
+
+  private get data(): Saved {
+    if (!this.loaded) {
+      this.loaded = this.load();
+      this.save();
+    }
+    return this.loaded;
   }
 
   get device(): string {

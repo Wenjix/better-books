@@ -7,8 +7,11 @@ import { setFaults } from "./dev/faults.js";
 import { Experience, ExperienceSystem } from "./experience/experience.js";
 import { FEATURE_WALKIN } from "./features.js";
 import { ProgressStore } from "./experience/progress.js";
+import { DEMO_PROGRESS, DemoSocialStore } from "./social/store.js";
 import { browserStorage } from "./marks/storage.js";
 import { DesktopLookSystem } from "./platform/desktopLook.js";
+import { enterSession } from "./platform/launch.js";
+import { installHandInput } from "./platform/handInput.js";
 import { useLocalInputVisuals } from "./platform/inputVisuals.js";
 import { Landing, UNSUPPORTED, canDraw, headsetOnOffer } from "./platform/landing.js";
 import { problems } from "./platform/problems.js";
@@ -44,7 +47,7 @@ async function boot(): Promise<void> {
     assets: {},
     xr: {
       sessionMode: SessionMode.ImmersiveVR,
-      offer: "always",
+      offer: "none",
       // Hands are the primary input. Optional, so controllers and the desktop
       // simulator still get a session.
       features: { handTracking: true, layers: true },
@@ -63,6 +66,7 @@ async function boot(): Promise<void> {
   });
   world.scene.background = new Color(0x000000);
 
+  installHandInput(world);
   useLocalInputVisuals(world);
   world.registerSystem(SeatSystem).registerSystem(DesktopLookSystem).registerSystem(ExperienceSystem);
   followXrQuality(world);
@@ -70,7 +74,17 @@ async function boot(): Promise<void> {
   const stage = createStage(world);
   const look = world.getSystem(DesktopLookSystem);
   const seat = world.getSystem(SeatSystem);
-  const progress = new ProgressStore(browserStorage());
+  const demo = new URLSearchParams(location.search).get("social") === "demo" ? new DemoSocialStore(browserStorage()) : undefined;
+  const progress = new ProgressStore(browserStorage(), demo ? DEMO_PROGRESS : undefined);
+  const demoLink = document.querySelector<HTMLAnchorElement>("#demo-entry")!;
+  if (demo) {
+    demoLink.hidden = true;
+    document.querySelector(".line")!.textContent = "Demo friends · fictional profiles. Point, pinch and release with either hand.";
+  } else {
+    const url = new URL(location.href);
+    url.searchParams.set("social","demo");
+    demoLink.href = url.href;
+  }
 
   let experience: Experience;
   let headset: boolean;
@@ -78,7 +92,9 @@ async function boot(): Promise<void> {
     [experience, headset] = await Promise.all([
       Experience.create(world, stage, look, {
         plateId: debug.plate,
+        onFinish: () => { landing.setResume(experience.progress() !== null); landing.show(); },
         progress,
+        demo,
         seat,
         // Off for readers until the build says otherwise; on for one visit from the address, to judge it.
         walkin: FEATURE_WALKIN || debug.walkin || debug.state === "walkin",
@@ -110,11 +126,14 @@ async function boot(): Promise<void> {
   // --- The first page ----------------------------------------------------------
   // With a headset on offer the button starts a session; without one it starts
   // the mouse mode. ?mode=desktop asks for the mouse mode even so.
-  const useHeadset = headset && !debug.desktop;
+  const useHeadset = (headset || /OculusBrowser|Quest/i.test(navigator.userAgent)) && !debug.desktop;
   let entered = false;
   let resumed = false;
 
-  const enter = (): void => {
+  let launching = false;
+  const enter = async (): Promise<void> => {
+    if (launching) return;
+    experience.controls.enter((!!saved && !resumed) || (entered && experience.progress() !== null));
     if (!entered && saved && !resumed) {
       resumed = true;
       void experience.resume(saved);
@@ -122,7 +141,13 @@ async function boot(): Promise<void> {
     entered = true;
     if (useHeadset) {
       // The book stays held until the session is really up: nothing plays on the page meanwhile.
-      world.launchXR();
+      launching = true;
+      try {
+        await enterSession(world);
+        landing.say("");
+      } catch {
+        landing.retry("XR did not open. Check hand tracking and the browser permission, then retry.");
+      } finally { launching = false; }
     } else {
       landing.hide(true);
       experience.setAtFirstPage(false);
@@ -132,12 +157,8 @@ async function boot(): Promise<void> {
   landing.setResume(saved !== null);
   landing.onEnter(enter);
   landing.onStartAgain(() => {
-    progress.clear();
-    if (entered || experience.machine.state !== "book") {
-      // The book has moved on in this page: the surest way back to its first page is a fresh one.
-      location.reload();
-      return;
-    }
+    if (launching) return;
+    experience.startAgain();
     resumed = true; // Nothing to pick up any more.
     landing.setResume(false);
     enter();

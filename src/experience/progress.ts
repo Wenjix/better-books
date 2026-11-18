@@ -54,12 +54,12 @@ function valid(value: unknown): value is Progress {
 }
 
 export class ProgressStore {
-  constructor(private readonly storage: Storage | null) {}
+  constructor(private readonly storage: Storage | null, private readonly key = KEY) {}
 
   /** What was saved, or null if there is nothing that can be continued. */
   load(): Progress | null {
     try {
-      const raw = this.storage?.getItem(KEY);
+      const raw = this.storage?.getItem(this.key);
       const saved: unknown = raw ? JSON.parse(raw) : null;
       return valid(saved) ? saved : null;
     } catch {
@@ -69,7 +69,7 @@ export class ProgressStore {
 
   save(progress: Progress): void {
     try {
-      this.storage?.setItem(KEY, JSON.stringify(progress));
+      this.storage?.setItem(this.key, JSON.stringify(progress));
     } catch {
       // Refused or full: this visit cannot be continued later.
     }
@@ -77,7 +77,7 @@ export class ProgressStore {
 
   clear(): void {
     try {
-      this.storage?.removeItem(KEY);
+      this.storage?.removeItem(this.key);
     } catch {
       // Nothing to do.
     }
