@@ -60,7 +60,7 @@ export class DesktopLookSystem extends createSystem({}, {}) {
       }
       // One screen-height of drag turns the view by one vertical field of view.
       const radiansPerPixel =
-        MathUtils.degToRad(DESKTOP.fov) / Math.max(1, canvas.clientHeight);
+        MathUtils.degToRad(this.camera.getEffectiveFOV()) / Math.max(1, canvas.clientHeight);
       const limit = MathUtils.degToRad(DESKTOP.pitchLimitDeg);
       this.yaw += (e.clientX - drag.lastX) * radiansPerPixel;
       this.pitch = MathUtils.clamp(
@@ -115,6 +115,13 @@ export class DesktopLookSystem extends createSystem({}, {}) {
       camera.zoom = 1;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
+    }
+
+    // Preserve the horizontal framing of a 4:3 book view on narrower screens.
+    const zoom = Math.min(1, this.camera.aspect / (4 / 3));
+    if (this.camera.zoom !== zoom) {
+      this.camera.zoom = zoom;
+      this.camera.updateProjectionMatrix();
     }
 
     if (this.aim) {

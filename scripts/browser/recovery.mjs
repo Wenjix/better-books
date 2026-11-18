@@ -2,6 +2,28 @@
 // Called by like-and-hide.mjs in a disposable browser context.
 import assert from "node:assert/strict";
 
+export async function touchVisit(page, origin) {
+  await page.goto(origin + "/?mode=desktop");
+  await page.waitForFunction(() => !document.querySelector("#enter").disabled);
+  assert.match(await page.locator("#entry-gesture").innerText(), /tap the right page/i);
+  await page.locator("#enter").tap();
+  await page.waitForFunction(() => window.__plate?.world.camera.zoom < 1 && document.querySelector("#landing").hidden);
+  const point = await page.evaluate(() => {
+    const { world, experience } = window.__plate;
+    const leaf = experience.book.turnTarget.object, v = world.camera.position.clone();
+    const vertices = leaf.geometry.getAttribute("position");
+    for (let i = 0; i < vertices.count; i++) {
+      leaf.localToWorld(v.fromBufferAttribute(vertices, i)).project(world.camera);
+      if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1) throw Error("The opening leaf is clipped in portrait");
+    }
+    leaf.getWorldPosition(v).project(world.camera);
+    return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2];
+  });
+  await page.touchscreen.tap(...point);
+  await page.waitForFunction(() => document.documentElement.dataset.state === "page" &&
+    localStorage.getItem("better-books-room:english-quay") === "in-use");
+}
+
 export async function recovery(page, origin = "https://localhost:8081") {
   await page.route(/\/api\/|marks-snapshot|facebook\.com/, (route) => route.abort());
   await page.goto(

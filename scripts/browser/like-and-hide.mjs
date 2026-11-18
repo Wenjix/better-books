@@ -1,6 +1,6 @@
 // Run against npm run dev with an installed Playwright and Chromium.
 // node scripts/browser/like-and-hide.mjs [path-to-playwright/index.mjs]
-import { recovery } from "./recovery.mjs";
+import { recovery, touchVisit } from "./recovery.mjs";
 import { gazeVisit } from "./gaze.mjs";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
@@ -544,6 +544,13 @@ try {
     console.log("Eye aiming ran from the opening leaf through Friends, the film and hand recovery.");
   } finally {
     await gaze.close();
+  }
+  const phone = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  try {
+    await touchVisit(await phone.newPage(), origin);
+    console.log("The portrait touch reader framed the leaf and earned the room on tap.");
+  } finally {
+    await phone.close();
   }
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
   try {
