@@ -13,6 +13,7 @@
     "whiteIsFar": true,
     "encoding": "depth"
   },
+  "notes": "notes.json",
   "links": [
     {
       "to": "lejeune",
@@ -34,7 +35,7 @@
     "match": 0.916,
     "bytes": 2819238,
     "sha256": "5f5a64dc452fb17badfb9364139f9abcd18172b186a3eb084f9d897d20687354",
-    "label": "Step past the frame",
+    "label": "World preview · 10 seconds",
     "caption": "A world model continues the painting from here.",
     "credit": "Generated with LingBot World 2 on Reactor, from Hess's painting."
   },

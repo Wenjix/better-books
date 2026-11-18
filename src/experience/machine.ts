@@ -87,6 +87,15 @@ export class StateMachine<Id extends string> {
     }
   }
 
+  /** Leave an interrupted visit at a stable scene. A pending transition has
+   * already run its exit hook, so it must never run that hook twice. */
+  reset(to: Id): void {
+    if (!this.pending) this.states[this.current].exit?.(to);
+    this.setTargets(this.current,false);
+    this.pending = null;
+    this.settle(to,this.current);
+  }
+
   private settle(to: Id, from: Id): void {
     this.current = to;
     this.setTargets(to, true);

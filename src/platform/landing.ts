@@ -50,6 +50,12 @@ export class Landing {
     this.say("");
   }
 
+  retry(message: string): void {
+    this.show();
+    this.say(message);
+    if (this.enter) { this.enter.textContent = "Retry"; this.enter.disabled = false; }
+  }
+
   /** One line under the button: what is happening, or what went wrong. */
   say(text: string): void {
     if (this.status) this.status.textContent = text;
@@ -58,7 +64,11 @@ export class Landing {
   /** The book cannot be shown here. Say so plainly, and offer no button that would do nothing. */
   fail(text: string): void {
     this.failed = true;
-    if (this.enter) this.enter.hidden = true;
+    if (this.enter) {
+      this.enter.disabled = false;
+      this.enter.textContent = "Retry";
+      this.enter.onclick = () => location.reload();
+    }
     if (this.again) this.again.hidden = true;
     this.say(text);
     this.show();

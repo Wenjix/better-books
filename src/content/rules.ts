@@ -15,6 +15,7 @@ export const NOTES_PER_PLATE = 4;
  * `u` and `v` are image coordinates, 0 to 1: u from the left edge, v from the TOP.
  */
 export interface Note {
+  title?: string;
   id: string;
   u: number;
   v: number;
@@ -35,6 +36,7 @@ export function noteProblems(note: unknown): string[] {
   const n = note as Partial<Note>;
   const name = isText(n.id) ? `note "${n.id}"` : "a note with no id";
   const out: string[] = [];
+  if (n.title !== undefined && !isText(n.title)) out.push("A note title must be text.");
   if (!isText(n.id)) out.push("a note has no id.");
   if (!isUnit(n.u)) out.push(`${name}: u must be a number from 0 to 1.`);
   if (!isUnit(n.v)) out.push(`${name}: v must be a number from 0 to 1.`);

@@ -176,6 +176,16 @@ export default defineConfig({
       activation: "localhost",
       verbose: true,
     }),
+    {
+      name: "iwer-hands-by-default",
+      apply: "serve",
+      transform(code, id) {
+        if (id !== "\0/@iwer-injection-runtime") return null;
+        // The pinned injector has no input-mode option. The toolbar copies
+        // the device default during startup, before the app receives it.
+        return code.replace('primaryInputMode:"controller"', 'primaryInputMode:"hand"');
+      },
+    },
   ],
   resolve: {
     alias: {

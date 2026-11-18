@@ -117,6 +117,7 @@ export class Book {
 
   private turn = 0;
   private hovered = false;
+  plateHovered = false;
   private lift = 0;
   private time = 0;
   private bandLine: number | null = null;
@@ -174,7 +175,7 @@ export class Book {
     plateSheet.name = "plate-target";
     plateSheet.position.z = 0.003;
     this.plateSlot.add(plateSheet);
-    this.plateTarget = new PinchTarget(plateSheet, { onPinch: actions.onPlate, enabled: false });
+    this.plateTarget = new PinchTarget(plateSheet, { onPinch: actions.onPlate, onHover: hot => { this.plateHovered = hot; }, enabled: false });
 
     // Where the plate would be, if it cannot be had: one quiet line, and the page there takes a pinch.
     const words = drawPageNotice(["The plate did not arrive.", "Pinch here to try again."]);
@@ -233,7 +234,21 @@ export class Book {
 
   /** Free the two pages nobody will see again once the leaf has turned. */
   releaseOpeningPages(): void {
-    for (const texture of this.openingTextures.splice(0)) texture.dispose();
+    for (const texture of this.openingTextures) texture.dispose();
+  }
+
+  reopenTitle(): void {
+    for (const texture of this.openingTextures) texture.needsUpdate = true;
+    this.lift = 0;
+    this.setTurn(0);
+    this.setLowered(0);
+    this.setLamp(1);
+    this.setLine(null);
+    this.setMargin(null);
+    this.setPlateMissing(false);
+    this.clearPlate();
+    this.leftBase.visible = this.cornerGlow.visible = true;
+    this.rightBase.visible = false;
   }
 
   /** Light a line of the chapter text, or pass null to let the light go. */
@@ -334,7 +349,7 @@ export class Book {
   /** A soft glow over the book, to say it can be pinched to close the plate. */
   setCloseHint(on: boolean): void {
     this.closeHint = on;
-    if (on) this.closeGlow.visible = true;
+    this.closeGlow.visible = on;
   }
 
   update(dt: number): void {

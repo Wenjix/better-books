@@ -6,7 +6,7 @@ import { readDebugOptions } from "../../src/dev/debugOptions.ts";
 const FILE = "docs/headset-check.md";
 /** Every `name=value` the script puts in a URL: written in the text as `?name=value` or `&name=value`. */
 const named = () => [...readFileSync(FILE, "utf8").matchAll(/[?&]([A-Za-z][A-Za-z0-9]*)=([^\s`&|)]*)/g)].map((m) => ({ name: m[1], value: m[2] }));
-const SWITCHES = ["debug", "stats", "mode", "plate", "state", "open", "fail", "loop", "walkin"];
+const SWITCHES = ["debug", "stats", "mode", "plate", "state", "open", "fail", "loop", "walkin", "social"];
 
 describe("the headset script", () => {
   it("exists, and covers what the session has to settle", () => {
@@ -32,6 +32,7 @@ describe("the headset script", () => {
   });
 
   it("writes the switches the way the build reads them", () => {
+    for (const { value } of named().filter((p) => p.name === "social")) expect(value).toBe("demo");
     expect(readDebugOptions("?debug=1").panel).toBe(true);
     expect(readDebugOptions("?stats=1").stats).toBe(true);
     for (const { name, value } of named().filter((p) => p.name === "fail")) {

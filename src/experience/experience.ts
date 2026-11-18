@@ -33,6 +33,9 @@ import { TUNABLES, onTunablesChange } from "../tunables.js";
 import { WalkinClip } from "../walkin/clip.js";
 import { WALKIN_IN_SECONDS, WALKIN_OUT_SECONDS, canvasGrowth, clipEnded, steppingBack, steppingIn } from "../walkin/motion.js";
 import { Plaque } from "../walkin/plaque.js";
+import { DemoSocialStore } from "../social/store.js";
+import { ReaderControls } from "../ui/readerControls.js";
+import { cycles } from "../platform/handInput.js";
 import { StateMachine } from "./machine.js";
 import { quietFor } from "./overlays.js";
 import { type Progress, type ProgressStore, savedState } from "./progress.js";
@@ -45,7 +48,7 @@ import { type Progress, type ProgressStore, savedState } from "./progress.js";
  *   plate   The plate has lifted off the page and hangs flat at its real size.
  *   inside  The plate has opened into a relief round the viewer. The book waits at lap height.
  *           A few rings glow on details of the painting; a pinch on one opens its note.
- *           A pinch anywhere else on the painting offers six marks to leave there.
+ *           Leave a mark arms a spot, phrase and share sequence.
  *           Only one of these overlays is up at a time: see overlays.ts.
  *
  *   walkin  A plate that has a clip offers, on a plaque, to step past the frame. The relief
@@ -83,11 +86,13 @@ export interface ExperienceOptions {
   /** Where to keep how far the reader has got, so a visit can be continued. */
   progress?: ProgressStore;
   /** The seat: how far the head has drifted from it, and a way to put the world back under the reader. */
-  seat?: { readonly drift: number; requestRecentre(): void };
+  seat?: { readonly drift: number; requestRecentre(): void; centreWithFade(): void };
   /** Offer the walk-in inside a plate that has one. Left out, no clip is fetched and no plaque is shown. */
   walkin?: boolean;
   /** Keep a walk-in's clip going round until the page is reloaded, to judge it. */
   loop?: boolean;
+  demo?: DemoSocialStore;
+  onFinish?: () => void;
 }
 
 /** How often the reader's place is saved while the narration runs, seconds. */
@@ -116,10 +121,97 @@ const RECENT_READERS = 6;
 const PULSE_STRENGTH = 0.55;
 
 /** Why the narration is being held. It carries on only when no reason is left. */
-type Hold = "absent" | "note" | "landing";
+type Hold = "absent" | "recovery" | "landing" | "ui";
 
 export class Experience {
   readonly machine: StateMachine<StateId>;
+  readonly controls: ReaderControls;
+  private queued: "book" | "painting" | null = null;
+  private retried = false;
+  private visitGeneration = 0;
+  private restorePlace: Progress | null = null;
+  private restoring = false;
+  private checkpoint: Progress | null = null;
+
+  get inXR(): boolean { return !!this.world.renderer.xr.getSession(); }
+  get demo(): DemoSocialStore | undefined { return this.options.demo; }
+  get activePlate(): Plate | null { return this.plate; }
+  get inClip(): boolean { return this.machine.state === "walkin" || this.machine.destination === "walkin"; }
+  get clipAvailable(): boolean { return this.clip !== null; }
+  get nextPlate(): string | null {
+    const link = this.plate?.link;
+    return link && this.cache.ready(link.to) ? link.to : null;
+  }
+  setUIHold(held: boolean): void {
+    if (held) this.hold("ui"); else this.release("ui");
+  }
+  frameMenu(open: boolean): void {
+    if (!this.inXR && ["book","page"].includes(this.machine.state)) this.look?.easeTo(0,open ? 0 : DESKTOP.startPitchDeg);
+  }
+  centre(): void {
+    this.options.seat?.centreWithFade();
+    this.look?.easeTo(0, this.machine.state === "page" ? DESKTOP.startPitchDeg : 0);
+  }
+  private endVisit(): void {
+    this.queued = null;
+    this.saveProgress();
+    const interrupted = this.machine.isTransitioning || this.machine.state === "between" || this.inClip || this.restoring;
+    const saved = this.progress();
+    this.setAtFirstPage(true);
+    if (interrupted) this.reopenBook(saved);
+  }
+  finish(): void {
+    this.endVisit();
+    if (this.inXR) this.world.exitXR();
+    else this.options.onFinish?.();
+  }
+  startAgain(): void {
+    this.reopenBook(null);
+    this.options.progress?.clear();
+  }
+  private reopenBook(saved: Progress | null): void {
+    this.visitGeneration++;
+    this.queued = null;
+    this.journey = null;
+    this.machine.reset("book");
+    this.detachPlate();
+    this.cache.keep([]);
+    this.loading = null;
+    this.voice?.stop();
+    this.voice = null;
+    this.visits.clear();
+    this.spoken.clear();
+    this.plateId = this.bookPlateId;
+    this.narration.reset();
+    this.heldNarration = this.lineStartPending = false;
+    this.book.reopenTitle();
+    this.controls.resetPainting();
+    this.controls.state.menu = null;
+    this.checkpoint = this.restorePlace = saved;
+    this.restoring = false;
+    this.frameMenu(false);
+  }
+  continueVisit(): void {
+    if (this.restorePlace && !this.restoring) void this.resume(this.restorePlace);
+  }
+  navigate(to: "book" | "painting"): void {
+    this.queued = to;
+    this.fulfilNavigation();
+  }
+  private fulfilNavigation(): void {
+    if (!this.watched || !this.queued || this.machine.isTransitioning || this.machine.state === "between") return;
+    if (this.machine.state === "walkin") {
+      if (this.queued === "painting") this.queued = null;
+      this.controls.state.clearTask();
+      this.stepBack();
+      return;
+    }
+    const to = this.queued;
+    this.queued = null;
+    this.controls.state.clearTask();
+    if (to === "book" && (this.machine.state === "plate" || this.machine.state === "inside")) this.closePlate();
+  }
+
   /** The plate that is loaded, if any. */
   relief: Relief | null = null;
   /** The dim ground below the open plate, if its picture's colours could be read. */
@@ -187,7 +279,8 @@ export class Experience {
     private readonly look: DesktopLookSystem | undefined,
     readonly mixer: Mixer,
     readonly store: LocalStore,
-    private readonly client: MarksClient,
+    private readonly client: MarksClient | null,
+    readonly passage: string,
     plateId: string,
     private readonly options: ExperienceOptions = {},
   ) {
@@ -211,14 +304,13 @@ export class Experience {
 
     this.notes = new Notes({
       // A note stops the voice; the ambient bed carries on under it.
-      onOpen: () => {
-        this.marks.cancelPicker();
+      onOpen: (note) => {
         mixer.play("note");
-        this.hold("note");
+        this.controls.showNote(note);
       },
       onClose: (switching) => {
         // A note swapped for another keeps the hold; the voice stays stopped.
-        if (!switching) this.release("note");
+        if (!switching && this.controls.state.task === "note") this.controls.state.task = "learn";
       },
     });
     stage.stage.add(this.notes.root);
@@ -290,6 +382,7 @@ export class Experience {
               if (this.ribbonWasUp) this.ribbon.skipWait();
               return;
             }
+            this.controls.resetPainting();
             this.arriveInside();
           },
           exit: (to) => {
@@ -299,7 +392,7 @@ export class Experience {
           },
         },
         walkin: {
-          // Nothing can be pinched while the clip plays: it is short, and it ends by itself.
+          // The session controls remain available throughout the clip.
           enter: () => {
             announce("walkin");
             this.walkWaited = 0;
@@ -319,10 +412,15 @@ export class Experience {
       "book",
     );
 
+    this.controls = new ReaderControls(this, !!options.demo);
+    stage.stage.add(this.controls.root);
     presence.onChange((present) => {
-      mixer.setPresent(present && !this.atFirstPage);
+      cycles.reset();
+      this.controls.refresh();
+      mixer.setPresent(this.watched);
       this.holdClip();
       if (present) {
+        if (this.inXR && this.watched) this.hold("recovery");
         this.reanchorIfDrifted(true);
         this.release("absent");
       } else {
@@ -374,14 +472,14 @@ export class Experience {
     const narration = new Narration(timing, audio);
     const mixer = new Mixer({ silent });
     if (audio) mixer.attachNarration(audio);
-    const store = new LocalStore(browserStorage());
+    const store = new LocalStore(options.demo ? null : browserStorage());
     // With ?fail=marks the service is unreachable: the snapshot and the reader's own marks stand in.
-    const client = faultOn("marks")
+    const client = options.demo ? null : faultOn("marks")
       ? new MarksClient(store, (input, init) =>
           String(input).includes("/api/") ? Promise.reject(new Error("made to fail (?fail=marks)")) : fetch(input, init),
         )
       : new MarksClient(store);
-    if (faultOn("marks")) problems.note("The marks service is off (?fail=marks); the snapshot and this device's marks are shown.");
+    if (!options.demo && faultOn("marks")) problems.note("The marks service is off (?fail=marks); the snapshot and this device's marks are shown.");
 
     let experience: Experience | null = null;
     const book = new Book(content, {
@@ -403,11 +501,11 @@ export class Experience {
       mixer,
       store,
       client,
+      content.page.paragraphs.join("\n"),
       options.plateId ?? content.plate,
       options,
     );
-    // A mark that could not be sent last time gets its one more try.
-    void client.retryPending();
+
     return experience;
   }
 
@@ -419,11 +517,15 @@ export class Experience {
     const watched = this.watched;
     // A clip that is playing waits with everything else. The events that end and
     // begin the watching have told it already; this only keeps the two in step.
-    this.clip?.setHeld(!watched);
+    if (cycles.ready || !this.inXR) this.release("recovery");
+    this.controls.update(dt);
+    this.holdClip();
     if (!watched) return;
     const step = Math.min(dt, LONGEST_FRAME);
     this.narration.update(step);
-    this.machine.update(step);
+    if (this.machine.isTransitioning || this.machine.state === "between" || !this.holds.size) this.machine.update(step);
+    this.fulfilNavigation();
+    this.controls.update(0);
     this.book.update(step);
     this.clip?.update();
 
@@ -438,7 +540,7 @@ export class Experience {
       const pinchable = !this.machine.isTransitioning && ((state === "page" && !this.book.plateMissing) || state === "plate");
       this.pulseTime += step;
       this.pulseLevel += ((pinchable ? 1 : 0) - this.pulseLevel) * (1 - Math.exp(-step * 5));
-      relief.setPulse(this.pulseLevel * PULSE_STRENGTH * (0.2 + 0.8 * slowPulse(this.pulseTime)));
+      relief.setPulse(this.pulseLevel * (this.book.plateHovered ? 0.95 : PULSE_STRENGTH * (0.2 + 0.8 * slowPulse(this.pulseTime))));
       // Keep the skip target where this plate's flat canvas hangs, whatever the tunables say.
       this.canvasSheet.position.set(0, SEAT.eyeHeight, -relief.shape.D0);
       this.canvasSheet.scale.set(relief.width, relief.height, 1);
@@ -448,7 +550,7 @@ export class Experience {
       });
     }
     // One overlay at a time: while a note or the list of marks is open, the rest steps back.
-    const quiet = quietFor({ noteOpen: this.notes.openNote !== null, pickerOpen: this.marks.pickerOpen });
+    const quiet = quietFor({ noteOpen: this.notes.openNote !== null, pickerOpen: this.controls.state.drafting });
     this.notes.setQuiet(quiet.rings);
     this.marks.setQuiet(quiet.markLabels);
     this.ribbon.setQuiet(quiet.ribbon);
@@ -462,7 +564,7 @@ export class Experience {
     this.plaque.setFloor(ribbonBelow ? ribbon.dropDeg - ribbon.heightDeg / 2 : standTop.dropDeg, standTop.distanceM);
     this.notes.update(step);
     this.marks.update(step);
-    this.ribbon.update(step);
+    this.ribbon.update(this.holds.size ? 0 : step);
     this.plaque.update(step);
     // A plate's own clip never speaks over the page's narration.
     this.voice?.update(this.narration.isPlaying);
@@ -473,7 +575,7 @@ export class Experience {
     this.sinceSaved += step;
     if (this.sinceSaved >= SAVE_EVERY) this.saveProgress();
     this.mixer.setEmitters(relief ? this.gunPositions : []);
-    this.mixer.update(step, { open: relief?.open ?? 0, narrating }, this.world.camera);
+    this.mixer.update(step, { held:this.holds.has("ui"), open: relief?.open ?? 0, narrating }, this.world.camera);
   }
 
   // --- The page turn --------------------------------------------------------
@@ -490,6 +592,7 @@ export class Experience {
 
   /** Page to plate: the print leaves the page and grows to the flat canvas. The lamp dims; the book sinks. */
   liftPlate(): void {
+    this.saveProgress();
     if (!this.relief) return;
     const started = this.machine.go("plate", {
       duration: TUNABLES.liftSeconds,
@@ -503,6 +606,7 @@ export class Experience {
 
   /** Plate to inside: the flat canvas opens into depth and wraps round the viewer. */
   openPlate(): void {
+    this.saveProgress();
     const relief = this.relief;
     if (!relief) return;
     const started = this.machine.go("inside", {
@@ -556,7 +660,7 @@ export class Experience {
   }
 
   /** Whether anyone is watching: the viewer is there, and in the book, not at the first page. */
-  private get watched(): boolean {
+  get watched(): boolean {
     return this.presence.isPresent && !this.atFirstPage;
   }
 
@@ -567,7 +671,7 @@ export class Experience {
    * play on by itself with nobody there.
    */
   private holdClip(): void {
-    this.clip?.setHeld(!this.watched);
+    this.clip?.setHeld(!this.watched || this.holds.size > 0);
   }
 
   /** Each frame of the walk-in: the canvas grows with the clip, and when the clip is over the plate comes back. */
@@ -588,6 +692,7 @@ export class Experience {
 
   /** The walk-in back to the open plate: the clip goes, the canvas returns to its size, the relief comes back. */
   private stepBack(): void {
+    if (this.machine.state !== "walkin" || this.machine.isTransitioning) return;
     const relief = this.relief;
     this.clip?.stop();
     const grown = relief?.growth ?? 1;
@@ -637,6 +742,7 @@ export class Experience {
 
   /** Fold the open plate flat and take its light away. What happens next is `journey`. */
   private leave(journey: Journey, foldSeconds: number): void {
+    this.saveProgress();
     const relief = this.relief;
     if (!relief) return;
     // A half-open plate folds from where it is.
@@ -758,9 +864,11 @@ export class Experience {
   private swapPlate(id: string, book: boolean): Promise<void> {
     this.plateId = id;
     if (book) this.bookPlateId = id;
+    const generation = this.visitGeneration;
     const load = (this.loading ?? Promise.resolve())
       .then(() => this.cache.prepare(id))
       .then((plate) => {
+        if (generation !== this.visitGeneration) return;
         this.detachPlate();
         if (book) this.visits.clear();
         this.attachPlate(plate);
@@ -786,6 +894,7 @@ export class Experience {
         }
       })
       .catch((err) => {
+        if (generation !== this.visitGeneration) return;
         // The reader stays where they are. On the page, a line says so and a pinch there asks again.
         problems.note(`Plate "${id}" did not load.`, err);
         if (book && !this.relief) this.book.setPlateMissing(true);
@@ -814,7 +923,9 @@ export class Experience {
 
   /** Where the reader is, in a form that can be come back to. Null on the opening spread and in the dark between plates. */
   progress(): Progress | null {
-    const state = savedState(this.machine.destination);
+    if (this.restorePlace) return this.restorePlace;
+    if (this.machine.isTransitioning || this.machine.state === "between") return this.checkpoint;
+    const state = savedState(this.machine.state);
     if (!state) return null;
     const opened = [...this.visits.values()].filter((visit) => visit.opened).map((visit) => visit.id);
     return {
@@ -830,7 +941,7 @@ export class Experience {
   private saveProgress(): void {
     this.sinceSaved = 0;
     const progress = this.progress();
-    if (progress) this.options.progress?.save(progress);
+    if (progress) { this.checkpoint = progress; this.options.progress?.save(progress); }
   }
 
   /**
@@ -839,24 +950,38 @@ export class Experience {
    * turning the page. If the plate it was in cannot be had, it lands on the page.
    */
   async resume(saved: Progress): Promise<void> {
+    if (this.restoring || this.machine.state !== "book" || saved.book !== this.bookPlateId) return;
+    const generation = this.visitGeneration;
+    this.restorePlace = saved;
+    this.restoring = true;
+    try {
+      await this.restore(saved,generation);
+    } finally {
+      if (generation === this.visitGeneration) {
+        this.restorePlace = null;
+        this.restoring = false;
+      }
+    }
+  }
+  private async restore(saved: Progress,generation: number): Promise<void> {
     // Read afresh after each wait: the reader may have pinched something meanwhile.
     const at = (): StateId => this.machine.state;
-    if (at() !== "book") return;
-    if (saved.book !== this.bookPlateId) return; // Saved against other content: nothing to continue.
     this.book.setTurn(1);
     this.machine.go("page");
     // The page has started the voice, or is holding it until the reader is in the book: either way, from here.
     this.narration.seek(saved.narration);
     await this.loading;
+    if (generation !== this.visitGeneration) return;
 
     // The plates opened before are opened still: their rows return to the page margin.
     for (const id of saved.opened) {
       const plate = id === this.bookPlateId ? this.plate : await this.cache.prepare(id).catch(() => null);
+      if (generation !== this.visitGeneration) return;
       if (!plate) continue;
       this.noteVisit(plate).opened = true;
-      void this.client.list(id).then(({ marks, source }) => {
+      void this.client?.list(id).then(({ marks, source }) => {
         const visit = this.visits.get(id);
-        if (!visit) return;
+        if (!visit || generation !== this.visitGeneration) return;
         const own = new Set(this.store.ownMarks(id).map((mark) => mark.id));
         visit.recent = recentReaders(marks, own, RECENT_READERS);
         visit.marksKnown = source !== "none";
@@ -868,7 +993,7 @@ export class Experience {
     if (saved.state === "page" || !this.relief || at() !== "page") return;
     if (saved.plate !== this.bookPlateId) {
       const next = await this.cache.prepare(saved.plate).catch(() => null);
-      if (!next || at() !== "page") return;
+      if (!next || generation !== this.visitGeneration || at() !== "page") return;
       this.detachPlate();
       this.attachPlate(next, { arriving: true });
       this.relief?.setLight(1);
@@ -890,12 +1015,18 @@ export class Experience {
   setAtFirstPage(waiting: boolean): void {
     if (waiting === this.atFirstPage) return;
     this.atFirstPage = waiting;
+    cycles.reset();
+    this.controls.refresh();
     this.mixer.setPresent(!waiting && this.presence.isPresent);
     this.holdClip();
     if (waiting) {
       this.hold("landing");
       this.saveProgress();
     } else {
+      if (!this.retried && this.client) {
+        this.retried = true;
+        void this.client.retryPending();
+      }
       this.release("landing");
     }
   }
@@ -943,7 +1074,7 @@ export class Experience {
       this.stage.backdrop.add(this.ground.mesh);
     }
     this.notes.setPlate(this.relief, plate.notes);
-    this.marks.setPlate(this.relief, plate.id);
+    this.marks.setPlate(this.demo ? null : this.relief, this.demo ? null : plate.id);
     this.ribbon.setLink(plate.link);
     this.plaque.setWords(this.options.walkin && plate.walkin ? plate.walkin : null);
     this.noteVisit(plate);
@@ -1036,7 +1167,11 @@ export class Experience {
 
   /** Ask how many marks the plate holds. This is the only request made before the plate is opened. */
   private async askCount(plate: string): Promise<void> {
-    const count = await this.client.count(plate);
+    if (this.demo) {
+      this.showMargin();
+      return;
+    }
+    const count = await this.client!.count(plate);
     const visit = this.visits.get(plate);
     if (!visit) return;
     visit.count = count.source === "none" ? null : { readers: count.readers, fresh: count.fresh };
@@ -1052,7 +1187,9 @@ export class Experience {
   private showMargin(): void {
     const visits = [...this.visits.values()];
     this.book.setMargin({
-      rows: marginRows(visits),
+      rows: this.demo ? visits.slice(0,2).map(v => ({
+        sealed: !v.opened, line: this.demo!.list(v.id).length + " local demo marks", recent: [],
+      })) : marginRows(visits),
       bookplate: this.store.bookplate,
       stamped: visits.some((visit) => visit.opened),
     });
@@ -1082,6 +1219,7 @@ export class Experience {
   /** Stop the voice where it is, for a reason. It stays stopped until every reason is gone. */
   private hold(reason: Hold): void {
     this.holds.add(reason);
+    this.holdClip();
     this.pauseIfHeld();
     this.voice?.setHeld(true);
   }
@@ -1097,6 +1235,7 @@ export class Experience {
   private release(reason: Hold): void {
     const wasAbsent = this.holds.has("absent");
     if (!this.holds.delete(reason)) return;
+    this.holdClip();
     // The viewer came back while something else still holds the voice: when it
     // finally plays, it still picks up at the start of the line it stopped in.
     if (wasAbsent && !this.holds.has("absent") && this.heldNarration) this.lineStartPending = true;
@@ -1121,6 +1260,7 @@ export class Experience {
     const session = this.world.renderer.xr.getSession();
     if (session === this.session) return;
     this.session = session;
+    session?.addEventListener("end", () => this.endVisit(), { once: true });
     this.presence.attachSession(session);
     // A pinch in the headset is a user gesture; use it to start audio the browser held back.
     session?.addEventListener("select", () => {

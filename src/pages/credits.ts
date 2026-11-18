@@ -106,6 +106,8 @@ async function build(): Promise<HTMLElement[]> {
     for (const line of audio) out.push(element("p", line));
   }
 
+  out.push(element("h2", "Demo friends"));
+  out.push(element("p", "The four fictional portraits were created with OpenAI image generation for this local demonstration."));
   out.push(element("h2", "Type and software"));
   out.push(element("p", "The typeface and every piece of software in this build are used under open licences, listed in full with its source."));
   return out;

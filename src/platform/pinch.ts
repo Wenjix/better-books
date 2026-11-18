@@ -1,5 +1,6 @@
 import type { PointerEvent as ScenePointerEvent } from "@pmndrs/pointer-events";
 import { Object3D, Vector3 } from "three";
+import { acceptRay } from "./handInput.js";
 import { PINCH } from "../config.js";
 
 /**
@@ -35,6 +36,7 @@ export interface PinchInfo {
 
 export interface PinchTargetOptions {
   onPinch: (info: PinchInfo) => void;
+  canSelect?: (info: PinchInfo) => boolean;
   onHover?: (hovered: boolean) => void;
   /** Called as a pointer moves across the target, for a cursor that follows it. */
   onMove?: (info: PinchInfo) => void;
@@ -74,20 +76,34 @@ function isShown(object: Object3D): boolean {
   return true;
 }
 
+// Pointer-events inherits opt-in from individual hit meshes. Apply scope to
+// raycasting as well as callbacks so a suspended object cannot occlude a panel.
+const targets = new Set<PinchTarget>();
+let generation = 0;
+let scope: (object: Object3D) => boolean = () => true;
+export function setPinchScope(allowed: typeof scope): void {
+  generation++;
+  scope = allowed;
+  for (const target of targets) target.refreshScope();
+}
+
 export class PinchTarget {
   readonly object: Object3D;
   private readonly onPinch: (info: PinchInfo) => void;
   private readonly onHover?: (hovered: boolean) => void;
   private readonly onMove?: (info: PinchInfo) => void;
   private readonly onLeave?: (pointerId: number) => void;
+  private readonly canSelect?: (info: PinchInfo) => boolean;
   private readonly handCursor: boolean;
   private enabled = false;
   private hoverCount = 0;
-  private pending: { pointerId: number; x: number; y: number } | null = null;
+  private pending: { generation:number; pointerId: number; x: number; y: number } | null = null;
 
   constructor(object: Object3D, options: PinchTargetOptions) {
     this.object = object;
+    targets.add(this);
     this.onPinch = options.onPinch;
+    this.canSelect = options.canSelect;
     this.onHover = options.onHover;
     this.onMove = options.onMove;
     this.onLeave = options.onLeave;
@@ -108,6 +124,11 @@ export class PinchTarget {
   /** A disabled target is invisible to every pointer. */
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    this.refreshScope();
+  }
+
+  refreshScope(): void {
+    const enabled = this.enabled && scope(this.object);
     this.object.pointerEvents = enabled ? "auto" : "none";
     if (!enabled) {
       this.pending = null;
@@ -120,6 +141,7 @@ export class PinchTarget {
   }
 
   dispose(): void {
+    targets.delete(this);
     this.setEnabled(false);
     const o = this.object;
     o.removeEventListener("pointermove", this.handleMove);
@@ -131,7 +153,7 @@ export class PinchTarget {
   }
 
   private live(): boolean {
-    return this.enabled && isShown(this.object);
+    return this.enabled && scope(this.object) && isShown(this.object);
   }
 
   private describe(e: ScenePointerEvent): PinchInfo {
@@ -150,6 +172,8 @@ export class PinchTarget {
 
   private fire(e: ScenePointerEvent): void {
     const info = this.describe(e);
+    if (this.canSelect && !this.canSelect(info)) return;
+    if (info.source === "xr" && !acceptRay()) return;
     for (const listener of pinchListeners) listener(info);
     this.onPinch(info);
   }
@@ -181,7 +205,7 @@ export class PinchTarget {
   private handleDown = (e: ScenePointerEvent): void => {
     if (!this.live() || e.button !== 0) return;
     if (isScreenPointer(e)) {
-      this.pending = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+      this.pending = { generation, pointerId: e.pointerId, x: e.clientX, y: e.clientY };
       return;
     }
     this.fire(e);
@@ -191,7 +215,7 @@ export class PinchTarget {
     const pending = this.pending;
     if (!pending || pending.pointerId !== e.pointerId) return;
     this.pending = null;
-    if (!this.live() || e.button !== 0) return;
+    if (!this.live() || pending.generation !== generation || e.button !== 0) return;
     const travel = Math.hypot(e.clientX - pending.x, e.clientY - pending.y);
     if (travel <= PINCH.screenSlopPx) this.fire(e);
   };
