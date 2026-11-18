@@ -4,10 +4,10 @@ import { acceptRay } from "./handInput.js";
 import { PINCH } from "../config.js";
 
 /**
- * Point-and-pinch, the one interaction in the experience.
+ * Aim and pinch, the one selection gesture in the experience.
  *
  * A PinchTarget is a visible object that reports a "pinch" from any of:
- *   - a hand ray plus a pinch, or a controller ray plus the trigger (XR)
+ *   - a tracked eye or hand ray plus a pinch, or the controller trigger (XR)
  *   - a mouse click or a touch tap (desktop browser, phone)
  *
  * We do not use the pointer library's `click` event. It only fires when the
@@ -27,10 +27,12 @@ export type PinchSource = "xr" | "screen";
 export interface PinchInfo {
   /** World-space point on the target that was hit. */
   point: Vector3;
-  /** The pointer's ray in world space: from the hand or controller, or from the eye through the mouse. */
+  /** Image or mesh coordinates supplied by the target's own raycast. */
+  uv?: { x: number; y: number };
+  /** The active eye, hand, controller or screen ray in world space. */
   ray: { origin: Vector3; direction: Vector3 };
   source: PinchSource;
-  /** Which pointer: one hand's ray, the other's, or the mouse. */
+  /** Identifies the pointer that produced this interaction. */
   pointerId: number;
 }
 
@@ -96,7 +98,7 @@ export class PinchTarget {
   private readonly canSelect?: (info: PinchInfo) => boolean;
   private readonly handCursor: boolean;
   private enabled = false;
-  private hoverCount = 0;
+  private hovering = new Set<number>();
   private pending: { generation:number; pointerId: number; x: number; y: number } | null = null;
 
   constructor(object: Object3D, options: PinchTargetOptions) {
@@ -108,7 +110,7 @@ export class PinchTarget {
     this.onMove = options.onMove;
     this.onLeave = options.onLeave;
     this.handCursor = options.handCursor ?? true;
-    if (this.onMove) object.addEventListener("pointermove", this.handleMove);
+    object.addEventListener("pointermove", this.handleMove);
     object.addEventListener("pointerenter", this.handleEnter);
     object.addEventListener("pointerleave", this.handleLeave);
     object.addEventListener("pointerdown", this.handleDown);
@@ -132,8 +134,8 @@ export class PinchTarget {
     this.object.pointerEvents = enabled ? "auto" : "none";
     if (!enabled) {
       this.pending = null;
-      if (this.hoverCount > 0) {
-        this.hoverCount = 0;
+      if (this.hovering.size) {
+        this.hovering.clear();
         if (this.handCursor) countHover(-1);
         this.onHover?.(false);
       }
@@ -164,6 +166,7 @@ export class PinchTarget {
     const origin = e.ray.origin.clone();
     return {
       point: e.point.clone(),
+      uv: e.uv,
       ray: { origin, direction: e.point.clone().sub(origin).normalize() },
       source: isScreenPointer(e) ? "screen" : "xr",
       pointerId: e.pointerId,
@@ -179,13 +182,16 @@ export class PinchTarget {
   }
 
   private handleMove = (e: ScenePointerEvent): void => {
-    if (this.live()) this.onMove?.(this.describe(e));
+    const down = this.pending;
+    if (down?.pointerId === e.pointerId && Math.hypot(e.clientX - down.x, e.clientY - down.y) > PINCH.screenSlopPx)
+      this.pending = null;
+    if (this.onMove && this.live()) this.onMove(this.describe(e));
   };
 
-  private handleEnter = (): void => {
-    if (!this.live()) return;
-    this.hoverCount += 1;
-    if (this.hoverCount === 1) {
+  private handleEnter = (e: ScenePointerEvent): void => {
+    if (!this.live() || this.hovering.has(e.pointerId)) return;
+    this.hovering.add(e.pointerId);
+    if (this.hovering.size === 1) {
       if (this.handCursor) countHover(1);
       this.onHover?.(true);
     }
@@ -194,9 +200,7 @@ export class PinchTarget {
   private handleLeave = (e: ScenePointerEvent): void => {
     if (this.pending?.pointerId === e.pointerId) this.pending = null;
     this.onLeave?.(e.pointerId);
-    if (this.hoverCount === 0) return;
-    this.hoverCount -= 1;
-    if (this.hoverCount === 0) {
+    if (this.hovering.delete(e.pointerId) && this.hovering.size === 0) {
       if (this.handCursor) countHover(-1);
       this.onHover?.(false);
     }

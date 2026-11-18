@@ -1,6 +1,7 @@
 // Run against npm run dev with an installed Playwright and Chromium.
 // node scripts/browser/like-and-hide.mjs [path-to-playwright/index.mjs]
 import { recovery } from "./recovery.mjs";
+import { gazeVisit } from "./gaze.mjs";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -33,6 +34,7 @@ async function visit(page, side) {
   await page.goto(side === "left" ? origin + "/" : origin + "/?social=demo");
   await page.waitForFunction(() => window.__plate?.experience.demo);
   assert.equal(await page.title(), "Genii Ex Libris");
+  assert.match(await page.locator("#entry-gesture").innerText(), /pinch.*page lifts/i);
   assert(await page.getByRole("heading", { level: 1, name: "Genii Ex Libris" }).isVisible());
   assert.equal(await page.locator("#demo-entry").count(), 0);
   assert.equal(await page.locator("#demo-reset").isVisible(), false);
@@ -136,12 +138,25 @@ async function visit(page, side) {
     return sources.length === 1 && sources[0].handedness === side && sources[0].hand;
   }, side);
   const select = (name) => page.evaluate((name) => window.__route.pick(name), name);
+  const missBetween = (a, b) => page.evaluate(async ([a, b]) => {
+    const { aim, centre, choices, side, press, e } = window.__route;
+    const point = (name) => centre(choices().find(o => o.name === name));
+    await aim(point(a).lerp(point(b), 0.5));
+    const hit = window.__plate.world.input.multiPointers[side].ray.pointer.getIntersection()?.object;
+    if (hit?.name !== "Control spacing") throw Error("Gap between " + a + " and " + b + " hit " + hit?.name);
+    const before = [e.controls.state.hidden, e.controls.state.task, e.controls.state.selected].join("/");
+    await press();
+    const after = [e.controls.state.hidden, e.controls.state.task, e.controls.state.selected].join("/");
+    if (before !== after) throw Error("A missed pinch changed the open controls");
+  }, [a, b]);
   const pinchPaint = () => page.evaluate(async () => {
     const { e, side, aim, press } = window.__route;
     await aim(e.relief.anchor(0.44, 0.25));
-    const hit = window.__plate.world.input.multiPointers[side].ray.pointer.getIntersection()?.object;
-    if (hit !== e.controls.pins.surface.object || hit.name !== "Unmarked painting")
-      throw Error("Painting gesture obstructed by " + hit?.name);
+    const hit = window.__plate.world.input.multiPointers[side].ray.pointer.getIntersection();
+    if (hit?.object !== e.controls.pins.surface.object || hit.object.name !== "Unmarked painting")
+      throw Error("Painting gesture obstructed by " + hit?.object.name);
+    if (!hit.uv || hit.point.distanceTo(e.relief.anchor(hit.uv.x, 1 - hit.uv.y)) > 0.002)
+      throw Error("The hand cursor missed the depth of the visible paint");
     await press();
   });
   const state = () => page.evaluate(() => window.__route.e.controls.state);
@@ -216,12 +231,37 @@ async function visit(page, side) {
   await pinchPaint();
   await page.waitForFunction(() => window.__route.choices().some((o) => o.name === "Play world video"));
   assert.deepEqual((await labels()).sort(), ["Back to book", "Friends", "Hide overlays", "Leave a mark", "Play world video"]);
+  await missBetween("Friends", "Leave a mark");
+  // Four off-centre rays per icon from this hand at seated elbow height.
+  await page.evaluate(async () => {
+    const { choices, aim, centre, side, d, wait, e } = window.__route;
+    const actual = () => window.__plate.world.input.multiPointers[side].ray.pointer.getIntersection()?.object;
+    for (const icon of choices()) {
+      for (const [dx, dy] of [[-0.035, 0], [0.035, 0], [0, 0.035], [0, -0.035]]) {
+        const at = centre(icon);
+        await aim(at.set(at.x + dx, at.y + dy, at.z));
+        if (actual() !== icon) throw Error("Off-centre " + icon.name + " hit " + actual()?.name);
+      }
+    }
+    const q = d.quaternion;
+    const orientation = [q.x, q.y, q.z, q.w];
+    const aimed = actual();
+    q.set(0, Math.sin(0.16), 0, Math.cos(0.16));
+    await wait(450);
+    const moved = actual() !== aimed || e.controls.state.task !== "explore" || e.controls.state.hidden;
+    q.set(...orientation);
+    await wait(130);
+    if (moved) throw Error("Looking around changed the hand target or activated it");
+  });
   assert(await page.evaluate(() => {
     const e = window.__route.e;
     return !e.plaque.root.visible && !e.ribbon.root.visible && e.clip.time === 0;
   }));
   // Rehearse the presentation order through real targets before the longer social checks.
   await select("Friends");
+  await missBetween("Back to tools", "Maya Chen");
+  await missBetween("Maya Chen", "Leo Martin");
+  await missBetween("Play world video", "Hide overlays");
   await select("Maya Chen");
   await select("Like 2");
   const commentBeforeFilm = (await state()).selected;
@@ -314,7 +354,7 @@ async function visit(page, side) {
   // A pinch on the placement instructions must not pass through to the paint.
   await page.evaluate(async () => {
     const { aim, centre, e, press } = window.__route;
-    const instruction = e.controls.sheet.root.children.find((o) => o.name.startsWith("Point at a painted detail"));
+    const instruction = e.controls.sheet.root.children.find((o) => o.name.startsWith("Choose a painted detail"));
     await aim(centre(instruction));
     await press();
   });
@@ -497,6 +537,13 @@ try {
     } finally {
       await context.close();
     }
+  }
+  const gaze = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
+  try {
+    await gazeVisit(await gaze.newPage(), origin);
+    console.log("Eye aiming ran from the opening leaf through Friends, the film and hand recovery.");
+  } finally {
+    await gaze.close();
   }
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
   try {

@@ -2,7 +2,7 @@
 
 An illustrated edition of *War and Peace* for a seated reader on Meta Quest. Reading unlocks a room you can keep. Inside the Borodino painting, you can discover a friend’s comment and watch a world model continue the scene. The WebXR reader also works with a desktop mouse.
 
-Choose **Enter** on the home page. Pinch the right page of Natásha’s first ball to keep the English Quay ballroom and start the Borodino narration. Pinch the illustration or **Open painting** above it. Inside, pinch empty paint or **•••** to open the toolbar. The two-person icon opens **Friends**. The triangle plays the ten-second world video. [Three-minute demo and capture notes](docs/three-minute-demo.md)
+Choose **Enter**. In a headset, the right leaf tells you whether to look or point. Pinch when its corner lifts to keep the English Quay ballroom and start the Borodino narration. Pinch the illustration or **Open painting** above it. Inside, pinch empty paint or **•••** to reveal **Friends** and **Film**. Maya’s portrait opens her note. The triangle beside the portraits plays the ten-second film and returns you to that note. [Three-minute demo and capture notes](docs/three-minute-demo.md)
 
 **Continue** restores your place, including visits saved through the former demo link. **Reading rooms** holds your ballroom for future books in this browser.
 
@@ -31,7 +31,7 @@ npm run dev          # https://localhost:8081
 | --- | --- | --- |
 | Plain desktop | Open the page with `?mode=desktop` and press **Enter**. (Without it, on `localhost`, the simulator counts as a headset and **Enter** starts a session.) | Drag to look, click to pinch. |
 | Headset simulator | Open the page on `localhost` and press **Enter**. | Starts with both hands. Aim either hand and click **Pinch** in its panel. The hand/gamepad icon beside Play switches input modes. |
-| Real headset | Open the `Network` URL from the dev server in the headset's browser and press **Enter**. Not yet tried on a device; expect a certificate warning for the local HTTPS address. | Point and pinch, or a controller trigger. |
+| Real headset | Open the published HTTPS site in the headset browser and choose **Enter**. Physical headset validation is pending. | With supported, permitted eye tracking, look at a target and pinch with either hand. Otherwise point and pinch. Controllers can select with the trigger. |
 
 The page opens on a plain first page: the title, one line, one **Enter** button. Where a headset is on offer the button starts a session; on a desktop it starts the mouse mode. A browser that cannot draw the book gets one plain sentence in place of the button. When a session ends the first page returns.
 
@@ -383,7 +383,7 @@ Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches th
 
 ## Rules this build keeps
 
-- **Point-and-pinch only.** Every interaction is a ray on a visible target plus a pinch. Use `PinchTarget` (`src/platform/pinch.ts`) for all of them; it also handles the mouse and controller cases. Do not listen for `click` directly: the pointer library drops any press longer than 300 ms.
+- **Aim and pinch.** Every XR selection uses a visible target and a fresh pinch or trigger press. Tracked eyes aim when the browser supplies an independent eye ray. The hand ray takes over when eye tracking is unavailable. Use `PinchTarget` in `src/platform/pinch.ts` for the same target across XR, mouse and touch.
 - **One state machine** (`src/experience/machine.ts`) owns the states, the timed transitions between them, and which targets can be pinched. Nothing can be pinched during a transition.
 - **Seated and fixed.** No locomotion, no grabbing. `SeatSystem` recentres the viewer on the seat when a session starts.
 - **Local content and social activity.** Hand models, fonts and content are served from this build. The fictional friends, likes, preset replies and reading progress use browser storage. The anonymous marks service described above belongs to the earlier reader.

@@ -4,9 +4,9 @@
 
 Use a test headset already set up for system hand tracking with controllers unpaired. Record headset model, OS and browser versions, build branch and revision or working-tree snapshot, first-use or returning state, lighting, seat height and elbow support. Bookmark the build and optional clip override before testing. Keep both controllers out of the session and leave the owner's pairing settings alone.
 
-Start at the headset browser. Run the following with the left hand alone, then with the right hand alone. Rest the elbow and keep physical movement within 0.61 m. Each choice uses the hand ray, an ordinary pinch and release. Count first-attempt hits on 20 selections per hand, including the three dots, a bare patch of paint, Friends, a rail portrait, a painted portrait, a long phrase, Reply, Return and Finish. Record each miss, accidental action, raised elbow or uncomfortable posture. Acceptance requires at least 19/20 first attempts per hand and zero accidental actions.
+Start at the headset browser. Run the following with the left hand alone, then with the right hand alone. Rest the elbow and keep physical movement within 0.61 m. Each choice takes one pinch and release. Count first-attempt hits on 20 selections per hand, including the three dots, bare paint, Friends, both kinds of portrait, a reply phrase, Return and Finish. Record each miss, accidental action or uncomfortable posture. The physical acceptance target is at least 19/20 first attempts per hand and zero accidental actions.
 
-1. Open the reader’s home page, select **Enter** and handle browser prompts. Bring one hand into view and point at the right leaf. Watch it lift, then pinch to turn. Read the passage and find **Open painting** above the illustration. Pinch the button on one run and the illustration on the other. Hold the pinch through a transition.
+1. Select **Enter** and handle browser prompts. Follow the cue on the right leaf. “Look here” indicates tracked eye aim and “Point here” indicates hand aim. Hold your aim until the corner lifts, pinch to turn, then release. Pinch **Open painting** on one run and the illustration on the other. Hold one pinch through a transition.
 2. Try pinching empty paint with one hand and the small **•••** with the other. Point at the icons to reveal their names. Choose **Friends**. Hold the pinch over the next target to check that a fresh release and pinch are needed.
 3. Pinch Maya on the rail. Read her comment, like it, then switch to Leo. Open **Centre** and **Upper right** using the painted faces and their location labels. Begin a reply, hide and restore it. Switch to Maya and back. Check that Leo’s draft stays with his spot. Tap Leo again to show everyone.
 4. Choose **Back to tools → Leave a mark**. Pinch a detail and choose a phrase. Hide the review with **×**, then restore it. Try **Back to book** and choose **Keep editing**. Share once.
@@ -14,6 +14,27 @@ Start at the headset browser. Run the following with the left hand alone, then w
 6. Choose **Back to book** on Maya’s reply. On a repeat run, use the open-book icon in the painting tools. At the page, try **Menu → Centre view**, then **Menu → Finish**. Choose **Keep reading** once before finishing. Re-enter with **Continue reading** and verify that the mark survived reload. **Start again** restarts the book. On a disposable test visit, try **Reset demo activity → Restore demo examples** on the landing page.
 7. Repeat as an interruption run. Lose tracking while pinched and while composing. Restore while still pinched, release and switch hands. Try two simultaneous pinches. Cover or remove the headset, open system UI and return with the draft covered. Verify that the cursor clears, sound stops immediately, pending work survives and dismissing one pause leaves the others in effect.
 8. Record frame behaviour, text legibility, occlusion by the book, ray access from both low hand positions and any discomfort. Repeat failures with the same target and posture. Keep headset findings separate from emulator results.
+
+## Eye aiming on a compatible headset
+
+With permission granted, keep your hand aimed at empty paint and look at **Friends**, then **Film**. Check that the ring and highlight follow your eyes across both controls. Looking alone should leave the toolbar open. Look at Friends and pinch. Choose Maya, then look at **Like** and pinch with the other hand. Hold your fingers together while looking at **Reply**. Only the original like should register. Release, play the film and confirm that it returns to Maya’s comment.
+
+Blink while focused on an icon. Its ring should clear until the eyes can aim again. During a longer loss the hand ray returns. Hold a pinch across the change, then release and make one new selection. Repeat in a session without eye permission and on a hand-only headset. Check the leaf cue, the seated reach, and whether the visible highlight predicts each selection. Record the browser and device for each result.
+
+## Applying the 20 principles to the demo
+
+| Meta theme | What to observe in this visit |
+| --- | --- |
+| Simplicity and intuition · 01–04 | A first-time reader turns the lifted leaf and later uses the same gesture on Maya’s portrait without prompting. |
+| Core experience · 05–07 | The note opens beside the detail. The film returns the reader to the same note and like. |
+| Physical comfort · 08–10 | A resting elbow reaches the forward choices. Compare either hand at a comfortable pace and pause to read a note. |
+| Hand representation · 11–12 | Compare tracked fingers to the visible hand as the fingers meet. This demo uses the SDK hand model. |
+| Accessibility · 13–14 | Repeat with different readers and either hand. Check the mouse, touch and controller alternatives as available. |
+| Feedback · 15–17 | Compare the ring, page lift, icon highlight and like count with the intended target. Repeat with audio muted. |
+| Forgiveness · 18–19 | Aim near an icon edge or between choices. Hold through tracking loss, undo a like and recover a reply draft. |
+| Iteration · 20 | Record the first hesitation, unintended action and conditions for reproducing each. Compare with the emulator rehearsal. |
+
+The local reference includes Meta’s full wording and examples. [Hands design principles](references/meta-hands-principles.md)
 
 ## Artwork and sound
 

@@ -39,6 +39,8 @@ export class Landing {
   setResume(available: boolean): void {
     if (this.enter) this.enter.textContent = available ? "Continue" : "Enter";
     if (this.again) this.again.hidden = !available;
+    const gesture = this.doc.getElementById("entry-gesture");
+    if (gesture) gesture.hidden = available;
   }
 
   /** The book can be used: let the reader in. */

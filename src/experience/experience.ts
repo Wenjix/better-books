@@ -83,6 +83,7 @@ interface Journey {
 }
 
 export interface ExperienceOptions {
+  screenVerb?: "Click" | "Tap";
   /** Use this plate instead of the one book.json names. */
   plateId?: string;
   /** Where to keep how far the reader has got, so a visit can be continued. */
@@ -506,7 +507,7 @@ export class Experience {
       onPlate: () => experience?.liftPlate(),
       onRetry: () => experience?.retryPlate(),
       onClose: () => experience?.closePlate(),
-    });
+    }, options.screenVerb);
     stage.stage.add(book.root);
 
     experience = new Experience(

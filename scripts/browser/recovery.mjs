@@ -8,6 +8,7 @@ export async function recovery(page, origin = "https://localhost:8081") {
     origin + "/?mode=desktop&state=page&liftSeconds=4&openSeconds=.4&holdSeconds=.4&closeSeconds=.3&fadeSeconds=.2&returnSeconds=.3",
   );
   await page.waitForFunction(() => window.__plate?.experience.relief);
+  assert.match(await page.locator("#entry-gesture").innerText(), /click/i);
   assert.equal(await page.evaluate(() => window.__plate.experience.room.library.state), "locked", "debug jump awarded a room");
   await page.click("#enter");
   async function pick(label, targetPage = page) {
@@ -188,6 +189,15 @@ export async function recovery(page, origin = "https://localhost:8081") {
     return Math.abs(c.getWorldDirection(c.position.clone()).x) > 0.02;
   });
   assert(await page.evaluate(() => window.__plate.experience.controls.state.hidden));
+  const [startX, startY] = await bareSpot();
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 40, startY, { steps: 6 });
+  await page.waitForTimeout(90);
+  await page.mouse.move(startX, startY, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(90);
+  assert(await page.evaluate(() => window.__plate.experience.controls.state.hidden), "out-and-back look drag opened tools");
   for (const hidden of [false, true]) {
     await page.mouse.click(...await bareSpot(), { delay: 90 });
     await page.waitForFunction(hidden => window.__plate.experience.controls.state.hidden === hidden, hidden);

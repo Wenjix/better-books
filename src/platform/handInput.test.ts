@@ -40,9 +40,9 @@ it("requires current membership, wrist tracking, a finite ray pose and a usable 
     gamepad: { buttons: [button] },
   } as unknown as XRInputSource;
   const pad = { inputSource: source, getSelecting: () => false };
-  const pose = { transform: { matrix: new Float32Array(16) } };
+  const pose = { transform: { matrix: Float32Array.of(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1) } };
   let ray: typeof pose | null = pose,
-    joint: object | null = {};
+    joint: typeof pose | null = pose;
   const frame = { getPose: () => ray, getJointPose: () => joint } as unknown as XRFrame;
   const sample = (sources: XRInputSource[]) =>
     sampleSource(frame, {} as XRReferenceSpace, sources as unknown as XRInputSourceArray, pad);
@@ -53,10 +53,19 @@ it("requires current membership, wrist tracking, a finite ray pose and a usable 
   expect(sample([])).toBeNull();
   joint = null;
   expect(sample([source])).toBeNull();
-  joint = {};
+  joint = { transform: { matrix: pose.transform.matrix.slice() } };
+  joint.transform.matrix[12] = NaN;
+  expect(sample([source])).toBeNull();
+  joint = pose;
   ray = null;
   expect(sample([source])).toBeNull();
+  expect(sampleSource(frame, {} as XRReferenceSpace, [source] as unknown as XRInputSourceArray, pad, true))
+    .toEqual({ source, pressed: false });
   ray = pose;
   pose.transform.matrix[0] = NaN;
+  expect(sample([source])).toBeNull();
+  pose.transform.matrix.fill(0);
+  expect(sample([source])).toBeNull();
+  frame.getPose = () => { throw Error("Withdrawn hand"); };
   expect(sample([source])).toBeNull();
 });

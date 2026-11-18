@@ -1,6 +1,6 @@
 import { createSystem } from "@iwsdk/core";
 import { MathUtils, Vector3 } from "three";
-import { DESKTOP, SEAT } from "../config.js";
+import { DESKTOP, PINCH, SEAT } from "../config.js";
 
 /**
  * Plain desktop mode: no headset, no simulator.
@@ -53,7 +53,7 @@ export class DesktopLookSystem extends createSystem({}, {}) {
       if (!drag || drag.pointerId !== e.pointerId) return;
       if (!drag.looking) {
         const travel = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
-        if (travel <= DESKTOP.dragSlopPx) return;
+        if (travel <= PINCH.screenSlopPx) return;
         drag.looking = true;
         this.aim = null;
         canvas.style.cursor = "grabbing";

@@ -14,9 +14,9 @@ The painting opens in **Explore** with a small three-dot control below the sight
 
 ## 2. One hand interaction
 
-**Point at a visible target → see it highlighted → pinch thumb and index finger → release before the next action.**
+**Aim at a visible target → see it highlighted → pinch thumb and index finger → release before the next action.**
 
-Use the platform’s forward hand ray and ordinary selection pinch. The right leaf carries a printed example of thumb and finger meeting and the words “Pinch to turn the page”. The edge lifts as either hand points at the leaf. Turning it completes the lesson. [Meta’s hands design principles](references/meta-hands-principles.md)
+The first leaf lifts under aim and shows a printed pinch. It reads “Look here, then pinch” with valid eye input and “Point here, then pinch” with a hand ray. A mouse or touch screen has its own page-turn wording. Looking alone opens nothing. [Meta’s hands design principles](references/meta-hands-principles.md)
 
 | Requirement | Contract |
 | --- | --- |
@@ -104,7 +104,7 @@ Cream discs carry dark line icons against the painting. Comments use light text 
 
 ## 7. Input, interruption and modal rules
 
-A usable hand has a current XR hand source, a valid current ray pose and usable selection state. A cached visible hand or remembered transform is insufficient. At initial acquisition, source change, tracking recovery or visibility return, observe a valid released state before accepting a new pinch.
+A usable hand supplies a tracked wrist and a usable selection button. With hand aiming, it also supplies a current ray pose. A permitted, independently tracked eye ray owns aiming while available. A blink clears the eye target immediately, loss beyond 180 ms restores hand aim, and removing the eye source restores hands immediately. A new target must appear on consecutive eye samples before a pinch can select it. Acquisition, aim changes and tracking recovery require a release before a new pinch.
 
 | Condition | Required behaviour |
 | --- | --- |

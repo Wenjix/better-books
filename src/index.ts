@@ -41,6 +41,7 @@ async function boot(): Promise<void> {
     landing.fail(UNSUPPORTED);
     return;
   }
+  const headset = headsetOnOffer();
   const container = document.getElementById("scene-container") as HTMLDivElement;
   const world = await World.create(container, {
     assets: {},
@@ -65,7 +66,6 @@ async function boot(): Promise<void> {
   });
   world.scene.background = new Color(0x000000);
 
-  installHandInput(world);
   useLocalInputVisuals(world);
   world.registerSystem(SeatSystem).registerSystem(DesktopLookSystem).registerSystem(ExperienceSystem);
   followXrQuality(world);
@@ -90,19 +90,21 @@ async function boot(): Promise<void> {
   });
 
   let experience: Experience;
-  let headset: boolean;
+  const useHeadset = ((await headset) || /OculusBrowser|Quest/i.test(navigator.userAgent)) && !debug.desktop;
+  const screenVerb = useHeadset ? undefined : matchMedia("(pointer: coarse)").matches ? "Tap" : "Click";
+  document.getElementById("entry-gesture")!.textContent = screenVerb
+    ? screenVerb + " the right page to turn it."
+    : "Pinch when the right page lifts to turn it.";
   try {
-    [experience, headset] = await Promise.all([
-      Experience.create(world, stage, look, {
-        plateId: debug.plate,
-        onFinish: () => { landing.setResume(experience.progress() !== null); refreshDemoReset(); landing.show(); },
-        progress,
-        demo,
-        seat,
-        loop: debug.loop,
-      }),
-      headsetOnOffer(),
-    ]);
+    experience = await Experience.create(world, stage, look, {
+      plateId: debug.plate,
+      onFinish: () => { landing.setResume(experience.progress() !== null); refreshDemoReset(); landing.show(); },
+      progress,
+      demo,
+      seat,
+      loop: debug.loop,
+      screenVerb,
+    });
   } catch (err) {
     // The browser is able; the book's own files did not come. That is worth saying differently.
     console.error("[boot] The book's content could not be loaded:", err);
@@ -110,6 +112,7 @@ async function boot(): Promise<void> {
     return;
   }
   world.getSystem(ExperienceSystem)!.experience = experience;
+  installHandInput(world, eyes => experience.book.setEyeAim(eyes));
   // The reader is at the first page: the book behind it waits.
   experience.setAtFirstPage(true);
 
@@ -127,7 +130,6 @@ async function boot(): Promise<void> {
   // --- The first page ----------------------------------------------------------
   // With a headset on offer the button starts a session; without one it starts
   // the mouse mode. ?mode=desktop asks for the mouse mode even so.
-  const useHeadset = (headset || /OculusBrowser|Quest/i.test(navigator.userAgent)) && !debug.desktop;
   let entered = false;
   let resumed = false;
 

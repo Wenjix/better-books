@@ -164,7 +164,7 @@ function turnCue(s: Sheet, words: string): void {
 }
 
 /** Right-hand page of the opening spread: the title, and the hint that teaches the pinch. */
-export function drawTitlePage(content: BookContent): HTMLCanvasElement {
+export function drawTitlePage(content: BookContent, screenVerb?: "Click" | "Tap", eyeAim = false): HTMLCanvasElement {
   const s = sheet("left");
   const passage = content.roomPassage;
   if (passage) {
@@ -183,7 +183,8 @@ export function drawTitlePage(content: BookContent): HTMLCanvasElement {
     centred(s, content.chapter, 15.5, { size: 1.05 });
     centred(s, content.translator, PAGE_HEIGHT_EM - 6.2, { italic: true, color: INK_SOFT });
   }
-  turnCue(s, content.turnHint);
+  if (screenVerb) centred(s, screenVerb + " to turn the page", PAGE_HEIGHT_EM - 2.7);
+  else turnCue(s, eyeAim ? "Look here, then pinch" : content.turnHint);
 
   // The crease travels with the actual leaf as it lifts under either hand.
   const { ctx, canvas, em } = s;

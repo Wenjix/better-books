@@ -13,7 +13,7 @@ import { OverlayState, type Menu } from "./overlayState.js";
 import { readingTab, roomShelf } from "./roomShelf.js";
 import { friendButton, friendsEdgeY, friendsRailX } from "./galleryPortraits.js";
 import { drawCommentCard, type CommentContent } from "./commentCard.js";
-import { friendsY, paintingTool, placesY, toolPitch, toolY, type ToolIcon } from "./paintingTools.js";
+import { friendsY, paintingTool, placesY, toolPitch, toolSize, toolY, type ToolIcon } from "./paintingTools.js";
 
 const under = (object: Object3D, root: Object3D): boolean => {
   for (let p: Object3D | null = object; p; p = p.parent) if (p === root) return true;
@@ -208,6 +208,8 @@ export class ReaderControls {
           paintingTool(this.sheet, "persona", "Return to You", () => this.change(() => this.switchPersona("you")),
             -toolPitch / 2, friendsY);
         paintingTool(this.sheet, "close", "Hide overlays", hide, state.task === "thread" ? 0 : toolPitch / 2, friendsY, { text: "Hide controls" });
+        if (state.task !== "thread")
+          this.sheet.guardRail([[-toolPitch / 2, friendsY], [toolPitch / 2, friendsY]], toolSize);
       } else {
         const edgeX = Math.abs(friendsRailX(0, !!video));
         const edgeY = video ? friendsEdgeY : friendsY;
@@ -215,8 +217,11 @@ export class ReaderControls {
           state.browse(null); // Park a reply with its portrait before putting Friends away.
           this.startTask("explore");
         }), -edgeX, edgeY);
-        if (video) paintingTool(this.sheet, "play", video.label, video.run, friendsRailX(5, true), friendsY, { below: true });
+        if (video) paintingTool(this.sheet, "play", video.label, video.run, friendsRailX(5, true), friendsY,
+          { below: true, faceLabel: this.experience.clipAvailable ? "Film" : undefined });
         paintingTool(this.sheet, "close", "Hide overlays", hide, edgeX, edgeY, { text: "Hide controls" });
+        this.sheet.guardRail([[-edgeX, edgeY], [-edgeX + toolPitch, friendsY],
+          [edgeX - toolPitch, friendsY], [edgeX, edgeY]], toolSize);
       }
       return;
     }
@@ -236,10 +241,13 @@ export class ReaderControls {
     tools.push(["close", "Hide overlays", hide]);
     // The video keeps the same position through loading, retry and playback readiness.
     const y = tools.length === 5 ? rows[3] : toolY;
-    tools.forEach(([icon, label, run], i) => {
-      paintingTool(this.sheet, icon, label, run, (i - (tools.length - 1) / 2) * toolPitch, y,
-        { text: icon === "close" ? "Hide controls" : label });
+    const centres = tools.map(([icon, label, run], i) => {
+      const x = (i - (tools.length - 1) / 2) * toolPitch;
+      const faceLabel = icon === "friends" ? "Friends" : icon === "play" && label === "Play world video" ? "Film" : undefined;
+      paintingTool(this.sheet, icon, label, run, x, y, { text: icon === "close" ? "Hide controls" : label, faceLabel });
+      return [x, y] as const;
     });
+    this.sheet.guardRail(centres, toolSize);
   }
 
   resetPainting(): void {
@@ -396,7 +404,7 @@ export class ReaderControls {
         break;
       }
       case "help":
-        this.panel("Point and pinch with either hand. In the painting, pinch an unmarked detail to show or hide tools.", [
+        this.panel("Pinch with either hand to select the highlighted target. Pinch an unmarked detail to show or hide painting tools.", [
           back,
         ]);
         break;
@@ -503,7 +511,7 @@ export class ReaderControls {
         ]);
         break;
       case "spot":
-        this.sheet.tile({ label: "Point at a painted detail and pinch to place your mark." }, 0, 0.27, 0.64, 0.17);
+        this.sheet.tile({ label: "Choose a painted detail for your mark." }, 0, 0.27, 0.64, 0.17);
         this.row(rows[2], [cancel]);
         break;
       case "phrase": {
@@ -622,10 +630,12 @@ export class ReaderControls {
   }
   private placeChoices(choices: Choice[], y = placesY, maxWidth = 0.225): void {
     const width = Math.min(maxWidth, (0.80 - (choices.length - 1) * 0.026) / choices.length);
-    choices.forEach(({ label, run }, i) => {
+    const centres = choices.map(({ label, run }, i) => {
       const x = (i - (choices.length - 1) / 2) * (width + 0.026);
       this.sheet.place({ label, run: run && (() => this.change(run)) }, x, y, width);
+      return [x, y] as const;
     });
+    this.sheet.guardRail(centres, 0.106);
   }
 
   private conversation(mark: DemoMark): CommentContent {
@@ -681,8 +691,8 @@ export class ReaderControls {
     });
     const actions: CommentContent["actions"][number] = [];
     if (own) actions.push({ ...action("Preview as Maya", () => this.switchPersona("maya")), icon: entries.length ? "persona" : undefined });
-    else actions.push({ ...like, icon: "like", count: mark.likes.length });
-    if (entries.length || !own) actions.push({ ...(entries.length ? thread : compose), icon: "reply", count: entries.length || undefined });
+    else actions.push({ ...like, icon: "like" });
+    if (entries.length || !own) actions.push({ ...(entries.length ? thread : compose), icon: "reply" });
     if (!preview) actions.push({ ...close, icon: "close" });
     return {
       title: preview ? "You · Viewing as Maya" : own ? "Your comment" : author,

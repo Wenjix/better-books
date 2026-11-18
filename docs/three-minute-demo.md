@@ -2,11 +2,11 @@
 
 A reader can keep a place they found in a book. Let the audience see the page turn that earns the ballroom, the hand that finds a friend in a painting, and the instant painted smoke starts to move.
 
-Open the reader’s home page and choose **Enter**. The emulator starts with hands. Aim either hand, pinch thumb to index, then release. If the landing page offers **Continue**, choose **Start again** to see the opening passage. Rooms already earned stay in the collection. Use a fresh private browser session to film the first-time unlock again.
+Open the reader’s home page and choose **Enter**. The first page tells you how to aim. In the emulator, point either hand at the leaf. In a browser supplying tracked eyes, look at the leaf until it lifts. Touch thumb to index finger once, then release. The same pinch works for the whole visit. If the home page offers **Continue**, choose **Start again** for the opening passage. Use a fresh private browser session to film the first-time unlock.
 
 | Time | What the presenter does | What to hold on screen |
 | --- | --- | --- |
-| 0:00–0:55 | Look down at Natásha’s first ball. Let the audience read the sentence and see the little hand printed below it. Point at the right leaf, let its edge lift, then pinch. Open **Reading rooms**, then **Back to reading**. | Let the ballroom brighten around the book. Hold on the collected room and its “Yours for any book” line. The collection pauses Pierre’s narration while it is open. |
+| 0:00–0:55 | Look down at Natásha’s first ball. Let the audience read the sentence and see the little hand printed below it. Aim at the right leaf, let its edge lift, then pinch. Open **Reading rooms**, then **Back to reading**. | Let the ballroom brighten around the book. Hold on the collected room and its “Yours for any book” line. The collection pauses Pierre’s narration while it is open. |
 | 0:55–1:55 | Let Pierre’s opening line play. Pinch the Borodino illustration. Once inside, pinch empty paint or **•••**, then **Friends → Maya**. Like her comment at its painted detail. | Show the hand, portrait and comment together. If time permits, pinch Leo and one of his two portraits to show how a different reader noticed a different detail. |
 | 1:55–2:55 | With the comment open, pinch the **▶** just to the right of the portraits. Let the ten-second film finish. When the same comment reappears, choose **Back to tools → Back to book**. | Hold the framing as the painted smoke begins to move. Let the viewer see the world-model credit, then the liked comment back at its detail. Finish in the ballroom the reader now owns. |
 

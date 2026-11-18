@@ -1,4 +1,4 @@
-import { CanvasTexture, CircleGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from "three";
+import { CanvasTexture, CircleGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Shape, ShapeGeometry, SRGBColorSpace } from "three";
 import { SEAT } from "../config.js";
 import { PinchTarget } from "../platform/pinch.js";
 
@@ -110,6 +110,25 @@ export class Sheet {
     choices.forEach((choice, i) => this.tile(choice, (width + gap) * (i - (choices.length - 1) / 2), y, width, height));
   }
 
+  /** A miss between neighbouring controls lands at the rail, above the painting. */
+  guardRail(points: readonly (readonly [number, number])[], height: number): void {
+    if (points.length < 2) return;
+    const shape = new Shape();
+    shape.moveTo(points[0][0], points[0][1] + height / 2);
+    for (const [x, y] of points.slice(1)) shape.lineTo(x, y + height / 2);
+    for (const [x, y] of [...points].reverse()) shape.lineTo(x, y - height / 2);
+    shape.closePath();
+    const guard = new Mesh(new ShapeGeometry(shape), new MeshBasicMaterial({ visible: false }));
+    guard.name = "Control spacing";
+    guard.pointerEvents = "auto";
+    guard.pointerEventsOrder = 1;
+    guard.userData.actionable = false;
+    this.root.add(guard);
+    this.clean.push(() => {
+      guard.geometry.dispose();
+      guard.material.dispose();
+    });
+  }
 
   place(choice: Choice, x: number, y: number, width: number): void {
     const height = 0.106;

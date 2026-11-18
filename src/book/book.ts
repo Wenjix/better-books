@@ -108,6 +108,10 @@ export class Book {
   private readonly cornerGlow: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly closeGlow: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly openingTextures: Texture[] = [];
+  private readonly titleMaterial: PageMaterial;
+  private readonly handTitle: Texture;
+  private eyeTitle?: Texture;
+  private aimingWithEyes = false;
   /** A unit square placed where the print goes: its world matrix is the print's pose. */
   private readonly plateSlot = new Object3D();
   private caption: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null;
@@ -125,7 +129,7 @@ export class Book {
   private closeHint = false;
   private fading: { material: MeshBasicMaterial; opacity: number }[] = [];
 
-  constructor(content: BookContent, actions: BookActions) {
+  constructor(private readonly content: BookContent, actions: BookActions, screenVerb?: "Click" | "Tap") {
     const { m } = this;
     const spread = 2 * pagePoint("right", m.width, 0).x;
     this.root.name = "book";
@@ -145,12 +149,13 @@ export class Book {
     this.rightBase.add(this.plateSlot);
 
     // The leaf.
-    const title = pageTexture(drawTitlePage(content));
+    this.handTitle = pageTexture(drawTitlePage(content, screenVerb));
     this.textPage = drawTextPage(content);
     this.textTexture = pageTexture(this.textPage.canvas);
     this.textMaterial = this.paper(this.textTexture, { side: BackSide, flipX: true });
-    this.openingTextures.push(halfTitle, title);
-    this.buildLeaf(this.paper(title, { side: FrontSide }));
+    this.openingTextures.push(halfTitle, this.handTitle);
+    this.titleMaterial = this.paper(this.handTitle, { side: FrontSide });
+    this.buildLeaf(this.titleMaterial);
 
     // The glowing corner.
     this.cornerGlow = createGlow(3.4 * m.em, 3.4 * m.em, 0.22, true);
@@ -179,7 +184,7 @@ export class Book {
     this.plateTarget = new PinchTarget(plateSheet, { onPinch: actions.onPlate, onHover: hot => { this.plateHovered = hot; }, enabled: false });
 
     // Where the plate would be, if it cannot be had: one quiet line, and the page there takes a pinch.
-    const words = drawPageNotice(["The plate did not arrive.", "Pinch here to try again."]);
+    const words = drawPageNotice(["The plate did not arrive.", (screenVerb ?? "Pinch") + " here to try again."]);
     const column = -m.width / 2 + m.marginInner + m.measure / 2;
     this.notice = new Mesh(
       new PlaneGeometry(words.widthEm * m.em, words.heightEm * m.em),
@@ -233,7 +238,17 @@ export class Book {
     this.applyLeaf(Math.max(progress, this.lift * HOVER_LIFT));
   }
 
-  /** Free the two pages nobody will see again once the leaf has turned. */
+  setEyeAim(eyes: boolean): void {
+    this.aimingWithEyes = eyes;
+    if (this.turn > 0) return;
+    if (eyes && !this.eyeTitle) {
+      this.eyeTitle = pageTexture(drawTitlePage(this.content, undefined, true));
+      this.openingTextures.push(this.eyeTitle);
+    }
+    this.titleMaterial.uniforms.map.value = (eyes && this.eyeTitle) || this.handTitle;
+  }
+
+  /** Release the opening spread's GPU textures once the leaf has turned. */
   releaseOpeningPages(): void {
     for (const texture of this.openingTextures) texture.dispose();
   }
@@ -242,6 +257,7 @@ export class Book {
     for (const texture of this.openingTextures) texture.needsUpdate = true;
     this.lift = 0;
     this.setTurn(0);
+    this.setEyeAim(this.aimingWithEyes);
     this.setLowered(0);
     this.setLamp(1);
     this.setLine(null);

@@ -5,7 +5,6 @@ import { circle, drawGlyph } from "./paintingTools.js";
 
 interface CommentAction extends Choice {
   icon?: "like" | "reply" | "close" | "persona";
-  count?: number;
 }
 
 export interface CommentContent {
@@ -19,38 +18,25 @@ function cardAction(sheet: Sheet, choice: CommentAction, x: number, y: number, w
   const glyph = choice.icon;
   if (!glyph) return sheet.tile(choice, x, y, w, h, group);
   const canvas = surfaceCanvas(w, h), ctx = canvas.getContext("2d")!;
-  const half = canvas.height / 2, radius = half * 0.56;
+  const cx = canvas.width / 2, cy = canvas.height * 0.35, radius = canvas.height * 0.24;
+  const label = glyph === "close" ? "Close note" : choice.label;
   const paint = (hot: boolean) => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (hot) circle(ctx, cx, cy, radius + 5, "#fff1c5");
+    circle(ctx, cx, cy, radius, choice.selected || hot ? "#ffda89" : "#efe8d6");
+    drawGlyph(ctx, sheet.glyphs, glyph, cx, cy, radius * 1.52);
+    ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    if (hot) {
-      ctx.fillStyle = "#ffe2a0";
-      ctx.beginPath();
-      ctx.roundRect(2, half * 0.34, canvas.width - 4, half * 1.32, half * 0.66);
-      ctx.fill();
-      ctx.fillStyle = "#25362f";
-      ctx.font = "600 " + 0.032 * PX + "px system-ui";
-      ctx.textAlign = "center";
-      ctx.fillText(choice.label, canvas.width / 2, half, canvas.width - 12);
-      return;
-    }
-    const cx = canvas.width / 2 - (choice.count === undefined ? 0 : half * 0.33);
-    circle(ctx, cx, half, radius, choice.selected ? "#ffda89" : "#efe8d6");
-    drawGlyph(ctx, sheet.glyphs, glyph, cx, half, radius * 1.52);
     if (choice.selected) {
-      const bx = cx + radius * 0.73, by = half + radius * 0.68;
+      const bx = cx + radius * 0.73, by = cy + radius * 0.68;
       circle(ctx, bx, by, radius * 0.45, "#ffda89");
       ctx.fillStyle = "#25362f";
-      ctx.textAlign = "center";
       ctx.font = "bold " + radius * 0.76 + "px system-ui";
       ctx.fillText("✓", bx, by);
     }
-    if (choice.count !== undefined) {
-      ctx.fillStyle = "#fff3d7";
-      ctx.font = "600 " + 0.032 * PX + "px system-ui";
-      ctx.textAlign = "left";
-      ctx.fillText(String(choice.count), cx + radius + 0.006 * PX, half);
-    }
+    ctx.fillStyle = hot ? "#ffe2a0" : "#fff3d7";
+    ctx.font = "600 " + 0.029 * PX + "px system-ui";
+    ctx.fillText(label, cx, canvas.height * 0.81, canvas.width - 8);
   };
   paint(false);
   return sheet.mount(choice, canvas, x, y, w, h, paint, group);

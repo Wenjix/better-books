@@ -1,17 +1,17 @@
 import {
-  BackSide,
   Group,
   Mesh,
   MeshBasicMaterial,
   RingGeometry,
-  SphereGeometry,
+  Object3D,
+  Vector2,
   Vector3,
   BufferGeometry,
   Line,
   LineBasicMaterial,
 } from "three";
 import { SEAT } from "../config.js";
-import { PinchTarget, type PinchInfo } from "../platform/pinch.js";
+import { PinchTarget } from "../platform/pinch.js";
 import type { PlateScene } from "../relief/scene.js";
 import type { DemoMark } from "../social/store.js";
 import { DISTANCE, type Sheet } from "./sheet.js";
@@ -35,35 +35,39 @@ export class PaintingPins {
   private mode: "off" | "place" | "tools" = "off";
 
   constructor(select: (u: number, v: number) => void, toggleTools: () => void) {
-    const shell = new Mesh(new SphereGeometry(48, 16, 12), new MeshBasicMaterial({ visible: false, side: BackSide }));
-    shell.position.copy(eye);
-    shell.name = "Choose painting spot";
-    shell.pointerEventsOrder = -2;
-    const hit = (p: PinchInfo) => this.scene?.pick(p.ray.origin, p.ray.direction);
-    this.surface = new PinchTarget(shell, {
+    const paint = new Object3D();
+    paint.name = "Choose painting spot";
+    paint.pointerEventsOrder = -2;
+    // Give the SDK cursor, desktop cursor and saved mark the same painted point.
+    paint.raycast = ({ ray, near, far }, hits) => {
+      const hit = this.scene?.pick(ray.origin, ray.direction);
+      if (!hit) return;
+      const distance = ray.origin.distanceTo(hit.position);
+      if (distance < near || distance > far) return;
+      hits.push({ object: paint, distance, point: hit.position, uv: new Vector2(hit.u, 1 - hit.v) });
+    };
+    this.surface = new PinchTarget(paint, {
       enabled: false,
       handCursor: false,
-      canSelect: (p) => !!hit(p),
       onMove: (p) => {
-        if (this.mode !== "place") return;
-        const at = hit(p);
+        // Each tracked hand already has its own SDK cursor at this intersection.
+        if (this.mode !== "place" || p.source !== "screen") return;
         this.pointing = p.pointerId;
-        this.showCursor(at?.position);
+        this.showCursor(p.point);
       },
       onLeave: (id) => {
         if (this.pointing === id && !this.draft) this.showCursor();
       },
       onPinch: (p) => {
-        const at = hit(p);
-        if (!at) return;
-        if (this.mode === "place") select(at.u, at.v);
+        if (!p.uv) return;
+        if (this.mode === "place") select(p.uv.x, 1 - p.uv.y);
         else if (this.mode === "tools") toggleTools();
       },
     });
     this.cursor.pointerEvents = "none";
     this.cursor.renderOrder = 31;
     this.cursor.visible = false;
-    this.root.add(shell, this.cursor);
+    this.root.add(paint, this.cursor);
   }
   private showCursor(p?: Vector3): void {
     this.cursor.visible = !!p;
