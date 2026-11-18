@@ -6,7 +6,7 @@ PR #11 introduced the hands-first reader. A pinch on empty paint now reveals a c
 
 ## 1. Experience and completion
 
-A seated reader opens the book, pinches the Borodino illustration and enters the painting. They open a friend’s comment, leave a mark of their own, respond to that mark as Maya and return to read her reply. The full reader also offers historical notes, passage reading and the optional Reactor world preview. Friends’ marks make the painting feel visited without turning it into a permanent social feed.
+A seated reader opens the book, pinches the Borodino illustration and enters the painting. They open a friend’s comment, leave a mark of their own, respond to that mark as Maya and return to read her reply. They can play the ten-second Reactor film from the painting tools at any point between these steps. The full reader also offers historical notes and passage reading.
 
 The hackathon requirement applies from the headset’s browser through finishing and returning to the browser. A person must complete the experience without pairing or using a controller, a desktop helper, a physical keyboard or speech. Either hand alone must work. Every required physical action fits within a two-foot / 0.61 m radius from the seated reader; the virtual painting can be farther away.
 
@@ -39,7 +39,7 @@ The choice to keep this short seated experience to one interaction is deliberate
 | First use | A short hand example beside the real page-turn target. One usable hand is enough. | Opening narration waits for readiness. A successful page turn completes the lesson; no timer or second practice gesture is required. |
 | Returning reader | Seat is aligned; **Continue reading** appears forward. | The saved scene waits until a fresh pinch. Re-entering while pinched cannot advance it. |
 | Open painting | Pinch the illustration or the visible **Open painting** button above it. | Existing lift/open sequence; stationary camera and no walking instruction. A menu/exit path remains available through transitions. |
-| Explore | Pinch bare paint or the low **•••**. | Four round icons open in the demo. Friends, Leave a mark, Back to book and Hide each have a distinct glyph. The regular reader offers the three applicable tools. |
+| Explore | Pinch bare paint or the low **•••**. | The demo offers Friends, Leave a mark, Back to book and Hide. A central play triangle appears when the plate’s video is ready. |
 | Full reader · Learn | **Menu → Learn** shows the real note titles. Select a title or its hotspot. | One note with explicit **Close**. No eight-second timeout. The title list makes distant hotspots optional. |
 | Full reader · Read & explore | **Menu → Read & explore** shows an excerpt from the existing book content and **Return to painting**. | Read at the reader’s pace. Reuse verified passage text; no invented quotation or new historical narration. Longer text uses labelled Previous/Next, never mandatory scrolling. |
 | Friends | Pinch the two-person icon to see portraits on the painting and four faces on the rail. Pointing reveals a name and count. | A painted portrait opens its comment. A rail portrait filters by person. One comment opens immediately, multiple comments offer named places, and zero shows an empty state. Selecting the same filter again shows everyone. |
@@ -49,7 +49,7 @@ The choice to keep this short seated experience to one interaction is deliberate
 | Leave a mark | Pinch **Leave a mark**, point at the painting and pinch a spot. Choose a mark phrase, review, then **Share with demo friends**. | Placement is armed explicitly. The pin stays at the chosen detail while choosing. Cancel creates nothing. Final Share creates exactly one mark. |
 | Hide / restore | Pinch **×** or unmarked paint while browsing. Pinch **•••** or empty paint to restore. | Either hand restores the exact comment, filter or draft. |
 | Full reader · Another painting | Choose the available ribbon or **Menu → Next painting** when ready. | Both routes share the existing transition; a low ribbon is never the only route. |
-| Full reader · Optional world preview | **Menu → World preview · 10 seconds** when enabled and ready. | Seated clip, world-model disclosure, persistent **Return to painting** and menu access. Early return and normal end restore the same plate. |
+| Play the world video | In the demo, pinch **▶ Play world video**. From Friends, choose **Back to tools** first. In the full reader, choose **Menu → World preview · 10 seconds** when enabled. | The video plays across the painting with a world-model caption. **Return to painting** and the end of the clip both restore the same plate. |
 | Return / finish | Choose **Back to book** on Maya’s reply or the open-book icon in the tools. At the book, choose **Menu → Finish**. | Return preserves marks. Finish saves progress and returns to the browser. **Keep reading** dismisses the confirmation. |
 
 The book menu offers **Centre view**, **Finish** and **Resume**. During the lift it also offers **Back to book**. The print highlights on hover and **Open painting** appears when it is ready. The stationary hand icon at the book has a 120 mm target. Painting tools have 106 mm targets at 1.4 m.

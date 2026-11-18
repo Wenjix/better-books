@@ -108,8 +108,7 @@ async function boot(): Promise<void> {
         progress,
         demo,
         seat,
-        // Off for readers until the build says otherwise; on for one visit from the address, to judge it.
-        walkin: debug.state === "walkin" || (!demo && (FEATURE_WALKIN || debug.walkin)),
+        walkin: !!demo || FEATURE_WALKIN || debug.walkin || debug.state === "walkin",
         loop: debug.loop,
       }),
       headsetOnOffer(),

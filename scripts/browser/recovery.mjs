@@ -9,16 +9,16 @@ export async function recovery(page, origin = "https://localhost:8081") {
   );
   await page.waitForFunction(() => window.__plate?.experience.relief);
   await page.click("#enter");
-  async function pick(label) {
-    const point = await page.evaluate((label) => {
+  async function pick(label, targetPage = page) {
+    const point = await targetPage.evaluate((label) => {
       const { world, experience: e } = window.__plate;
       const o = e.controls.sheet.root.children.find((o) => o.name === label && o.pointerEvents === "auto");
       if (!o) throw Error("Missing " + label + " among " + e.controls.sheet.root.children.map((o) => o.name));
       const p = o.getWorldPosition(world.camera.position.clone()).project(world.camera);
       return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2];
     }, label);
-    await page.mouse.click(...point);
-    await page.waitForTimeout(80);
+    await targetPage.mouse.click(...point);
+    await targetPage.waitForTimeout(80);
   }
   await pick("Open painting");
   await pick("Menu");
@@ -153,6 +153,11 @@ export async function recovery(page, origin = "https://localhost:8081") {
     await disabledStorage.goto(clipURL + "&social=demo&fail=walkin");
     await disabledStorage.waitForFunction(() => window.__plate?.experience.machine.state === "inside");
     await disabledStorage.click("#enter");
+    await pick("Painting tools", disabledStorage);
+    const availableTools = await disabledStorage.evaluate(() => window.__plate.experience.controls.sheet.root.children
+      .filter((o) => o.userData.actionable).map((o) => o.name).sort());
+    assert.deepEqual(availableTools, ["Back to book", "Friends", "Hide overlays", "Leave a mark"]);
+    await pick("Friends", disabledStorage);
     const fallback = await disabledStorage.evaluate(() => {
       const e = window.__plate.experience;
       const mark = e.demo.share({ id: "memory-only", plate: "hess", u: 0.43, v: 0.55, phrase: 0, observation: null });

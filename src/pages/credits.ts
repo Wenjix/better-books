@@ -72,14 +72,15 @@ async function build(): Promise<HTMLElement[]> {
   }
 
   out.push(element("h2", "The paintings"));
-  for (const { meta } of plates) {
+  const demo = new URLSearchParams(location.search).get("social") === "demo";
+  for (const { id, meta } of plates) {
     out.push(element("p", `${meta.artist ?? "Unknown painter"}, ${meta.title ?? "untitled"}${meta.year ? `, ${meta.year}` : ""}.`));
     const source = meta.placeholder
       ? "The picture shown is a stand-in drawn for this build; the painting itself is not in it yet."
       : (meta.credit ?? "");
     if (source) out.push(element("p", source, "soft"));
-    // Its walk-in clip, if readers are offered one: what made it, in the content's own words.
-    const clip = walkinCredit(meta, FEATURE_WALKIN);
+    // The Friends demo offers the book plate's film even before full-reader rollout.
+    const clip = walkinCredit(meta, FEATURE_WALKIN || (demo && id === book.plate));
     if (clip) out.push(element("p", clip, "soft"));
   }
 

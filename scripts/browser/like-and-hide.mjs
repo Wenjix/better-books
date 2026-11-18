@@ -30,7 +30,7 @@ async function visit(page, side) {
     localStorage.setItem("borodino-plate-progress", "public progress");
   }, sentinel);
   await page.goto(
-    origin + "/?walkin=1&liftSeconds=.4&openSeconds=.5&holdSeconds=.3&closeSeconds=.4&returnSeconds=.3&fadeSeconds=.2&hotspotDelaySeconds=.2",
+    origin + "/?liftSeconds=.4&openSeconds=.5&holdSeconds=.3&closeSeconds=.4&returnSeconds=.3&fadeSeconds=.2&hotspotDelaySeconds=.2",
   );
   await page.click("#demo-entry");
   await page.waitForFunction(() => window.__plate?.experience.demo);
@@ -196,10 +196,24 @@ async function visit(page, side) {
   await machine("inside");
   assert.deepEqual(await labels(), ["Painting tools"]);
   await pinchPaint();
-  assert.deepEqual((await labels()).sort(), ["Back to book", "Friends", "Hide overlays", "Leave a mark"]);
+  await page.waitForFunction(() => window.__route.choices().some((o) => o.name === "Play world video"));
+  assert.deepEqual((await labels()).sort(), ["Back to book", "Friends", "Hide overlays", "Leave a mark", "Play world video"]);
   assert(await page.evaluate(() => {
     const e = window.__route.e;
-    return !e.plaque.root.visible && !e.ribbon.root.visible;
+    return !e.plaque.root.visible && !e.ribbon.root.visible && e.clip.time === 0;
+  }));
+  await select("Play world video");
+  await machine("walkin");
+  await page.waitForFunction(() => {
+    const e = window.__route.e;
+    return e.clip.time > 0.3 && e.relief.clipShare === 1 && e.plaque.captionShown;
+  });
+  if (side === "left") await select("Return to painting");
+  else await page.waitForFunction(() => window.__route.e.clip.time > 9);
+  await machine("inside");
+  assert(await page.evaluate(() => {
+    const e = window.__route.e;
+    return e.relief.clipShare === 0 && e.relief.growth === 1 && e.relief.smooth === 0 && !e.plaque.root.visible;
   }));
   await pinchPaint();
   assert.deepEqual(await labels(), ["Painting tools"]);
@@ -384,6 +398,7 @@ async function visit(page, side) {
   for (const label of ["Credits", "Privacy"]) {
     await page.getByRole("link", { name: label, exact: true }).click();
     assert.equal(new URL(page.url()).searchParams.get("social"), "demo");
+    if (label === "Credits") await page.getByText(/Generated with LingBot World 2 on Reactor/).waitFor();
     await page.getByRole("link", { name: "Back to the book" }).click();
     await page.waitForFunction(() => window.__plate?.experience.demo);
     assert.equal(await page.textContent("#enter"), "Continue");

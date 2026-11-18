@@ -156,11 +156,11 @@ export class ReaderControls {
         }),
       ]);
     else if (inside) this.painting();
-    else if (experience.inClip)
-      this.panel("Seated world preview · 10 seconds", [
-        action("Return to painting", () => experience.navigate("painting")),
-      ]);
-    else if (experience.machine.state === "book" && !experience.machine.isTransitioning) {
+    else if (experience.inClip) {
+      const returnToPainting = () => experience.navigate("painting");
+      if (experience.demo) paintingTool(this.sheet, "back", "Return to painting", returnToPainting, 0, rows[3]);
+      else this.panel("Seated world preview · 10 seconds", [action("Return to painting", returnToPainting)]);
+    } else if (experience.machine.state === "book" && !experience.machine.isTransitioning) {
       const instruction = this.sheet.tile(
         {
           label: needsHand
@@ -219,8 +219,10 @@ export class ReaderControls {
     const tools: [ToolIcon, string, () => void][] = [];
     if (!state.menu) {
       if (state.task === "explore") {
-        if (this.experience.demo) tools.push(["friends", "Friends", () => this.change(() => state.browse(null))]);
+        if (demo) tools.push(["friends", "Friends", () => this.change(() => state.browse(null))]);
         tools.push(["add", "Leave a mark", () => this.change(() => this.beginMark())]);
+        if (demo && this.experience.activePlate?.walkin)
+          tools.push(["play", "Play world video", () => this.experience.stepIn()]);
       }
       tools.push(demo
         ? ["menu", "Back to book", () => this.change(() => state.leave(() => this.experience.navigate("book")))]
@@ -229,8 +231,11 @@ export class ReaderControls {
       tools.push(["back", "Resume", () => this.change(() => this.menu(null))]);
     }
     tools.push(["close", "Hide overlays", hide]);
+    // Reserve the video's place while it loads so the other icons stay under the same ray.
+    const y = tools.length === 5 ? rows[3] : toolY;
     tools.forEach(([icon, label, run], i) => {
-      paintingTool(this.sheet, icon, label, run, (i - (tools.length - 1) / 2) * toolPitch, toolY,
+      if (icon === "play" && !this.experience.clipAvailable) return;
+      paintingTool(this.sheet, icon, label, run, (i - (tools.length - 1) / 2) * toolPitch, y,
         icon === "close" ? "Hide controls" : label);
     });
   }

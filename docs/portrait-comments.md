@@ -1,8 +1,8 @@
 # Portrait comments on the painting
 
-The painting opens with a small three-dot control below the reader’s sightline. Pinch an empty patch to reveal four icons. The two people open Friends, the speech bubble with a plus starts a mark, the open book returns to the illustrated page, and the cross puts the tools away. Pointing at an icon reveals its name.
+The painting opens with a small three-dot control below the reader’s sightline. Pinch an empty patch to reveal the tools. The two people open Friends and the speech bubble with a plus starts a mark. In the WebXR reader, the centre triangle plays Borodino’s ten-second world video. The open book returns to the page and the cross puts the tools away. Pointing at an icon reveals its name.
 
-![The four painting tools as seen in the running reader.](../output/painting-tools.jpg)
+![The painting tools with the world video’s play triangle between the mark and book icons.](../output/painting-tools.jpg)
 
 With Friends open, a portrait on the painting shows who spoke and which detail they meant. Pinch it to read the comment there. The same person on the lower rail filters the painting to their places, including marks that lie outside the forward view.
 
@@ -24,7 +24,7 @@ With Friends open, a portrait on the painting shows who spoke and which detail t
 
 The headset gesture throughout is an ordinary hand-ray selection. A fresh press selects the highlighted target, and release rearms the next selection. Desktop uses a click or tap on the same target.
 
-The four visible discs are about 68 mm across at 1.40 m. Each has a 106 mm circular selection area. The resting three dots occupy about 47 mm inside the same target. Pinching blank paint also works without aiming for that small affordance. During placement the same pinch records the chosen spot. [Meta’s hand UI guidance](https://developers.meta.com/vr/design/hands-ui-best-practices/)
+The tool discs are about 68 mm across at 1.40 m. Each has a 106 mm circular selection area. The resting three dots occupy about 47 mm inside the same target. Pinching blank paint also works without aiming for that small affordance. During placement the same pinch records the chosen spot. [Meta’s hand UI guidance](https://developers.meta.com/vr/design/hands-ui-best-practices/)
 
 ## Spatial design
 

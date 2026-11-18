@@ -8,7 +8,7 @@ export const toolY = -0.37;
 export const friendsY = -0.272;
 export const placesY = -0.124;
 const icons = ["tools", "friends", "add", "menu", "close", "back", "persona", "like", "reply"] as const;
-export type ToolIcon = (typeof icons)[number];
+export type ToolIcon = (typeof icons)[number] | "play";
 const fallbacks = ["•••", "Friends", "+", "☰", "×", "←", "↩", "♡", "↶"];
 
 export function circle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, fill: string): void {
@@ -19,6 +19,16 @@ export function circle(ctx: CanvasRenderingContext2D, x: number, y: number, radi
 }
 
 export function drawGlyph(ctx: CanvasRenderingContext2D, atlas: HTMLImageElement, glyph: ToolIcon, x: number, y: number, size: number): void {
+  if (glyph === "play") {
+    ctx.fillStyle = "#25362f";
+    ctx.beginPath();
+    ctx.moveTo(x - size * 0.23, y - size * 0.32);
+    ctx.lineTo(x + size * 0.34, y);
+    ctx.lineTo(x - size * 0.23, y + size * 0.32);
+    ctx.closePath();
+    ctx.fill();
+    return;
+  }
   const index = icons.indexOf(glyph), tile = atlas.naturalHeight;
   if (tile) {
     ctx.drawImage(atlas, index * tile, 0, tile, tile, x - size / 2, y - size / 2, size, size);
