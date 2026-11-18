@@ -32,14 +32,16 @@ import org.json.JSONObject
 private enum class Surface(val panelId: Int, val width: Float, val height: Float, val pixels: Int) {
     FOLIO(R.id.folio, .48f, .27f, 960),
     PLATE(R.id.plate, 1.5f, .84375f, 1280),
-    RAIL(R.id.rail, .72f, .126f, 720),
+    RAIL(R.id.rail, .78f, .1365f, 780),
+    PLACES(R.id.places, .78f, .27924f, 780),
     SHEET(R.id.sheet, .72f, .405f, 720),
     ANNOTATION(R.id.annotation, .54f, .392f, 540);
 
     fun pose(atBook: Boolean, annotation: Pose?): Pose = when (this) {
         FOLIO -> Pose(Vector3(0f, -.12f, .60f), Quaternion(28f, 0f, 0f))
         PLATE -> Pose(Vector3(0f, .255f, 2f))
-        RAIL -> Pose(Vector3(0f, if (atBook) .19f else -.21f, 1.4f))
+        RAIL -> Pose(Vector3(0f, if (atBook) .19f else -.26f, 1.4f))
+        PLACES -> Pose(Vector3(0f, -.18863f, 1.4f))
         SHEET -> Pose(Vector3(0f, -.145f, 1.4f))
         ANNOTATION -> requireNotNull(annotation)
     }
@@ -92,7 +94,13 @@ class StudyActivity : AppSystemActivity() {
 
     private fun arrange() {
         if (!sceneReady) return
-        val controls = if (expanded) Surface.SHEET else Surface.RAIL
+        val current = state
+        val controls = when {
+            expanded -> Surface.SHEET
+            current != null && !current.optBoolean("hidden") && current.optString("step") == "friends" &&
+                !current.isNull("filter") -> Surface.PLACES
+            else -> Surface.RAIL
+        }
         val work = if (atBook) Surface.FOLIO else Surface.PLATE
         val notePose = state?.optJSONObject("annotationPose")?.let { point ->
             Pose(
@@ -145,7 +153,7 @@ class StudyActivity : AppSystemActivity() {
         view.addJavascriptInterface(StudyBridge(entity), "StudyHost")
         val role = when (surface) {
             Surface.FOLIO, Surface.PLATE -> "work"
-            Surface.RAIL, Surface.SHEET -> "controls"
+            Surface.RAIL, Surface.PLACES, Surface.SHEET -> "controls"
             Surface.ANNOTATION -> "annotation"
         }
         view.loadUrl("file:///android_asset/panel.html#" + role)

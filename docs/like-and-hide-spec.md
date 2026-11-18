@@ -2,7 +2,7 @@
 
 **Decision:** the owner selected **Like & hide** on 17 November 2026. This is the product specification for that direction. The [build plan](hands-interaction-plan.md) defines implementation order and verification. The first variant of the [visual study](../output/borodino-social-gallery-v2.html) is the visual reference; Vote trail and Reaction orbit remain unused explorations.
 
-PR #11 introduced the hands-first reader. The portrait comment design extends that reader with a persistent friends rail and an angled annotation at the selected detail. Seated comfort and physical hand tracking await headset acceptance. [Portrait comment design and plan](portrait-comments.md)
+PR #11 introduced the hands-first reader. A pinch on empty paint now reveals a compact row of tools. Friends opens the portrait rail and each selected comment appears on an angled card at its painted detail. Physical hand tracking and comfort await headset acceptance. [Portrait comment design and plan](portrait-comments.md)
 
 ## 1. Experience and completion
 
@@ -10,7 +10,7 @@ A seated reader opens the book, pinches the Borodino illustration and enters the
 
 The hackathon requirement applies from the headset’s browser through finishing and returning to the browser. A person must complete the experience without pairing or using a controller, a desktop helper, a physical keyboard or speech. Either hand alone must work. Every required physical action fits within a two-foot / 0.61 m radius from the seated reader; the virtual painting can be farther away.
 
-The default entry into a painting is quiet **Explore**. The visible **Friends** control introduces the social layer. The demo walkthrough deliberately visits Friends; the user is never forced to like, reply, mark, or watch the optional clip before leaving.
+The painting opens in **Explore** with a small three-dot control below the sightline. Readers choose when to open the tools and when to bring their friends into the scene.
 
 ## 2. One hand interaction
 
@@ -24,7 +24,7 @@ Use the platform’s forward hand ray and ordinary selection pinch. Do not requi
 | HF-2: one activation | An eligible pinch starts one action. Holding it never repeats, activates a newly opened control, or also places a background mark. Release only rearms; it does not activate again. |
 | HF-3: feedback | An available target has a visible affordance. Hover shows the target and action label; acceptance gives a brief visual response and the existing quiet selection sound. Text/state changes confirm the result. Sound and colour are supplementary. |
 | HF-4: relaxed operation | Rays work with elbows supported and hands forward near the lap or armrests. No leaning, raised arms, physical contact with panels or walking through the painting. |
-| HF-5: no hidden gesture | Navigation, Close, Cancel, Hide, Show and Finish are labelled targets. No required swipe, drag, hold timer, wrist menu, fist, thumbs-up pose or gaze dwell. The thumbs-up is a Like button icon, selected with a pinch. |
+| HF-5 · Discoverability | The three-dot control and a pinch on empty paint both open the tools. Pointing at an icon reveals its name. The same ordinary pinch selects a friend, likes a comment, opens a reply or closes the tools. |
 | HF-6: platform boundary | Browser/system controls use the headset’s own hand interface. App controls use the same familiar point-and-pinch model. Do not intercept or repurpose system palm-pinches. |
 
 Meta documents a forward hand target ray and regular pinch through the hand’s emulated gamepad; palm-pinches remain system gestures. That supports using the installed IWSDK selection path rather than a custom finger-distance classifier. [WebXR Hands](https://developers.meta.com/vr/documentation/web/webxr-hands/) (verified 17 November 2026).
@@ -39,30 +39,30 @@ The choice to keep this short seated experience to one interaction is deliberate
 | First use | A short hand example beside the real page-turn target. One usable hand is enough. | Opening narration waits for readiness. A successful page turn completes the lesson; no timer or second practice gesture is required. |
 | Returning reader | Seat is aligned; **Continue reading** appears forward. | The saved scene waits until a fresh pinch. Re-entering while pinched cannot advance it. **Help** can repeat the lesson. |
 | Open painting | Pinch the illustration or the visible **Open painting** button above it. | Existing lift/open sequence; stationary camera and no walking instruction. A menu/exit path remains available through transitions. |
-| Explore | Painting, compact dock, **Hide overlays**; no friend cards. | Bare painting pinches do nothing unless placing a mark. Existing learning hotspots are available through Learn, with a forward list alternative. |
+| Explore | Pinch bare paint or the low **•••**. | Four round icons open in the demo. Friends, Leave a mark, Menu and Hide each have a distinct glyph. The regular reader offers the three applicable tools. |
 | Learn | **Menu → Learn** shows the real note titles. Select a title or its hotspot. | One note with explicit **Close**. No eight-second timeout. The title list makes distant hotspots optional. |
 | Read & explore | **Menu → Read & explore** shows an excerpt from the existing book content and **Return to painting**. | Read at the reader’s pace. Reuse verified passage text; no invented quotation or new historical narration. Longer text uses labelled Previous/Next, never mandatory scrolling. |
-| Friends | Pinch **Friends** to see portraits on the painting and four people with counts on the rail. | A painted portrait opens its comment. A rail portrait filters by person. One comment opens immediately, multiple comments offer named places, and zero shows an empty state. |
+| Friends | Pinch the two-person icon to see portraits on the painting and four faces on the rail. Pointing reveals a name and count. | A painted portrait opens its comment. A rail portrait filters by person. One comment opens immediately, multiple comments offer named places, and zero shows an empty state. Selecting the same filter again shows everyone. |
 | Thought | The author and observation appear on an angled card linked to the selected face. | **Like**, **Reply** or the existing reply count, and **Close** sit on the card. One pinch switches friends on the rail. Close returns to the current filter. |
 | Like | Pinch **Like**. | Changes to **Liked**, updates the count once and gives feedback. A later fresh pinch removes that local demo like. Looking at or opening a thought never likes it. |
 | Reply | Pinch **Reply**, choose a sentence, review and **Post reply**. Existing replies open from their count. | The card identifies the recipient. Editing a posted reply updates that persona’s existing response at this spot. |
 | Leave a mark | Pinch **Leave a mark**, point at the painting and pinch a spot. Choose a mark phrase, review, then **Share with demo friends**. | Placement is armed explicitly. The pin stays at the chosen detail while choosing. Cancel creates nothing. Final Share creates exactly one mark. |
-| Hide / restore | Pinch **Hide overlays**; later pinch **Show overlays**. | Behaviour is specified in section 4. Both controls work with either relaxed hand. |
+| Hide / restore | Pinch **×** or unmarked paint while browsing. Pinch **•••** or empty paint to restore. | Either hand restores the exact comment, filter or draft. |
 | Another painting | Choose the available ribbon or **Menu → Next painting** when ready. | Both routes share the existing transition; a low ribbon is never the only route. |
 | Optional world preview | **Menu → World preview · 10 seconds** when enabled and ready. | Seated clip, world-model disclosure, persistent **Return to painting** and menu access. Early return and normal end restore the same plate. |
 | Return / finish | **Menu → Back to book**, or **Menu → Session → Finish → Finish**. | Return preserves marks. Finish saves a stable progress point, holds media and exits XR. Confirmation also offers **Keep reading**. Browser offers Continue/Start again, credits and privacy, usable with system hands. |
 
-A small stationary hand icon opens **Menu**. At the book it sits above the printed page. In the painting it sits at the left of the dock. The first page teaches the name, and pointing at the icon reveals “Menu” before selection. The hit target measures 120 mm square at 1.4 m. A normal point, pinch and release opens it with either hand. The illustration highlights on hover. Its **Open painting** button is visible as soon as the print is ready. The reading menu also offers a forward **Open painting** action.
+At the book, a stationary hand icon above the page opens **Menu**. In the painting the open-book icon serves the same purpose. Pointing reveals its name. The hand icon has a 120 mm target and the painting tools have 106 mm targets at 1.4 m. The illustration highlights on hover. Its **Open painting** button appears when the print is ready. The reading menu also offers this action.
 
 **Menu** separates content actions from a short **Session** page with Resume, Help, Centre view and Finish. Resume stays in the same footer slot on both main menu pages. Submenus use a single Back or Cancel. Paging arrows appear only for available directions. Closing the Friends chooser clears the portrait pins and returns to quiet Explore. Closing a thought dismisses the card and keeps the pins available. Menu pages may use two columns or explicit Next/Previous to preserve target sizes. Opening Menu pauses the story; Resume/Close restores the previous task. Centre view asks the reader to face comfortably forward and pinch, then realigns under a short fade.
 
 ## 4. What “hideable” means
 
-LH-1: **Hide overlays** removes the title/demo badge, dock, thought/thread/composer, learning rings, friend and own-mark pins, labels, connectors, ribbon and other painting affordances from both rendering and hit testing. The painting and its environment remain. **Show overlays** is the single persistent app target, in the forward comfort area.
+**LH-1.** Hide clears the tools, open card, learning rings, portraits, labels, connectors and ribbon from rendering and hit testing. One small **•••** stays visible. It and the background gesture both restore the controls.
 
 LH-2: Hiding changes presentation only. It preserves the camera, selected friend, Explore/Friends mode, active task, draft, selected placement and current media hold state. It neither posts nor discards a draft. Restore returns the same task; the pinch that restores it cannot also activate that task.
 
-LH-3: No auto-hide timer and no gesture-only way back. A hand may rest out of tracking; Show overlays remains visibly discoverable when the hand returns. During an absence the scene is held, even if overlays were hidden.
+**LH-3.** The reader controls when the tools appear. The three dots stay in place while a hand rests out of tracking. During an absence the scene is held.
 
 LH-4: Hide applies to the painting view. The optional clip keeps its Return/menu controls and disclosure visible. Errors requiring action and the entry/resume lesson also keep their necessary controls. Do not offer Hide there.
 
@@ -70,7 +70,7 @@ LH-5: On a fresh XR entry/reload, show the readiness/Continue control and visibl
 
 ## 5. Social layer and authoring
 
-**SO-1: bounded, honest demo.** Use fictional Maya, Leo, Nia and You, with **Demo friends · fictional profiles** identified on entry to Friends and in the demo-persona chooser. The generated portrait asset has [provenance](../output/borodino-social-gallery-assets/README.md). Familiar blue Like controls provide the requested Facebook association; no Facebook login or logo is needed for this selected design.
+**SO-1. Demo profiles.** The landing page and demo-persona chooser identify Maya, Leo, Nia and You as fictional profiles. The heart on each comment displays its local like count. [Portrait provenance](../output/borodino-social-gallery-assets/README.md)
 
 Store fixture likes as actor-to-mark relationships. Leo and Nia like Maya’s sample, Maya likes Leo’s centre comment, and Maya and Leo like Nia’s. Leo’s upper-right comment and newly authored marks start with zero likes and replies. Derive displayed names and counts from those relationships.
 
@@ -90,7 +90,7 @@ Use a two-column, three-row chooser or a layout that meets the target/reading co
 
 The visible card/thread/composer replaces the previous panel rather than stacking on it. While composing or placing, conflicting dock actions are inactive. Menu and Hide remain usable. A command that would abandon a draft offers **Keep editing** or an explicit **Discard draft and continue**; ordinary closing of a completed thought needs no confirmation.
 
-**SO-5: demonstrate both directions.** After You posts a mark, **Menu → Demo preview → Preview as Maya** changes the local demo persona. A clear **Previewing as Maya · Demo** indicator and **Return to You** remain visible with overlays. Maya finds You’s exact mark, likes it and posts a chosen reply. Return to You to see that response. Hiding also hides this indicator; restoring brings it back. Persona switching with a draft uses the same keep/discard rule. No response appears merely because time passed.
+**SO-5. Respond as a friend.** After You posts a mark, **Menu → Demo preview → Preview as Maya** changes the local demo persona. A return icon below the friends rail reveals **Maya · Return to You** on pointing. Maya can find You’s exact mark, like it and post a reply. Returning to You shows the saved response. Persona switching with a draft uses the same keep/discard rule.
 
 The full loop is deliberate local interaction, not a simulated live notification. It demonstrates a future friend’s visit on the same device; it does not claim cross-device delivery.
 
@@ -104,14 +104,14 @@ These are initial project tuning targets, not measured headset results or claime
 | --- | --- |
 | Control area | Required controls and every corner of an active reading/choice panel stay within 20° of the seated forward axis. This is a 40°-diameter cone, not a centre-only check. Outer painting details can be wider because forward alternatives exist. |
 | Panel distance | Put the forward rail and menus at 1.4 m. Place the angled comment card at up to 1.88 m, scaling its controls with depth. Existing learning notes sit at 2 m. |
-| Targets | At least 4° in both dimensions, with about 1° clear separation. At 1.4 m, 4° is about 98 mm. The visible affordance should communicate most of that area; avoid invisible hit regions overlapping neighbours. |
+| Targets | At least 4° in both dimensions, with about 1° clear separation. At 1.4 m, 4° is about 98 mm. Each glyph sits inside a larger selection area. Pointing anywhere within it reveals feedback. |
 | Text | Preserve at least the existing 24 mm of em size per metre of viewing distance, then tune on headset. Wrap the longest phrase; never shrink essential names, counts or action text to fit. |
 | Placement | A card sits in the forward area, offset toward the selected detail only when full bounds remain comfortable. Pins may stay on distant details; the forward chooser supplies access. |
 | Hand origins | Check ray paths from low left and right hands, not just the eye. The book/stand must not intercept an apparently selectable UI target. |
 | Anchoring | Stable in the seated scene. No head-following overlay, gaze-triggered opening or camera turn toward a friend. Explicit Centre view realigns under a fade. |
-| Feedback | Restrained hover/press feedback; no perpetual pulsing after an action has been learned. A Like state has a changed icon/label/count as well as blue colour. |
+| Feedback | Pointing reveals the icon’s name. Liking changes the count, the heart’s background and its label to **Liked**. |
 
-Keep the warm painting and compact blue social surfaces. Use locally served assets with clear text contrast. Reuse the existing on-page narration highlighting; essential instructions and state feedback must remain understandable with audio muted.
+Cream discs carry dark line icons against the painting. Comments use light text on a dark green card. All assets are served locally, and instructions and feedback work with audio muted.
 
 ## 7. Input, interruption and modal rules
 

@@ -25,7 +25,6 @@
     { id: "hess-maya", author: "maya", place: "Lower left", u: .29, v: .69, text: "I kept returning to the people at the edge.", likes: 2 },
     { id: "hess-leo", author: "leo", place: "Centre", u: .52, v: .59, text: "The scale makes the passage feel different.", likes: 1 },
     { id: "hess-nia", author: "nia", place: "Right edge", u: .80, v: .70, text: "I want to look at this again after reading.", likes: 2 },
-    // An extra study-only spot lets a reader try filtering multiple comments by one friend.
     { id: "leo-ridge", author: "leo", place: "Upper right", u: .67, v: .40, text: "This caught my eye first.", likes: 0 },
   ];
   const phrases = ["Look here", "This stayed with me"];
@@ -44,8 +43,8 @@
   let state = initial(), revision = 0, enabled = !native;
   let pendingPress = null;
   let keyboardSelection = false;
-  const isSheet = s => !s.hidden && (s.menu || ["phrase", "review"].includes(s.step) ||
-    (s.step === "friends" && s.filter && !visibleComments(s).length));
+  const isSheet = s => !s.hidden && (s.menu || ["phrase", "review"].includes(s.step));
+  const hasPlaces = s => !s.hidden && !s.menu && s.step === "friends" && !!s.filter;
   const markStep = (s, step) => { if (!s.milestones.includes(step)) s.milestones.push(step); };
 
   function enter(s, step) {
@@ -102,13 +101,15 @@
         return;
       case "open":
         if (!atBook(s)) return;
-        enter(s, "gallery"); markStep(s, "opened"); break;
+        enter(s, "gallery"); s.hidden = true; markStep(s, "opened"); break;
       case "back": enter(s, "book"); break;
       case "gallery": enter(s, "gallery"); break;
       case "friends": enter(s, "friends"); markStep(s, "friends"); break;
       case "filter":
         if (!["friends", "note"].includes(s.step) || !Object.hasOwn(people, value)) return;
-        choosePerson(s, value); break;
+        if (s.filter === value) enter(s, "friends");
+        else choosePerson(s, value);
+        break;
       case "comment": {
         if (!["friends", "note"].includes(s.step)) return;
         const hit = visibleComments(s).find(c => c.id === value);
@@ -187,6 +188,13 @@
   const face = n => '<span aria-hidden="true" class="face face-' + n + '"></span>';
   const icon = (type) => '<span class="glyph glyph-' + type + '" aria-hidden="true"></span>';
   const hide = () => button("hide", "Hide overlays", { style: "quiet" });
+  function tool(action, name, glyph, options = {}) {
+    const caption = options.caption || name;
+    const count = options.count === undefined ? "" : '<span class="tool-count" aria-hidden="true">' + options.count + '</span>';
+    return button(action, '<span class="tool-disc"><i class="tool-glyph g-' + glyph +
+      '" aria-hidden="true"></i></span>' + count + '<span class="tool-caption" aria-hidden="true">' + caption + '</span>',
+      { ...options, name, style: "icon-target" + (glyph === "tools" ? " resting" : "") });
+  }
 
   function bookView(active) {
     return '<div class="binding"><article class="leaf text-leaf"><small>BOOK TEN &nbsp;·&nbsp; CHAPTER XXX</small>' +
@@ -205,6 +213,8 @@
 
   function paintingView(s, layout) {
     const open = !s.hidden && !s.menu;
+    const gesture = !s.menu && (s.hidden || ["gallery", "friends", "note"].includes(s.step))
+      ? button(s.hidden ? "show" : "hide", "", { style: "paint-gesture", name: s.hidden ? "Pinch painting to show controls" : "Pinch painting to hide controls" }) : "";
     let overlay = "";
     if (open && ["friends", "note"].includes(s.step)) {
       overlay = visibleComments(s).map(c => {
@@ -227,7 +237,7 @@
         '" data-low="' + (p.v < .12) + '" style="' + position(p) + '"><span class="spot-label">Draft</span></span>';
     }
     return '<div class="frame"><div class="canvas"><img draggable="false" src="' + painting +
-      '" alt="The Battle of Borodino, Peter von Hess, 1843">' + overlay + '</div></div>';
+      '" alt="The Battle of Borodino, Peter von Hess, 1843">' + gesture + overlay + '</div></div>';
   }
 
   function sheet(heading, content, actions, corner = hide()) {
@@ -240,36 +250,38 @@
   const addMark = s => button("place", s.own.length >= ownLimit ? "Your comments" : "Add comment");
   const menuButton = () => button("menu", "Menu", { style: "quiet" });
   const allFriends = () => button("friends", "All friends", { style: "quiet" });
+  const iconRail = (buttons, name = "Painting tools") => '<nav class="icon-rail" aria-label="' + name + '">' + buttons.join("") + '</nav>';
+  const dismiss = () => tool("hide", "Hide overlays", "close", { caption: "Hide controls" });
+  const galleryMenu = () => tool("menu", "Menu", "menu");
 
   function rosterView(s) {
     const all = comments(s);
     const roster = Object.entries(people).map(([author, p]) => {
       const count = all.filter(c => c.author === author).length;
-      const label = face(p.portrait) + '<span>' + p.name.split(" ")[0] + ' <span class="count">' + count + '</span></span>';
+      const label = face(p.portrait) + '<span class="tool-caption" aria-hidden="true">' +
+        p.name.split(" ")[0] + " · " + count + (count === 1 ? " comment" : " comments") + '</span>';
       return button("filter", label, { value: author, style: "person", pressed: s.filter === author,
         name: p.name + ", " + count + (count === 1 ? " comment" : " comments") });
     });
-    const last = s.step === "note" ? menuButton() : button("gallery", "Hide", { style: "quiet dismiss", name: "Hide friends" });
-    return rail([...roster, last], "Filter painting comments by reader");
+    return iconRail([galleryMenu(), ...roster, dismiss()], "Filter painting comments by reader");
   }
 
   function friendsView(s) {
     if (!s.filter) return rosterView(s);
     const spots = visibleComments(s);
     const p = people[s.filter];
+    let choices;
     if (!spots.length) {
-      const copy = s.filter === "you" ? "You haven’t left a comment here yet." : p.name + " hasn’t commented on this painting.";
-      return sheet(face(p.portrait) + p.name, '<p class="empty-copy">' + copy + '</p>',
-        (s.filter === "you" ? addMark(s) : "") + allFriends());
+      choices = '<span class="place-status">No comments here</span>' + (s.filter === "you" ? addMark(s) : "");
+    } else {
+      choices = spots.map(c => button("comment", c.place, { value: c.id, name: "Read comment at " + c.place })).join("");
     }
-    const owner = '<span class="rail-owner">' + face(p.portrait) + p.name.split(" ")[0] + '</span>';
-    const places = spots.map(c => button("comment", c.place, { value: c.id, name: "Read comment at " + c.place }));
-    return rail([owner, ...places, allFriends()], p.name + "’s places");
+    return '<nav class="places" aria-label="' + p.name + '’s places">' + choices + allFriends() + '</nav>' + rosterView(s);
   }
 
   function commentView(s, c) {
     const person = people[c.author], first = person.name.split(" ")[0];
-    const close = button("close", "Close", { name: "Close comment" });
+    const close = tool("close", "Close comment", "close", { caption: "Close" });
     const cancel = button("cancel-reply", "Cancel");
     const slip = (title, words, actions) => '<article class="comment-slip"><header>' + title +
       '</header><blockquote>“' + words + '”</blockquote><div class="comment-actions">' + actions + '</div></article>';
@@ -289,13 +301,15 @@
     }
     if (c.author === "you") return slip("Your comment", c.text, allFriends() + close);
     const liked = s.liked.includes(c.id);
-    const like = button("like", (liked ? "Liked " : "Like ") + (c.likes + Number(liked)), { style: "like", pressed: liked });
-    const reply = button("reply", Object.hasOwn(s.replies, c.id) ? "1 reply" : "Reply");
+    const count = c.likes + Number(liked);
+    const like = tool("like", (liked ? "Liked " : "Like ") + count, "like", { pressed: liked, count });
+    const hasReply = Object.hasOwn(s.replies, c.id);
+    const reply = tool("reply", hasReply ? "1 reply" : "Reply", "reply", { count: hasReply ? 1 : undefined });
     return slip(person.name, c.text, like + reply + close);
   }
 
   function controlsView(s) {
-    if (s.hidden) return rail([button("show", icon("eye") + "Show overlays")]);
+    if (s.hidden) return iconRail([tool("show", s.step === "gallery" ? "Painting tools" : "Show overlays", "tools")]);
     if (s.menu) {
       const shortcuts = atBook(s) ? "" : '<div class="phrase-choices">' +
         (s.step === "note" ? allFriends() : button("gallery", "Back to painting")) + button("back", "Back to book") + addMark(s) + '</div>';
@@ -304,7 +318,8 @@
     }
     switch (s.step) {
       case "book": return rail([button("open", icon("lift") + "Open painting"), ...(native ? [menuButton()] : [])], "Book controls");
-      case "gallery": return rail([button("friends", icon("people") + "Friends"), addMark(s), hide(), menuButton()]);
+      case "gallery": return iconRail([tool("friends", "Friends", "friends"),
+        tool("place", s.own.length >= ownLimit ? "Your comments" : "Add comment", "add"), galleryMenu(), dismiss()]);
       case "friends": return friendsView(s);
       case "note": return rosterView(s);
       case "point": return rail([button("centre", "Use centre"), button("close", "Cancel"), hide()]);
@@ -333,7 +348,7 @@
     if (work) {
       work.dataset.kind = atBook(s) ? "folio" : "plate";
       work.innerHTML = atBook(s) ? bookView(!s.menu) : paintingView(s, layout);
-      work.inert = !active || s.hidden || s.menu;
+      work.inert = !active || s.menu;
       if (!native && layout) {
         work.style.setProperty("--detail-u", -layout.focus.u * 100 + "%");
         work.style.setProperty("--detail-v", -layout.focus.v * 100 + "%");
@@ -341,7 +356,7 @@
       }
     }
     if (controls) {
-      controls.dataset.kind = isSheet(s) ? "sheet" : "rail";
+      controls.dataset.kind = isSheet(s) ? "sheet" : hasPlaces(s) ? "places" : "rail";
       controls.innerHTML = controlsView(s);
       controls.inert = !active;
     }

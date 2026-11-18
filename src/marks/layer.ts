@@ -52,6 +52,8 @@ export interface MarksEvents {
   onPlace?: (mark: Mark) => void;
   /** The marks for a plate arrived, from the service or the snapshot. */
   onLoaded?: () => void;
+  /** A reader selected the painting between the visible public marks. */
+  onBarePaint?: () => void;
 }
 
 interface Drawn {
@@ -185,7 +187,10 @@ export class MarksLayer implements Activatable {
     shell.position.copy(this.eye);
     this.surface = new PinchTarget(shell, {
       onPinch: (info) => this.pinchSurface(info),
-      canSelect: (info) => FEATURE_LIKES && this.hitMark(info) >= 0,
+      canSelect: (info) => {
+        const mark = this.hitMark(info);
+        return mark !== undefined && (mark < 0 ? !!this.events.onBarePaint : FEATURE_LIKES);
+      },
       onMove: (info) => this.moveOnSurface(info),
       onLeave: (pointerId) => this.forget(pointerId),
       handCursor: false,
@@ -346,13 +351,15 @@ export class MarksLayer implements Activatable {
 
   private pinchSurface(info: PinchInfo): void {
     const mark = this.hitMark(info);
-    if (FEATURE_LIKES && mark >= 0) this.like(this.drawn[mark].mark);
+    if (mark === undefined) return;
+    if (mark < 0) this.events.onBarePaint?.();
+    else if (FEATURE_LIKES) this.like(this.drawn[mark].mark);
   }
 
-  private hitMark(info: PinchInfo): number {
-    if (!this.enabled || this.appear < .5) return -1;
-    const hit = this.scene?.pick(info.ray.origin,info.ray.direction);
-    return hit ? this.markNear(directionOf(this.scratch.copy(hit.position).sub(this.eye))) : -1;
+  private hitMark(info: PinchInfo): number | undefined {
+    if (!this.enabled) return;
+    const hit = this.scene?.pick(info.ray.origin, info.ray.direction);
+    if (hit) return this.markNear(directionOf(this.scratch.copy(hit.position).sub(this.eye)));
   }
 
   private moveOnSurface(info: PinchInfo): void {

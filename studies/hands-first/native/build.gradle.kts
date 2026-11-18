@@ -10,6 +10,7 @@ val studyAssets = tasks.register<Sync>("prepareStudyAssets") {
     from("../surfaces")
     from("../../../public/content/plates/hess/plate.jpg")
     from("../../../public/content/demo/profiles.webp")
+    from("../../../public/content/ui/painting-tools.png")
 }
 
 android {

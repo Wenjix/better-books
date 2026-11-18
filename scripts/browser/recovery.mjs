@@ -137,11 +137,41 @@ export async function recovery(page, origin = "https://localhost:8081") {
   } finally {
     await disabledStorage.close();
   }
+  // The regular reader has a separate public-mark hit surface. It must pass
+  // pinches between marks to the tools and leave look-drags alone.
+  await page.goto(origin + "/?mode=desktop&state=inside");
+  await page.waitForFunction(() => window.__plate?.experience.relief);
+  await page.click("#enter");
+  await page.waitForFunction(() => {
+    const { experience, world } = window.__plate;
+    const p = experience.relief.anchor(0.44, 0.25).project(world.camera);
+    return experience.controls.sheet.root.getObjectByName("Painting tools") && Math.abs(p.y) < 0.78;
+  });
+  const bareSpot = () => page.evaluate(() => {
+    const { world, experience } = window.__plate;
+    const p = experience.relief.anchor(0.44, 0.25).project(world.camera);
+    return [(1 + p.x) * innerWidth / 2, (1 - p.y) * innerHeight / 2];
+  });
+  const [x, y] = await bareSpot();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 56, y + 12, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(() => {
+    const c = window.__plate.world.camera;
+    return Math.abs(c.getWorldDirection(c.position.clone()).x) > 0.02;
+  });
+  assert(await page.evaluate(() => window.__plate.experience.controls.state.hidden));
+  for (const hidden of [false, true]) {
+    await page.mouse.click(...await bareSpot(), { delay: 90 });
+    await page.waitForFunction(hidden => window.__plate.experience.controls.state.hidden === hidden, hidden);
+  }
   return {
     transition: during,
     checkpoint: "page",
     startAgain: reset.state,
     clip: "entry return, failed playback and completion race",
     fallback: "storage and portraits unavailable",
+    regularReader: "empty paint opens and closes tools after a look-drag",
   };
 }

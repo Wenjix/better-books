@@ -4,7 +4,7 @@ An illustrated edition of *War and Peace* where the plate opens. A seated, hands
 
 A pinch turns the page and starts the reading. Pinch the illustration on the right page or the **Open painting** button above it. The small hand icon opens **Menu**, which offers Learn, Read & explore, the next available painting and the return to the book. **Leave a mark** lets you choose a painted detail and review a phrase before sharing it. Wind, distant guns and interface sounds play through one mixer. Hess uses a user-supplied painting image and an Atlas depth map. The voice and sounds were generated with ElevenLabs. The second plate still uses placeholder artwork and depth.
 
-For the local social experience, select **Like & hide demo** on the landing page. Open the tipped-in painting and choose **Friends**. Pinch a face on the painting to read its comment, or choose a person on the rail to find their places. Leave a mark as You, then use **Menu → Demo preview → Preview as Maya** to like it and post a reply. **Return to You** shows the saved response. Activity and reading progress stay on this device. [Design and implementation plan](docs/portrait-comments.md) · [Headset check](docs/headset-check.md)
+For the local social experience, select **Like & hide demo** on the landing page. Open the tipped-in painting. Point at an empty patch of paint and pinch once, or select the small **•••** below. The two-person icon opens **Friends**. Select Maya’s portrait to read her comment, or Leo’s to find his two places. A heart and reply arrow sit on the comment. Pinch the background again to put everything away. Use **Menu → Demo preview → Preview as Maya** to respond to a mark you left as You. Activity and reading progress stay on this device. [Design and implementation plan](docs/portrait-comments.md) · [Headset check](docs/headset-check.md)
 
 ## Run it
 
@@ -295,7 +295,7 @@ Notes, marks, the ribbon, the sealed count and the positions the guns sound from
 
 **What can be pinched says so.** The plate on its page and the flat canvas before it opens both swell slowly with warm light at the rim (`setPulse` in `src/relief/relief.ts`); the rings send out a second ring; the book glows while a plate is open. All of it is slow (`src/platform/pulse.ts`): quick blinking is tiring in a headset.
 
-**Hide overlays** keeps the current task, draft, selected detail and media hold. The artwork and **Show overlays** remain visible. The restored panel accepts its next action after release. Menu, notes, mark drafts and conversations share the controls in `src/ui/readerControls.ts`.
+The **×** hides the painting controls and keeps the current task, draft, selected detail and media hold. A fresh pinch on empty paint or the small **•••** restores them. The restored panel accepts its next action after release. Menu, notes, mark drafts and conversations share the controls in `src/ui/readerControls.ts`.
 
 **World preview · 10 seconds** appears in Menu and on the plaque when a plate has a loaded clip and the preview is enabled. The relief smooths and the clip dissolves over it. A caption attributes the continuation to a world model. The canvas grows around its centre while the clip plays. **Menu** pauses playback and **Return to painting** restores the relief, scale and ground. The same transition runs on completion or failure. `FEATURE_WALKIN` stays false pending the owner’s headset decision.
 

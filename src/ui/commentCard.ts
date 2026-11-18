@@ -1,12 +1,59 @@
 import { Group } from "three";
 import { CARD, type commentLayout } from "./commentLayout.js";
 import { PX, Sheet, surfaceCanvas, wrap, type Choice } from "./sheet.js";
+import { circle, drawGlyph } from "./paintingTools.js";
+
+interface CommentAction extends Choice {
+  icon?: "like" | "reply" | "close";
+  count?: number;
+}
 
 export interface CommentContent {
   title: string;
   text?: string;
   credit?: string;
-  actions: Choice[][];
+  actions: CommentAction[][];
+}
+
+function cardAction(sheet: Sheet, choice: CommentAction, x: number, y: number, w: number, h: number, group: Group) {
+  const glyph = choice.icon;
+  if (!glyph) return sheet.tile(choice, x, y, w, h, group);
+  const canvas = surfaceCanvas(w, h), ctx = canvas.getContext("2d")!;
+  const half = canvas.height / 2, radius = half * 0.56;
+  const paint = (hot: boolean) => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.textBaseline = "middle";
+    if (hot) {
+      ctx.fillStyle = "#ffe2a0";
+      ctx.beginPath();
+      ctx.roundRect(2, half * 0.34, canvas.width - 4, half * 1.32, half * 0.66);
+      ctx.fill();
+      ctx.fillStyle = "#25362f";
+      ctx.font = "600 " + 0.032 * PX + "px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText(choice.label, canvas.width / 2, half, canvas.width - 12);
+      return;
+    }
+    const cx = canvas.width / 2 - (choice.count === undefined ? 0 : half * 0.33);
+    circle(ctx, cx, half, radius, choice.selected ? "#ffda89" : "#efe8d6");
+    drawGlyph(ctx, sheet.glyphs, glyph, cx, half, radius * 1.52);
+    if (choice.selected) {
+      const bx = cx + radius * 0.73, by = half + radius * 0.68;
+      circle(ctx, bx, by, radius * 0.45, "#ffda89");
+      ctx.fillStyle = "#25362f";
+      ctx.textAlign = "center";
+      ctx.font = "bold " + radius * 0.76 + "px system-ui";
+      ctx.fillText("✓", bx, by);
+    }
+    if (choice.count !== undefined) {
+      ctx.fillStyle = "#fff3d7";
+      ctx.font = "600 " + 0.032 * PX + "px system-ui";
+      ctx.textAlign = "left";
+      ctx.fillText(String(choice.count), cx + radius + 0.006 * PX, half);
+    }
+  };
+  paint(false);
+  return sheet.mount(choice, canvas, x, y, w, h, paint, group);
 }
 
 /** One world-space parent for the paper, the words and the actual pinch targets. */
@@ -80,7 +127,7 @@ export function drawCommentCard(sheet: Sheet, pose: ReturnType<typeof commentLay
       const split = content.actions.length === 2 && rowIndex === 1;
       const buttonW = split ? (i === 0 ? available - gap - 0.14 : 0.14) : equalWidth;
       const y = -height / 2 + pad + buttonH / 2 + (content.actions.length - 1 - rowIndex) * (buttonH + gap);
-      const button = sheet.tile(choice, left + buttonW / 2, y, buttonW, buttonH, group);
+      const button = cardAction(sheet, choice, left + buttonW / 2, y, buttonW, buttonH, group);
       button.position.z = 0.001;
       button.pointerEventsOrder = 3;
       left += buttonW + gap;

@@ -52,10 +52,13 @@ export class Sheet {
   readonly root = new Group();
   private clean: (() => void)[] = [];
   readonly portraits = new Image();
+  readonly glyphs = new Image();
   private readonly ctx = document.createElement("canvas").getContext("2d")!;
   constructor(demo: boolean, refresh: () => void) {
     this.root.name = "reader-controls";
     this.root.position.set(0, SEAT.eyeHeight, -DISTANCE);
+    this.glyphs.onload = refresh;
+    this.glyphs.src = "./content/ui/painting-tools.png";
     if (demo) {
       this.portraits.onload = refresh;
       this.portraits.src = "./content/demo/profiles.webp";
@@ -71,6 +74,33 @@ export class Sheet {
   lines(text: string, width: number): string[] {
     this.ctx.font = "500 " + EM * PX + "px system-ui";
     return wrap(text, (width - 0.026) * PX, (s) => this.ctx.measureText(s).width);
+  }
+
+  /** A legend appears only while a hand points at the icon. It never catches a ray. */
+  legend(text: string, x: number, y: number) {
+    const font = "500 " + EM * PX + "px system-ui";
+    this.ctx.font = font;
+    const height = 0.055;
+    const span = rowWidth(y, height);
+    const width = Math.min(span, this.ctx.measureText(text).width / PX + 0.033);
+    const canvas = surfaceCanvas(width, height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#213029";
+    ctx.beginPath();
+    ctx.roundRect(1, 1, canvas.width - 2, canvas.height - 2, canvas.height / 2);
+    ctx.fill();
+    ctx.font = font;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff6e4";
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width - 16);
+    const centre = Math.max((width - span) / 2, Math.min((span - width) / 2, x));
+    const mesh = this.mount({ label: text }, canvas, centre, y, width, height);
+    mesh.name = "Hint · " + text;
+    mesh.pointerEvents = "none";
+    mesh.renderOrder = 65;
+    mesh.visible = false;
+    return mesh;
   }
 
   row(y: number, choices: Choice[], height = 0.123): void {
@@ -136,13 +166,27 @@ export class Sheet {
     this.mount(action("Menu", open), canvas, menuX, aboveBook ? 0.014 : rows[3], menuSize, menuSize, paint);
   }
 
-  dockActions(choices: Choice[]): void {
-    if (!choices.length) return;
-    const gap = 0.026;
-    const right = rowWidth(rows[3], 0.123) / 2;
-    const left = menuX + 0.085 + gap;
-    const width = Math.min(0.245, (right - left - gap * (choices.length - 1)) / choices.length);
-    choices.forEach((choice, i) => this.tile(choice, left + width / 2 + i * (width + gap), rows[3], width, 0.123));
+  place(choice: Choice, x: number, y: number, width: number): void {
+    const height = 0.106;
+    const canvas = surfaceCanvas(width, height);
+    const ctx = canvas.getContext("2d")!;
+    const w = canvas.width, h = canvas.height;
+    const paint = (hot: boolean) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.font = "500 " + 0.034 * PX + "px system-ui";
+      const ink = Math.min(w - 4, ctx.measureText(choice.label).width + 22);
+      ctx.beginPath();
+      ctx.roundRect((w - ink) / 2, h * 0.23, ink, h * 0.54, h * 0.27);
+      ctx.fillStyle = hot ? "#ffe2a0" : "#26342dea";
+      ctx.fill();
+      ctx.fillStyle = hot ? "#25362f" : "#fff5dd";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(choice.label, w / 2, h / 2, ink - 12);
+    };
+    paint(false);
+    const spot = this.mount(choice, canvas, x, y, width, height, paint);
+    if (!choice.run) spot.pointerEvents = "none";
   }
 
   resume(close: () => void): void {

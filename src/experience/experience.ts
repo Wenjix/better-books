@@ -294,6 +294,7 @@ export class Experience {
     stage.stage.add(this.plaque.root);
 
     this.marks = new MarksLayer(client, store, {
+      onBarePaint: () => this.controls.toggleOverlays(),
       onPlace: () => {
         mixer.play("mark");
         // A reader who has left a mark is ready to be shown the way on.

@@ -2,6 +2,7 @@
     <item name="folio" type="id" />
     <item name="plate" type="id" />
     <item name="rail" type="id" />
+    <item name="places" type="id" />
     <item name="sheet" type="id" />
     <item name="annotation" type="id" />
     <style name="StudyPanel" parent="android:Theme.Material.NoActionBar">

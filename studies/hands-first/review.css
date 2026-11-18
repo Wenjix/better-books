@@ -48,6 +48,9 @@ h1,h2,h3,p { margin: 0; }
 .scene .work[data-kind=folio] { width: 61%; left: 49%; top: 29%; transform: translateX(-50%) perspective(850px) rotateX(24deg) rotateZ(-3deg); }
 .scene .controls { position: absolute; left: 50%; bottom: 6%; width: 45%; min-width: min(254px, 96%); aspect-ratio: 720/126; transform: translateX(-50%); }
 .scene .controls[data-kind=sheet] { aspect-ratio: 720/405; width: 42%; bottom: 3%; }
+.scene .controls[data-kind=places] { aspect-ratio: 720/258; }
+.scene .controls:has(.icon-rail) { pointer-events: none; }
+.scene .controls :is(.icon-rail, .places) button { pointer-events: auto; }
 .scene[data-mode=folio] .controls { left: 49%; top: 11%; bottom: auto; width: 35%; }
 .scene[data-mode=folio] .controls .rail { background: #1c2a27cc; }
 .scene .annotation {

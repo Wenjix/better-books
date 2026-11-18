@@ -1,6 +1,10 @@
 # Portrait comments on the painting
 
-A portrait answers two questions at once. It shows who spoke and which detail they meant. A pinch on the painting opens that exact comment. The same person on the lower rail filters the painting to their places. This gives a seated reader a way to find a friend even when their mark is far off to one side.
+The painting opens with a small three-dot control below the reader’s sightline. Point at an empty patch and pinch once to reveal four icons. The two people open Friends, the speech bubble with a plus starts a mark, the open book opens the menu, and the cross puts the tools away. Pointing at an icon reveals its name.
+
+![The four painting tools as seen in the running reader.](../output/painting-tools.jpg)
+
+With Friends open, a portrait on the painting shows who spoke and which detail they meant. Pinch it to read the comment there. The same person on the lower rail filters the painting to their places, including marks that lie outside the forward view.
 
 ![Maya’s comment beside her portrait in the running reader, with all four people still available below.](../output/portrait-comment.jpg)
 
@@ -8,14 +12,17 @@ A portrait answers two questions at once. It shows who spoke and which detail th
 
 | Moment | What the reader does | What appears |
 | --- | --- | --- |
-| Open the plate | Pinch the mounted print on the right page, or choose **Open painting**. | The illustration lifts from the spread. **Friends** opens the social layer when the reader wants it. |
-| Find someone | Point at Maya on the rail and pinch once. Release and pinch Leo. | Maya’s single comment opens immediately. Leo’s two portraits and the named choices **Centre** and **Upper right** replace it. The rail also shows who has zero comments. |
+| Open the plate | Pinch the mounted print on the right page, or choose **Open painting**. | The illustration lifts from the spread. The small **•••** marks where the tools open. |
+| Open Friends | Pinch empty paint or **•••**, then pinch the two people. | Faces appear at the marked details. The lower row shows four friends. Point at a face to see its name and comment count. |
+| Find someone | Point at Maya on the rail and pinch once. Release and pinch Leo. | Maya’s single comment opens immediately. Leo’s two portraits and the named choices **Centre** and **Upper right** replace it. Pinch Leo again to see everyone. |
 | Read a detail | Pinch either Leo portrait or its location name. | One angled card opens with the author, words, likes and actions. A line connects its edge to the selected face. **Close** restores the current filter. **All friends** restores everyone. |
 | Respond | Pinch **Like**, or choose **Reply**, a sentence and **Post reply**. | Like toggles for that comment. The reader sees the reply addressed to its author before posting. A posted reply can be reopened and edited. |
-| Switch mid-reply | Pinch another friend, then return to the original comment. | The unfinished sentence returns on its own card. Hiding and showing overlays also restores it. |
+| Switch mid-reply | Pinch another friend, then return to the original comment. Or pinch empty paint to hide the conversation and pinch again to restore it. | The unfinished sentence returns on its own card. |
 | Leave a comment | Choose **Leave a mark**, pinch a detail, choose a phrase, review and share. | The draft ring gives way to the author’s portrait. **Preview as Maya** lets the reader respond to their own saved spot from another local profile. |
 
 The headset gesture throughout is an ordinary hand-ray selection. A fresh press selects the highlighted target, and release rearms the next selection. Desktop uses a click or tap on the same target.
+
+The four visible discs are about 68 mm across at 1.40 m. Each has a 106 mm circular selection area. The resting three dots occupy about 47 mm inside the same target. Pinching blank paint also works without aiming for that small affordance. During placement the same pinch records the chosen spot. [Meta’s hand UI guidance](https://developers.meta.com/vr/design/hands-ui-best-practices/)
 
 ## Spatial design
 
@@ -29,7 +36,7 @@ Portraits sit on the actual relief wherever space permits. Overlapping faces sep
 
 1. **Start at PR #11.** Reuse its seated rig, pinch handling, reading transitions, data store and persona preview. Add the tipped-in mount around the existing print.
 2. **Connect person, place and comment.** Keep the person filter separate from the selected mark ID. Use that ID for placement, likes, replies and draft recovery. Add Leo’s second example to previous visits while retaining their saved activity.
-3. **Build the rail and card.** Use the same portrait artwork on both surfaces. Give the card one world-space parent for its paper, text and controls. Keep the four people available while reading and composing.
+3. **Reveal the tools on demand.** Start with the three dots, give bare paint one action for the current mode, and open the rail from Friends. Use the same faces on the rail and on the artwork. Keep the heart, reply arrow and words on one angled surface while the four people stay within reach.
 4. **Test through the real entry.** Exercise both simulated hands from the book through Finish, directly select both of Leo’s painted portraits, switch people with a draft, and read Maya’s edited reply as You after reload. Check physical readability, parallax and first-pinch accuracy on Quest. [Headset trial](headset-check.md)
 
 With the dev server running, the full hand route can be repeated using a locally installed Playwright and Chrome. Set `READER_ORIGIN` when serving from a port other than 8081.

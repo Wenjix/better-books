@@ -79,7 +79,7 @@ async function boot(): Promise<void> {
   const demoLink = document.querySelector<HTMLAnchorElement>("#demo-entry")!;
   if (demo) {
     demoLink.hidden = true;
-    document.querySelector(".line")!.textContent = "Demo friends · fictional profiles. Point, pinch and release with either hand.";
+    document.querySelector(".line")!.textContent = "Fictional friends. Pinch an empty spot on the painting to open its tools.";
   } else {
     const url = new URL(location.href);
     url.searchParams.set("social","demo");

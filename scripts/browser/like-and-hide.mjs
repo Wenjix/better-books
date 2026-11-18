@@ -84,12 +84,12 @@ async function visit(page, side) {
       const actions = choices().map((o) => o.name);
       if (new Set(actions).size !== actions.length) throw Error("Duplicate visible action: " + actions.join(", "));
       for (const o of surfaces()) {
-        const { width, height } = o.geometry.parameters;
-        for (const dx of [-width / 2, width / 2])
-          for (const dy of [-height / 2, height / 2]) {
-            const p = o.localToWorld(new V(dx, dy, 0)).sub(eye);
-            if (Math.atan2(Math.hypot(p.x, p.y), -p.z) > (20 * Math.PI) / 180) throw Error("Outside cone: " + o.name);
-          }
+        const points = o.geometry.getAttribute("position");
+        const p = new V();
+        for (let i = 0; i < points.count; i++) {
+          o.localToWorld(p.fromBufferAttribute(points, i)).sub(eye);
+          if (Math.atan2(Math.hypot(p.x, p.y), -p.z) > (20 * Math.PI) / 180) throw Error("Outside cone: " + o.name);
+        }
       }
     };
     const pick = async (label) => {
@@ -134,6 +134,14 @@ async function visit(page, side) {
     return sources.length === 1 && sources[0].handedness === side && sources[0].hand;
   }, side);
   const select = (name) => page.evaluate((name) => window.__route.pick(name), name);
+  const pinchPaint = () => page.evaluate(async () => {
+    const { e, side, aim, press } = window.__route;
+    await aim(e.relief.anchor(0.44, 0.25));
+    const hit = window.__plate.world.input.multiPointers[side].ray.pointer.getIntersection()?.object;
+    if (hit !== e.controls.pins.surface.object || hit.name !== "Unmarked painting")
+      throw Error("Painting gesture obstructed by " + hit?.name);
+    await press();
+  });
   const state = () => page.evaluate(() => window.__route.e.controls.state);
   const machine = (name) =>
     page.waitForFunction(
@@ -185,7 +193,12 @@ async function visit(page, side) {
   await select("Resume");
   await select("Open painting");
   await machine("inside");
+  assert.deepEqual(await labels(), ["Painting tools"]);
+  await pinchPaint();
   assert.deepEqual((await labels()).sort(), ["Friends", "Hide overlays", "Leave a mark", "Menu"]);
+  await pinchPaint();
+  assert.deepEqual(await labels(), ["Painting tools"]);
+  await select("Painting tools");
   await select("Menu");
   await select("Demo preview");
   assert(!(await labels()).includes("Reset demo activity"));
@@ -202,6 +215,7 @@ async function visit(page, side) {
   await select("Next");
   await select("Return to painting");
   await select("Friends");
+  assert.deepEqual((await labels()).sort(), ["Hide overlays", "Leo Martin", "Maya Chen", "Menu", "Nia Brooks", "You"]);
   await select("You");
   assert((await labels()).includes("Leave a mark"));
   await select("All friends");
@@ -239,7 +253,7 @@ async function visit(page, side) {
   await select("Hide overlays");
   assert.deepEqual(await labels(), ["Show overlays"]);
   assert.deepEqual(await livePins(), []);
-  await select("Show overlays");
+  await pinchPaint();
   assert.deepEqual([(await state()).selected, (await state()).reply], ["leo-ridge", 1]);
   await select("Maya Chen");
   assert.equal((await state()).selected, mayaMark);
@@ -255,6 +269,7 @@ async function visit(page, side) {
   assert.equal((await state()).task, "thought");
   assert.equal((await state()).selected, mayaMark);
   await select("Close");
+  await select("Menu");
   await select("Hide friends");
   assert.deepEqual(await livePins(), [], "closing the Friends chooser clears its portrait pins");
   await select("Leave a mark");
@@ -282,7 +297,7 @@ async function visit(page, side) {
     });
     return live;
   });
-  assert(JSON.stringify(hidden) === '["Show overlays"]', "hidden " + hidden);
+  assert.deepEqual(hidden.sort(), ["Show overlays", "Unmarked painting"]);
   await page.evaluate(() => window.IWER_DEVICE.updateVisibilityState("visible-blurred"));
   await page.waitForTimeout(300);
   await page.evaluate(() => window.IWER_DEVICE.updateVisibilityState("visible"));
@@ -333,6 +348,7 @@ async function visit(page, side) {
   await select("Back");
   await select("Close");
   await select("All friends");
+  await select("Menu");
   await select("Hide friends");
   await select("Menu");
   await select("World preview · 10 seconds");
@@ -352,6 +368,7 @@ async function visit(page, side) {
   await select("Resume");
   await select("Return to painting");
   await machine("inside");
+  if ((await labels()).includes("Painting tools")) await pinchPaint();
   await select("Menu");
   await select("Back to book");
   await machine("page");
@@ -373,6 +390,7 @@ async function visit(page, side) {
     await press();
   });
   await machine("inside");
+  await pinchPaint();
   await select("Menu");
   await select("Back to book");
   await machine("page");

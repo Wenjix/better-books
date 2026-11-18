@@ -32,17 +32,20 @@ export class PaintingPins {
   private readonly leaders: Line<BufferGeometry, LineBasicMaterial>[] = [];
   private draft: { u: number; v: number } | null = null;
   private pointing = -1;
+  private mode: "off" | "place" | "tools" = "off";
 
-  constructor(select: (u: number, v: number) => void) {
+  constructor(select: (u: number, v: number) => void, toggleTools: () => void) {
     const shell = new Mesh(new SphereGeometry(48, 16, 12), new MeshBasicMaterial({ visible: false, side: BackSide }));
     shell.position.copy(eye);
     shell.name = "Choose painting spot";
+    shell.pointerEventsOrder = -2;
     const hit = (p: PinchInfo) => this.scene?.pick(p.ray.origin, p.ray.direction);
     this.surface = new PinchTarget(shell, {
       enabled: false,
       handCursor: false,
       canSelect: (p) => !!hit(p),
       onMove: (p) => {
+        if (this.mode !== "place") return;
         const at = hit(p);
         this.pointing = p.pointerId;
         this.showCursor(at?.position);
@@ -52,7 +55,9 @@ export class PaintingPins {
       },
       onPinch: (p) => {
         const at = hit(p);
-        if (at) select(at.u, at.v);
+        if (!at) return;
+        if (this.mode === "place") select(at.u, at.v);
+        else if (this.mode === "tools") toggleTools();
       },
     });
     this.cursor.pointerEvents = "none";
@@ -67,10 +72,12 @@ export class PaintingPins {
     this.cursor.scale.setScalar(p.distanceTo(eye));
     this.cursor.lookAt(eye);
   }
-  update(scene: PlateScene | null, placing: boolean, draft: { u: number; v: number } | null): void {
+  update(scene: PlateScene | null, mode: "off" | "place" | "tools", draft: { u: number; v: number } | null): void {
     this.scene = scene;
     this.draft = draft;
-    this.surface.setEnabled(placing);
+    this.mode = mode;
+    this.surface.object.name = mode === "tools" ? "Unmarked painting" : "Choose painting spot";
+    this.surface.setEnabled(!!scene && mode !== "off");
     this.showCursor(scene && draft ? scene.anchor(draft.u, draft.v) : undefined);
     for (const line of this.leaders) {
       line.removeFromParent();
@@ -89,14 +96,14 @@ export class PaintingPins {
     this.leaders.push(line);
     this.root.add(line);
   }
-  draw(sheet: Sheet, marks: DemoMark[], selected: string, select: (mark: DemoMark) => void) {
+  draw(sheet: Sheet, marks: DemoMark[], selected: string, places: boolean, select: (mark: DemoMark) => void) {
     if (!this.scene) return;
     let card: ReturnType<typeof commentLayout> | undefined;
     const occupied: Vector3[] = [];
     for (const mark of marks) {
       const anchor = this.scene.anchor(mark.u, mark.v);
       const at = anchor.clone().lerp(eye, 0.025);
-      clearFriendsRail(at);
+      clearFriendsRail(at, places);
       const distance = at.distanceTo(eye);
       const direction = at.clone().sub(eye).normalize();
       if (mark.id === selected) {

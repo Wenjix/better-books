@@ -1,6 +1,6 @@
 # The reader’s hand
 
-One seated, one-hand visit to the Borodino plate in Better Books. Open the tipped-in illustration and take in the painting. **Friends** reveals a portrait exactly where someone left a comment. Pinching a face opens a single angled comment card beside that portrait. A short line points back to the painted detail. Like, Reply and Close all sit on the card. Pinching the same person on the forward rail filters the painting to their comments.
+Open the tipped-in illustration and take in the painting from your seat. Point at unmarked paint and pinch, or select the small **•••**. The two-person **Friends** icon reveals a portrait exactly where someone left a comment. Pinching a painted face opens an angled card beside it. The heart, reply arrow and cross belong to that comment. Pinching a face on the forward rail filters the painting to that person’s places.
 
 Follow the visit in order or use the tabs to jump between moments. Each moment includes two reference frames, a side view of the proposed depths and a question to test. **Overview** shows the sequence together. Click, tap or use Tab and Enter. Returning to the book keeps your comments, replies and likes. **Restart visit** clears them. [Interactive board](index.html) · [Walkthrough image](comparison.png)
 
@@ -23,7 +23,7 @@ cd native
 ./gradlew assembleDebug
 ```
 
-The [debug APK](native/build/outputs/apk/debug/BetterBooksHandStudies-debug.apk) installs as `books.better.studies`. On a developer-enabled Quest connected to your machine, install it from the native project directory with `adb install -r build/outputs/apk/debug/BetterBooksHandStudies-debug.apk`. Launch **Better Books · Hand studies**. Start with the illustrated page. The gallery rail offers **Friends** and **Add comment**. An open comment keeps the four friends on the rail. **Menu** lets you add a separate comment, hide the overlays, show all friends or return to the book. **Finish study** exits. Sample comments, likes and replies live in memory for this visit.
+The debug APK installs as `books.better.studies`. On a developer-enabled Quest, install it from the native project directory with `adb install -r build/outputs/apk/debug/BetterBooksHandStudies-debug.apk`. Launch **Better Books · Hand studies**, open the illustrated page and pinch empty paint to bring up the tools. **Friends** opens the four portraits. Point at a face to read its name and count. Pinch **×** to put the controls away or the three dots to bring them back. **Menu** lets you return to the book or finish. Sample comments, likes and replies live in memory for this visit. [Download the debug APK](native/build/outputs/apk/debug/BetterBooksHandStudies-debug.apk)
 
 ### Panel geometry
 
@@ -33,7 +33,8 @@ Distances below are along the seated forward axis. The host captures the viewer�
 | --- | --- | --- | --- |
 | Book spread | 0.48 × 0.27 m | 0.60 m | 0.12 m below, pitched 28° |
 | Framed painting | 1.50 × 0.844 m | 2.00 m | 0.255 m above |
-| Collapsed rail | 0.72 × 0.126 m | 1.40 m | 0.21 m below in the gallery, 0.19 m above beside the book |
+| Tool and portrait rail | 0.78 × 0.137 m | 1.40 m | 0.26 m below in the gallery, 0.19 m above beside the book |
+| Places and portrait rail | 0.78 × 0.279 m | 1.40 m | 0.189 m below, with location labels above the same four portraits |
 | Angled comment and reply card | 0.54 × 0.392 m | 1.88 m | Beside the chosen portrait, turned 12° with its outer edge toward the seat |
 | Open sheet | 0.72 × 0.405 m | 1.40 m | 0.145 m below |
 
@@ -59,8 +60,8 @@ Desktop checks cover both ways to open a comment, filters with zero, one and mul
 | Supplied frames | Observation used in the studies |
 | --- | --- |
 | 1–7 · Pocket Lands | The tool palette, tabletop world, scale changes, load menu and pinch silhouettes make an action or its target visible in the room. Figures 3, 4 and 7 appear on the board. |
-| 8–11 · Passthrough and environments | The adjustment cluster and narrow rails beneath a floating video leave much of the surrounding view visible. Figures 8 and 9 appear on the board. |
-| 12–15 · Tabletop music | The fingertip ring and nearby row of object tools make placement and tool choice visible at different moments. Figure 14 appears on the board. |
+| 8–11 · Passthrough and environments | The adjustment cluster and narrow rail below the floating video leave the surrounding view visible. [Adjustment cluster](media/ref-controls.webp) · [Video rail](media/ref-gallery.webp) |
+| 12–15 · Tabletop music | The fingertip ring and round tools above the score show placement and tool choice at different moments. Figures 13 and 14 appear on the board. |
 
 The Borodino image is the project’s 1280 × 720 reproduction of Peter von Hess’s 1843 painting. The short excerpt comes from the Louise and Aylmer Maude translation of *War and Peace*, Book Ten, Chapter XXX. The project’s demo portraits depict fictional readers. The comparison views capture the working prototypes. [Plate provenance](../../public/content/plates/hess/meta.json) · [Book text](../../public/content/book.json) · [Project credits](../../THIRD_PARTY.md)
 
