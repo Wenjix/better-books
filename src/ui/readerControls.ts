@@ -8,10 +8,10 @@ import { HandLesson } from "./handLesson.js";
 import { PaintingPins } from "./paintingPins.js";
 import { cycles } from "../platform/handInput.js";
 import { setPinchScope } from "../platform/pinch.js";
-import { action, rows, Sheet, type Choice } from "./sheet.js";
+import { action, menuX, rows, Sheet, type Choice } from "./sheet.js";
 import { OverlayState, type Menu } from "./overlayState.js";
 import { readingTab, roomShelf } from "./roomShelf.js";
-import { friendButton } from "./galleryPortraits.js";
+import { friendButton, friendsEdgeY, friendsRailX } from "./galleryPortraits.js";
 import { drawCommentCard, type CommentContent } from "./commentCard.js";
 import { friendsY, paintingTool, placesY, toolPitch, toolY, type ToolIcon } from "./paintingTools.js";
 
@@ -34,7 +34,6 @@ export class ReaderControls {
   private replyPage = 0;
   private hint = false;
   private readyGate = false;
-  private usedMenu = false;
   private missing = 0;
   private pages = new Map<string, number>();
 
@@ -87,18 +86,14 @@ export class ReaderControls {
       state = this.state;
     const ready = !experience.inXR || cycles.ready;
     this.missing = ready ? 0 : this.missing + dt;
+    // The film borrows the painting. Keep the open conversation in place for
+    // the return, but only an actual session menu should pause playback.
+    const uiHold = experience.inClip ? state.menu !== null : state.held;
     const needsHand =
-      !ready && (this.readyGate || experience.machine.state === "book" || (state.held && this.missing > 1.5));
-    const teach =
-      !this.readyGate &&
-      !state.menu &&
-      experience.machine.state === "book" &&
-      !experience.machine.isTransitioning &&
-      !needsHand;
+      !ready && (this.readyGate || experience.machine.state === "book" || (uiHold && this.missing > 1.5));
     this.lesson.update(
-      experience.watched && (teach || state.menu === "help") && !(experience.machine.state === "inside" && state.hidden),
+      experience.watched && state.menu === "help" && !(experience.machine.state === "inside" && state.hidden),
       dt,
-      state.menu === "help",
     );
     const signature = [
       experience.watched,
@@ -122,9 +117,9 @@ export class ReaderControls {
     ].join("|");
     if (signature === this.signature) return;
     this.signature = signature;
-    experience.setUIHold(state.held || this.readyGate || (!ready && experience.machine.state === "book"));
+    experience.setUIHold(uiHold || this.readyGate || (!ready && experience.machine.state === "book"));
     this.sheet.clear();
-    this.hint = needsHand && !!state.held;
+    this.hint = needsHand && uiHold;
     this.root.visible = experience.watched;
     const inside = experience.machine.state === "inside" && !experience.machine.isTransitioning;
     const hidden = inside && state.hidden && !this.readyGate;
@@ -173,10 +168,8 @@ export class ReaderControls {
       const returnToPainting = () => experience.navigate("painting");
       if (experience.demo) paintingTool(this.sheet, "back", "Return to painting", returnToPainting, 0, rows[3]);
       else this.panel("Seated world preview · 10 seconds", [action("Return to painting", returnToPainting)]);
-    } else if (experience.machine.state === "book" && !experience.machine.isTransitioning) {
-      const firstRoom = experience.room.offered && experience.room.library.state === "locked";
-      const instruction = firstRoom ? "Pinch the page to unlock the ballroom." : "Point at the page and pinch.";
-      this.sheet.place({ label: needsHand ? "Bring either hand into view." : instruction }, -0.05, 0.11, 0.62);
+    } else if (experience.machine.state === "book" && !experience.machine.isTransitioning && needsHand) {
+      this.sheet.place({ label: "Bring either hand into view." }, -0.05, 0.11, 0.62);
     } else if (experience.machine.state === "page" && !experience.machine.isTransitioning) {
       if (experience.book.plateMissing) this.row(rows[0], [action("Retry painting", () => experience.retryPlate())]);
       else if (experience.relief)
@@ -185,40 +178,45 @@ export class ReaderControls {
         readingTab(this.sheet, "room", () => this.change(() => this.menu("rooms")), experience.roomJustEarned);
     }
     if (inside && !this.readyGate) this.paintingDock();
-    else if (!state.menu)
-      this.sheet.menuLauncher(
-        () =>
-          this.change(() => {
-            this.usedMenu = true;
-            this.menu("session");
-          }),
-        teach && !this.usedMenu,
-        !this.readyGate && (experience.machine.state === "book" || experience.machine.state === "page"),
-      );
-    else if (state.menu === "more" || state.menu === "session")
+    else if (!state.menu) {
+      const atBook = !this.readyGate && (experience.machine.state === "book" || experience.machine.state === "page");
+      paintingTool(this.sheet, "tools", "Menu", () => this.change(() => this.menu("session")), menuX, atBook ? 0.014 : rows[3]);
+    } else if (state.menu === "more" || state.menu === "session")
       this.sheet.resume(() => this.change(() => this.menu(null)));
     if (this.hint && !this.readyGate) {
       this.sheet.tile({ label: "Bring either hand into view" }, 0, 0.405, 0.49, 0.055);
     }
   }
 
+  private worldVideo(): Choice | undefined {
+    const experience = this.experience;
+    if (!experience.demo || !experience.activePlate?.walkin) return;
+    if (experience.clipAvailable) return action("Play world video", () => experience.stepIn());
+    if (experience.clipLoading) return { label: "Loading video…" };
+    return action("Retry world video", () => experience.retryClip());
+  }
+
   private paintingDock(): void {
     const state = this.state;
     const hide = () => this.toggleOverlays();
     const demo = this.experience.demo;
+    const video = this.worldVideo();
     if (!state.menu && state.inGallery) {
       if (demo?.persona === "maya") {
         // Once the reply is posted, its primary action is on the card.
         if (state.task !== "thread")
           paintingTool(this.sheet, "persona", "Return to You", () => this.change(() => this.switchPersona("you")),
             -toolPitch / 2, friendsY);
-        paintingTool(this.sheet, "close", "Hide overlays", hide, state.task === "thread" ? 0 : toolPitch / 2, friendsY, "Hide controls");
+        paintingTool(this.sheet, "close", "Hide overlays", hide, state.task === "thread" ? 0 : toolPitch / 2, friendsY, { text: "Hide controls" });
       } else {
+        const edgeX = Math.abs(friendsRailX(0, !!video));
+        const edgeY = video ? friendsEdgeY : friendsY;
         paintingTool(this.sheet, "back", "Back to tools", () => this.change(() => {
           state.browse(null); // Park a reply with its portrait before putting Friends away.
           this.startTask("explore");
-        }), -2.5 * toolPitch, friendsY);
-        paintingTool(this.sheet, "close", "Hide overlays", hide, 2.5 * toolPitch, friendsY, "Hide controls");
+        }), -edgeX, edgeY);
+        if (video) paintingTool(this.sheet, "play", video.label, video.run, friendsRailX(5, true), friendsY, { below: true });
+        paintingTool(this.sheet, "close", "Hide overlays", hide, edgeX, edgeY, { text: "Hide controls" });
       }
       return;
     }
@@ -227,11 +225,7 @@ export class ReaderControls {
       if (state.task === "explore") {
         if (demo) tools.push(["friends", "Friends", () => this.change(() => state.browse(null))]);
         tools.push(["add", "Leave a mark", () => this.change(() => this.beginMark())]);
-        if (demo && this.experience.activePlate?.walkin) {
-          if (this.experience.clipAvailable) tools.push(["play", "Play world video", () => this.experience.stepIn()]);
-          else if (this.experience.clipLoading) tools.push(["play", "Loading video…", undefined]);
-          else tools.push(["play", "Retry world video", () => this.experience.retryClip()]);
-        }
+        if (video) tools.push(["play", video.label, video.run]);
       }
       tools.push(demo
         ? ["menu", "Back to book", () => this.change(() => state.leave(() => this.experience.navigate("book")))]
@@ -244,7 +238,7 @@ export class ReaderControls {
     const y = tools.length === 5 ? rows[3] : toolY;
     tools.forEach(([icon, label, run], i) => {
       paintingTool(this.sheet, icon, label, run, (i - (tools.length - 1) / 2) * toolPitch, y,
-        icon === "close" ? "Hide controls" : label);
+        { text: icon === "close" ? "Hide controls" : label });
     });
   }
 
@@ -581,10 +575,11 @@ export class ReaderControls {
     // cannot displace it or change which comment the connector identifies.
     const ordered = selected ? [selected, ...visible.filter((m) => m !== selected)] : visible;
     const places = !!state.filter && !selected;
-    const pose = this.pins.draw(this.sheet, ordered, state.selected, places, (m) => this.change(() => open(m)));
+    const hasFilm = !preview && !!this.experience.activePlate?.walkin;
+    const pose = this.pins.draw(this.sheet, ordered, state.selected, places, hasFilm, (m) => this.change(() => open(m)));
     if (!preview) {
       (Object.keys(profiles) as Actor[]).forEach((actor, index) => {
-        friendButton(this.sheet, actor, index, marks.filter((m) => m.actor === actor).length, state.filter === actor, () =>
+        friendButton(this.sheet, actor, friendsRailX(index + 1, hasFilm), marks.filter((m) => m.actor === actor).length, state.filter === actor, () =>
           this.change(() => {
             this.replyPage = 0;
             this.pages.delete("spots");

@@ -6,9 +6,9 @@ Open the reader’s home page and choose **Enter**. The emulator starts with han
 
 | Time | What the presenter does | What to hold on screen |
 | --- | --- | --- |
-| 0:00–0:55 | Look around the candlelit setting, then down at Natásha’s first ball. Give the viewer time to read the sentence. Pinch the right leaf. Open **Reading rooms**, then **Back to reading**. | Let the ballroom brighten around the book. Hold on the collected room and its “Yours for any book” line. The collection pauses Pierre’s narration while it is open. |
+| 0:00–0:55 | Look down at Natásha’s first ball. Let the audience read the sentence and see the little hand printed below it. Point at the right leaf, let its edge lift, then pinch. Open **Reading rooms**, then **Back to reading**. | Let the ballroom brighten around the book. Hold on the collected room and its “Yours for any book” line. The collection pauses Pierre’s narration while it is open. |
 | 0:55–1:55 | Let Pierre’s opening line play. Pinch the Borodino illustration. Once inside, pinch empty paint or **•••**, then **Friends → Maya**. Like her comment at its painted detail. | Show the hand, portrait and comment together. If time permits, pinch Leo and one of his two portraits to show how a different reader noticed a different detail. |
-| 1:55–2:55 | Choose **Back to tools → Play world video**. Hold still through the ten-second continuation and its caption. When the painting settles, choose **Back to book** from the tools. | Let the still painting turn into motion in the same frame. Finish by looking up from the book at the ballroom the reader now owns. Leave five seconds to spare. |
+| 1:55–2:55 | With the comment open, pinch the **▶** just to the right of the portraits. Let the ten-second film finish. When the same comment reappears, choose **Back to tools → Back to book**. | Hold the framing as the painted smoke begins to move. Let the viewer see the world-model credit, then the liked comment back at its detail. Finish in the ballroom the reader now owns. |
 
 ## The set
 
@@ -23,5 +23,6 @@ The Borodino relief uses Atlas depth. The ten-second film uses LingBot World 2 o
 ## Before capture
 
 - Keep the emulator hand and its aim visible at the page turn and the portrait selection. Start the film from inside the painting so the viewer can see which gesture caused it.
+- Watch for two moments when someone tries the demo for the first time. Can they turn the leaf without a spoken prompt? Can they find the film from Maya’s comment and tell which detail they returned to? [Meta’s 20 hands design principles](references/meta-hands-principles.md)
 - Use the saved room in a second visit if the audience asks how the reward persists. From the book, **Menu → Reading rooms** lets the reader switch between the ballroom and plain lamplight.
 - On a physical Quest, rehearse the same route with `?stats=1` and verify the 60 fps floor during the unlock, painting lift and video. Return to the home page for the clean take. [Headset checks](headset-check.md)

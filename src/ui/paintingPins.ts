@@ -96,14 +96,14 @@ export class PaintingPins {
     this.leaders.push(line);
     this.root.add(line);
   }
-  draw(sheet: Sheet, marks: DemoMark[], selected: string, places: boolean, select: (mark: DemoMark) => void) {
+  draw(sheet: Sheet, marks: DemoMark[], selected: string, places: boolean, hasFilm: boolean, select: (mark: DemoMark) => void) {
     if (!this.scene) return;
     let card: ReturnType<typeof commentLayout> | undefined;
     const occupied: Vector3[] = [];
     for (const mark of marks) {
       const anchor = this.scene.anchor(mark.u, mark.v);
       const at = anchor.clone().lerp(eye, 0.025);
-      clearFriendsRail(at, places);
+      clearFriendsRail(at, places, hasFilm);
       const distance = at.distanceTo(eye);
       const direction = at.clone().sub(eye).normalize();
       if (mark.id === selected) {

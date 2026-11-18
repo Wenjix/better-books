@@ -39,8 +39,7 @@ export function wrap(text: string, width: number, measure: (word: string) => num
 /** All sheet bounds lie inside the circular cross-section of the forward cone.
  * Even the bottom row leaves a clear gap above the lowered book. */
 export const rows = [0.114, -0.035, -0.184, -0.333];
-const menuSize = 0.12;
-const menuX = -0.222;
+export const menuX = -0.222;
 export function rowWidth(y: number, height: number): number {
   return Math.min(
     0.8,
@@ -111,60 +110,6 @@ export class Sheet {
     choices.forEach((choice, i) => this.tile(choice, (width + gap) * (i - (choices.length - 1) / 2), y, width, height));
   }
 
-  /** Ink and hover caption share one fixed hit area. At the book the icon
-   * sits above the page edge so it cannot cover a line of the passage. */
-  menuLauncher(open: () => void, teach: boolean, aboveBook: boolean): void {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = Math.ceil(menuSize * PX);
-    const ctx = canvas.getContext("2d")!;
-    const paint = (pointed: boolean) => {
-      const caption = teach || pointed;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.save();
-      ctx.scale(canvas.width / 100, canvas.height / 100);
-      ctx.fillStyle = pointed ? "#293c46" : "rgba(28,32,33,0.72)";
-      ctx.strokeStyle = pointed ? "#ffe7af" : "#b7b1a4";
-      ctx.lineWidth = pointed ? 2.8 : 1.8;
-      ctx.beginPath();
-      ctx.roundRect(4, 4, 92, 92, 27);
-      ctx.fill();
-      ctx.stroke();
-      ctx.save();
-      ctx.translate(caption ? 19 : 8, caption ? -2 : 7);
-      ctx.scale(caption ? 0.63 : 0.84, caption ? 0.63 : 0.84);
-      ctx.lineWidth = 4;
-      ctx.lineJoin = ctx.lineCap = "round";
-      ctx.strokeStyle = "#fff2d7";
-      // The curled fingers and raised index read as a hand at the resting size.
-      ctx.stroke(
-        new Path2D(
-          [
-            "M39 80 L35 72 L22 54 Q18 48 23 45 Q27 42 31 47 L37 54",
-            "L37 27 Q37 21 42 21 Q47 21 47 27 L47 45",
-            "L47 41 Q47 36 52 36 Q57 36 57 42 L57 46",
-            "L57 44 Q57 39 62 39 Q67 39 67 45 L67 49",
-            "Q67 44 72 44 Q77 44 77 51 L77 59 Q77 68 71 76 L70 80 Z",
-          ].join(" "),
-        ),
-      );
-      ctx.strokeStyle = "#eac88b";
-      ctx.lineWidth = 3.4;
-      ctx.beginPath();
-      ctx.arc(42, 27, 12, Math.PI * 1.02, Math.PI * 1.98);
-      ctx.stroke();
-      ctx.restore();
-      if (caption) {
-        ctx.font = "500 " + (EM / menuSize) * 100 + "px system-ui";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#fff2d7";
-        ctx.fillText("Menu", 50, 72);
-      }
-      ctx.restore();
-    };
-    paint(false);
-    this.mount(action("Menu", open), canvas, menuX, aboveBook ? 0.014 : rows[3], menuSize, menuSize, paint);
-  }
 
   place(choice: Choice, x: number, y: number, width: number): void {
     const height = 0.106;

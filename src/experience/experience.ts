@@ -206,16 +206,18 @@ export class Experience {
   }
   private fulfilNavigation(): void {
     if (!this.watched || !this.queued || this.machine.isTransitioning || this.machine.state === "between") return;
+    this.controls.state.menu = null;
     if (this.machine.state === "walkin") {
       if (this.queued === "painting") this.queued = null;
-      this.controls.state.clearTask();
       this.stepBack();
       return;
     }
     const to = this.queued;
     this.queued = null;
+    // A return during the film's closing dissolve can settle here too.
+    if (to === "painting") return;
     this.controls.state.clearTask();
-    if (to === "book" && (this.machine.state === "plate" || this.machine.state === "inside")) this.closePlate();
+    if (this.machine.state === "plate" || this.machine.state === "inside") this.closePlate();
   }
 
   /** The plate that is loaded, if any. */

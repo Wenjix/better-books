@@ -1,6 +1,26 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from "three";
 import { SEAT } from "../config.js";
 
+/** A side view of the pinching fingers, shared by the printed cue and animated help. */
+export function tracePinch(c: CanvasRenderingContext2D, pinch: number): void {
+  c.beginPath();
+  c.moveTo(26, 153);
+  c.lineTo(37, 122);
+  c.bezierCurveTo(46, 101, 47, 82, 58, 79);
+  c.bezierCurveTo(64, 72, 69, 74, 72, 78);
+  c.bezierCurveTo(78, 69, 85, 72, 86, 76);
+  c.bezierCurveTo(92, 60, 98, 49, 110, 50);
+  c.bezierCurveTo(121, 52, 128, 65, 120, 73);
+  c.bezierCurveTo(115, 77, 109, 72, 107, 66);
+  c.lineTo(96, 94);
+  const y = 110 - 34 * pinch;
+  c.bezierCurveTo(100, 111, 111, y + 8, 116, y);
+  c.bezierCurveTo(126, y - 11, 137, y - 5, 132, y + 7);
+  c.bezierCurveTo(126, 132, 102, 140, 83, 153);
+  c.lineTo(69, 173);
+  c.closePath();
+}
+
 /** A local side view of the two pinching fingers. The ray stays put as
  * the thumb meets the index finger and opens again. No gesture classifier. */
 export class HandLesson {
@@ -19,16 +39,16 @@ export class HandLesson {
       new MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }),
     );
     this.mesh.pointerEvents = "none";
+    this.mesh.position.set(0, SEAT.eyeHeight - 0.17, -1.4);
     this.mesh.renderOrder = 51;
     this.mesh.visible = false;
   }
-  update(visible: boolean, dt: number, help: boolean): void {
+  update(visible: boolean, dt: number): void {
     this.mesh.visible = visible;
     if (!visible) {
       this.elapsed = 0;
       return;
     }
-    this.mesh.position.set(help ? 0 : 0.28, SEAT.eyeHeight + (help ? -0.17 : 0.17), -1.4);
     this.elapsed += dt;
     const frame = Math.floor(this.elapsed * 14) % 42;
     if (frame === this.frame) return;
@@ -45,23 +65,7 @@ export class HandLesson {
     c.beginPath();
     c.arc(171, 23, 9, 0, Math.PI * 2);
     c.stroke();
-    // Folded fingers, palm, then the stationary index and moving thumb.
-    c.beginPath();
-    c.moveTo(26, 153);
-    c.lineTo(37, 122);
-    c.bezierCurveTo(46, 101, 47, 82, 58, 79);
-    c.bezierCurveTo(64, 72, 69, 74, 72, 78);
-    c.bezierCurveTo(78, 69, 85, 72, 86, 76);
-    c.bezierCurveTo(92, 60, 98, 49, 110, 50);
-    c.bezierCurveTo(121, 52, 128, 65, 120, 73);
-    c.bezierCurveTo(115, 77, 109, 72, 107, 66);
-    c.lineTo(96, 94);
-    const y = 110 - 34 * pinch;
-    c.bezierCurveTo(100, 111, 111, y + 8, 116, y);
-    c.bezierCurveTo(126, y - 11, 137, y - 5, 132, y + 7);
-    c.bezierCurveTo(126, 132, 102, 140, 83, 153);
-    c.lineTo(69, 173);
-    c.closePath();
+    tracePinch(c, pinch);
     c.fillStyle = "#e8bd99";
     c.fill();
     c.strokeStyle = "#423c40";

@@ -1,4 +1,4 @@
-# The Borodino Plate
+# Genii Ex Libris
 
 An illustrated edition of *War and Peace* for a seated reader on Meta Quest. Reading unlocks a room you can keep. Inside the Borodino painting, you can discover a friend’s comment and watch a world model continue the scene. The WebXR reader also works with a desktop mouse.
 
@@ -12,9 +12,9 @@ Choose **Enter** on the home page. Pinch the right page of Natásha’s first ba
 4. On the mark you just shared, choose **Preview as Maya**. Like it, choose a reply and post it. **Return to You** shows Maya’s words at the same spot.
 5. Choose **Back to book** on Maya’s reply, then **Menu → Finish**. On the landing page, **Start again** restarts the book. **Reset demo activity** lets the presenter restore the fictional examples between audiences.
 
-To show the generated world from inside the Borodino painting, pinch empty paint or **•••**, then pinch **▶ Play world video**. If Friends is open, choose **Back to tools** first. The ten-second clip plays on the painting and returns to the same view. Pinch **← Return to painting** to end it early.
+To see Borodino move, pinch **▶ Play world video**. From the bare painting, pinch empty paint or **•••** to reveal it. With Friends open, the same triangle sits just to the right of the four portraits. The ten-second film plays across the painting. Let it finish or pinch **← Return to painting** to pick up the same comment or reply draft.
 
-Activity and reading progress stay on this device. [Portrait comment design](docs/portrait-comments.md) · [Headset check](docs/headset-check.md)
+Activity and reading progress stay on this device. [Portrait comment design](docs/portrait-comments.md) · [Meta’s hands design principles](docs/references/meta-hands-principles.md) · [Headset check](docs/headset-check.md)
 
 ## Run it
 
@@ -305,7 +305,7 @@ Notes, marks, the ribbon, the sealed count and the positions the guns sound from
 
 The **×** hides the painting controls and keeps the current task, draft, selected detail and media hold. A fresh pinch on empty paint or the small **•••** restores them. The restored panel accepts its next action after release. Menu, notes, mark drafts and conversations share the controls in `src/ui/readerControls.ts`.
 
-The painting toolbar shows **▶ Play world video** for a painting with a film. It identifies a loading clip and offers a retry if the load fails. A caption credits the world model as its first frame dissolves over the relief. **Menu** pauses playback. **Return to painting** and the end of the film both restore the relief, scale and ground.
+The painting tools and the reader’s Friends rail show **▶ Play world video** whenever the painting has a film. Both show its loading state and offer a retry if loading fails. A caption credits the world model as the first frame dissolves over the relief. **Menu** pauses playback. Returning restores the painting at its original scale and the conversation that was open.
 
 **No hard edge.** The open canvas fades into the dark over `edgeFeatherDeg` (5°) at its sides and top. At its foot it dissolves instead into a dim ground that carries the colours of the picture's foot on towards the seat and falls away to nothing (`src/relief/ground.ts`), so the wrapped canvas no longer ends in a black arc. The ground is one small unlit mesh with a colour at each vertex: no texture, no blending, nothing a pointer can hit. Its colours are read once from the foot of the picture and smoothed; the relief's shader blends its foot into the same colours, so the two are one colour where they meet. `groundGlow` (0.4) is how bright the ground is against the paint; 0 takes it away, and the foot then fades into the dark like the other edges. If the picture's colours cannot be read there is no ground.
 

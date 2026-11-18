@@ -16,7 +16,7 @@ The painting opens in **Explore** with a small three-dot control below the sight
 
 **Point at a visible target → see it highlighted → pinch thumb and index finger → release before the next action.**
 
-Use the platform’s forward hand ray and ordinary selection pinch. Do not require the reader to aim an index fingertip like a laser. Teach the ray/cursor through a local animated hand example and a real first page-turn target. Onboarding copy: “Point at the glowing page. Pinch thumb and finger. Release to choose again. Either hand.”
+Use the platform’s forward hand ray and ordinary selection pinch. The right leaf carries a printed example of thumb and finger meeting and the words “Pinch to turn the page”. The edge lifts as either hand points at the leaf. Turning it completes the lesson. [Meta’s hands design principles](references/meta-hands-principles.md)
 
 | Requirement | Contract |
 | --- | --- |
@@ -36,7 +36,7 @@ The choice to keep this short seated experience to one interaction is deliberate
 | Moment | What the reader sees and does | Required result |
 | --- | --- | --- |
 | Browser entry | Open the shared demo link/bookmark with system hands; select **Enter** or **Continue** and handle browser prompts. | XR starts without a controller prompt being part of the intended path. A denied/unavailable session returns to an actionable browser message and Retry. |
-| First use | A short hand example beside the real page-turn target. One usable hand is enough. | Opening narration waits for readiness. A successful page turn completes the lesson; no timer or second practice gesture is required. |
+| First use | A pinch illustration sits in the foot margin of the right leaf. Point anywhere on that page to see its folded corner lift. | A pinch with either hand turns the page and starts the next passage. |
 | Returning reader | Seat is aligned; **Continue reading** appears forward. | The saved scene waits until a fresh pinch. Re-entering while pinched cannot advance it. |
 | Open painting | Pinch the illustration or the visible **Open painting** button above it. | Existing lift/open sequence; stationary camera and no walking instruction. A menu/exit path remains available through transitions. |
 | Explore | Pinch bare paint or the low **•••**. | The toolbar opens with Friends, Leave a mark, Play world video, Back to book and Hide. The centre slot shows the video’s loading or retry state when needed. |
@@ -46,10 +46,10 @@ The choice to keep this short seated experience to one interaction is deliberate
 | Reply | Pinch **Reply**, choose a sentence, review and **Post reply**. Existing replies open from their count. | The card identifies the recipient. Editing a posted reply updates that persona’s existing response at this spot. |
 | Leave a mark | Pinch **Leave a mark**, point at the painting and pinch a spot. Choose a mark phrase, review, then **Share with demo friends**. | Placement is armed explicitly. The pin stays at the chosen detail while choosing. Cancel creates nothing. Final Share creates exactly one mark. |
 | Hide / restore | Pinch **×** or unmarked paint while browsing. Pinch **•••** or empty paint to restore. | Either hand restores the exact comment, filter or draft. |
-| Play the world video | Pinch **▶ Play world video** in the painting toolbar. From Friends, choose **Back to tools** first. | The video plays across the painting with a world-model caption. **Return to painting** and the end of the clip both restore the same plate. |
+| Play the world video | Pinch **▶ Play world video** in the painting toolbar or beside the four friends on the reader’s rail. | The film fills the painting and credits the world model. Both an early return and the end of the film restore the same view, friend, comment and in-progress reply. |
 | Return / finish | Choose **Back to book** on Maya’s reply or the open-book icon in the tools. At the book, choose **Menu → Finish**. | Return preserves marks. Finish saves progress and returns to the browser. **Keep reading** dismisses the confirmation. |
 
-The book menu offers **Centre view**, **Finish** and **Resume**. During the lift it also offers **Back to book**. The print highlights on hover and **Open painting** appears when it is ready. The stationary hand icon at the book has a 120 mm target. Painting tools have 106 mm targets at 1.4 m.
+The book’s small **•••** opens **Centre view**, **Finish** and **Resume**. During the lift it also offers **Back to book**. The print highlights on hover and **Open painting** appears when it is ready. The three-dot control has a 120 mm target at 1.4 m. The other painting tools have 106 mm targets.
 
 **Back to tools** puts away Friends and parks an unfinished reply with its comment. **Close** on a comment dismisses the card and keeps the current filter. Pointing at the open-book icon reveals **Back to book**.
 

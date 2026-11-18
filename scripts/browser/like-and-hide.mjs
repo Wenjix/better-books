@@ -32,6 +32,8 @@ async function visit(page, side) {
   // Exercise the ordinary first visit and a bookmark from before the two entries were unified.
   await page.goto(side === "left" ? origin + "/" : origin + "/?social=demo");
   await page.waitForFunction(() => window.__plate?.experience.demo);
+  assert.equal(await page.title(), "Genii Ex Libris");
+  assert(await page.getByRole("heading", { level: 1, name: "Genii Ex Libris" }).isVisible());
   assert.equal(await page.locator("#demo-entry").count(), 0);
   assert.equal(await page.locator("#demo-reset").isVisible(), false);
   assert.equal(await page.evaluate(() => window.IWER_DEVICE.primaryInputMode), "hand", "fresh emulator input mode");
@@ -157,6 +159,9 @@ async function visit(page, side) {
     await aim(centre(e.book.turnTarget.object));
     const target = window.__plate.world.input.multiPointers[window.__route.side].ray.pointer.getIntersection()?.object;
     if (target !== e.book.turnTarget.object) throw Error("Book turn obstructed by " + target?.name);
+    if (e.controls.lesson.mesh.visible || e.controls.sheet.root.children.some(o => o.name.includes("Pinch the page")))
+      throw Error("The opening gesture should be taught on the leaf");
+    if (!e.book.hovered || e.book.lift <= 0) throw Error("The leaf did not lift under the pointing hand");
   });
   // Use the same on-screen control as a reader with this one emulated hand.
   assert.equal(await page.evaluate(() => window.__route.e.room.library.state), "locked");
@@ -190,7 +195,7 @@ async function visit(page, side) {
     const atRest = icon.material.map.image.toDataURL();
     await aim(centre(icon));
     const pointed = icon.material.map.image.toDataURL();
-    const { width, height } = icon.geometry.parameters;
+    const diameter = icon.geometry.parameters.radius * 2;
     const hand = d.hands[side];
     hand.updatePinchValue(1);
     await wait(200);
@@ -198,9 +203,9 @@ async function visit(page, side) {
     const menu = e.controls.state.menu;
     hand.updatePinchValue(0);
     await wait(180);
-    return { hover: atRest !== pointed, width, height, menu };
+    return { hover: atRest !== pointed, diameter, menu };
   });
-  assert(summon.hover && summon.width === summon.height && summon.width >= 0.1 && summon.width <= 0.13);
+  assert(summon.hover && summon.diameter >= 0.12 && summon.diameter <= 0.13);
   assert.equal(summon.menu, "session");
   assert.deepEqual((await labels()).sort(), ["Centre view", "Finish", "Reading rooms", "Resume"]);
   await select("Resume");
@@ -219,9 +224,10 @@ async function visit(page, side) {
   await select("Friends");
   await select("Maya Chen");
   await select("Like 2");
-  await select("Back to tools");
+  const commentBeforeFilm = (await state()).selected;
   await select("Play world video");
   await machine("walkin");
+  assert.deepEqual((await labels()).sort(), ["Menu", "Return to painting"]);
   await page.waitForFunction(() => {
     const e = window.__route.e;
     return e.clip.time > 0.3 && e.relief.clipShare === 1 && e.plaque.captionShown;
@@ -233,11 +239,15 @@ async function visit(page, side) {
     const e = window.__route.e;
     return e.relief.clipShare === 0 && e.relief.growth === 1 && e.relief.smooth === 0 && !e.plaque.root.visible;
   }));
+  const afterFilm = await state();
+  assert.deepEqual([afterFilm.task, afterFilm.filter, afterFilm.selected], ["thought", "maya", commentBeforeFilm]);
+  assert((await labels()).includes("Liked 3"));
+  await select("Back to tools");
   await pinchPaint();
   assert.deepEqual(await labels(), ["Painting tools"]);
   await select("Painting tools");
   await select("Friends");
-  assert.deepEqual((await labels()).sort(), ["Back to tools", "Hide overlays", "Leo Martin", "Maya Chen", "Nia Brooks", "You"]);
+  assert.deepEqual((await labels()).sort(), ["Back to tools", "Hide overlays", "Leo Martin", "Maya Chen", "Nia Brooks", "Play world video", "You"]);
   await select("You");
   await select("Leave a mark");
   await select("Cancel");
@@ -270,6 +280,15 @@ async function visit(page, side) {
   assert.equal((await state()).selected, "leo-ridge");
   await select("Reply");
   await select("I read it differently.");
+  if (side === "left") {
+    await select("Play world video");
+    await machine("walkin");
+    await select("Menu");
+    await select("Return to painting");
+    await machine("inside");
+    const draft = await state();
+    assert.deepEqual([draft.task, draft.selected, draft.reply], ["reply", "leo-ridge", 1]);
+  }
   await select("Hide overlays");
   assert.deepEqual(await labels(), ["Show overlays"]);
   assert.deepEqual(await livePins(), []);

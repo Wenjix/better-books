@@ -6,6 +6,8 @@ The painting opens with a small three-dot control below the reader’s sightline
 
 With Friends open, a portrait on the painting shows who spoke and which detail they meant. Pinch it to read the comment there. The same person on the lower rail filters the painting to their places, including marks that lie outside the forward view.
 
+In the WebXR reader, the play triangle beside the four portraits belongs to the painting. Pinch it while reading or drafting a reply. The rail clears for the film and returns to the same friend and detail when playback ends, including an early return.
+
 ![Maya’s comment beside her portrait in the running reader, with all four people still available below.](../output/portrait-comment.jpg)
 
 ## A visit with one hand
@@ -24,7 +26,7 @@ With Friends open, a portrait on the painting shows who spoke and which detail t
 
 The headset gesture throughout is an ordinary hand-ray selection. A fresh press selects the highlighted target, and release rearms the next selection. Desktop uses a click or tap on the same target.
 
-The tool discs are about 68 mm across at 1.40 m. Each has a 106 mm circular selection area. The resting three dots occupy about 47 mm inside the same target. Pinching blank paint also works without aiming for that small affordance. During placement the same pinch records the chosen spot. [Meta’s hand UI guidance](https://developers.meta.com/vr/design/hands-ui-best-practices/)
+The tool discs are about 68 mm across at 1.40 m, each with a 106 mm circular selection area. The resting three-dot control occupies about 47 mm within a 120 mm target. A pinch on blank paint also opens the tools. During placement the same pinch records the chosen spot. [Meta’s hand UI guidance](https://developers.meta.com/vr/design/hands-ui-best-practices/)
 
 ## Spatial design
 

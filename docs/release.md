@@ -40,7 +40,7 @@ When production shows the commit you mean to be judged on:
 
 ```bash
 git checkout master && git pull
-git tag -a submission -m "The Borodino Plate, as submitted"
+git tag -a submission -m "Genii Ex Libris, as submitted"
 git push origin submission
 git rev-parse submission     # record this in the submission form
 ```

@@ -3,6 +3,7 @@ import type { BookContent, PlateMeta } from "../content/content.js";
 import { INKS, drawEmblem } from "../marks/glyphs.js";
 import type { Bookplate } from "../marks/storage.js";
 import type { MarginRow } from "./margin.js";
+import { tracePinch } from "../ui/handLesson.js";
 import { fontSpec } from "./fonts.js";
 import { type Line, breakLines, wordOffsets } from "./layout.js";
 
@@ -135,6 +136,33 @@ function ornament(s: Sheet, yEm: number): void {
   ctx.fill();
 }
 
+/** A printer's hand in the foot margin demonstrates the same pinch used throughout the reader. */
+function turnCue(s: Sheet, words: string): void {
+  const { ctx, em } = s;
+  const y = PAGE_HEIGHT_EM - 2.7, icon = 1.55 * em, gap = 0.55 * em;
+  ctx.font = fontSpec(em);
+  const width = icon + gap + ctx.measureText(words).width;
+  if (width > s.measure) {
+    centred(s, words, y);
+    return;
+  }
+  const left = s.columnX + (s.measure - width) / 2;
+  ctx.save();
+  ctx.translate(left, (y - 0.35) * em);
+  ctx.scale(icon / 126, icon / 126);
+  ctx.translate(-24, -110);
+  tracePinch(ctx, 1);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = INK;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(words, left + icon + gap, y * em);
+}
+
 /** Right-hand page of the opening spread: the title, and the hint that teaches the pinch. */
 export function drawTitlePage(content: BookContent): HTMLCanvasElement {
   const s = sheet("left");
@@ -146,16 +174,33 @@ export function drawTitlePage(content: BookContent): HTMLCanvasElement {
     s.ctx.font = fontSpec(s.em * 1.2);
     const lines = breakLines([passage.text], s.measure, (word) => s.ctx.measureText(word).width);
     lines.forEach((line, i) => centred(s, line.words.join(" "), 13 + i * 1.7, { size: 1.2 }));
-    centred(s, passage.setting, PAGE_HEIGHT_EM - 3, { italic: true, color: SEAL });
-    return s.canvas;
+    centred(s, passage.setting, PAGE_HEIGHT_EM - 5.8, { italic: true, color: SEAL });
+  } else {
+    centred(s, content.title.toUpperCase(), 6.4, { size: 1.9, tracking: 0.1 });
+    centred(s, content.author.toUpperCase(), 8.7, { size: 1.1, tracking: 0.16, color: INK_SOFT });
+    ornament(s, 10.9);
+    centred(s, content.part, 13.6, { size: 1.3, italic: true });
+    centred(s, content.chapter, 15.5, { size: 1.05 });
+    centred(s, content.translator, PAGE_HEIGHT_EM - 6.2, { italic: true, color: INK_SOFT });
   }
-  centred(s, content.title.toUpperCase(), 6.4, { size: 1.9, tracking: 0.1 });
-  centred(s, content.author.toUpperCase(), 8.7, { size: 1.1, tracking: 0.16, color: INK_SOFT });
-  ornament(s, 10.9);
-  centred(s, content.part, 13.6, { size: 1.3, italic: true });
-  centred(s, content.chapter, 15.5, { size: 1.05 });
-  centred(s, content.translator, PAGE_HEIGHT_EM - 6.2, { italic: true, color: INK_SOFT });
-  centred(s, content.turnHint, PAGE_HEIGHT_EM - 2.7, { italic: true });
+  turnCue(s, content.turnHint);
+
+  // The crease travels with the actual leaf as it lifts under either hand.
+  const { ctx, canvas, em } = s;
+  const fold = em * 1.85, x = canvas.width, y = canvas.height;
+  const paper = ctx.createLinearGradient(x - fold, y - fold, x, y);
+  paper.addColorStop(0, "#f8eed7");
+  paper.addColorStop(1, "#b49c78");
+  ctx.fillStyle = paper;
+  ctx.strokeStyle = "#907854";
+  ctx.lineWidth = em * 0.055;
+  ctx.beginPath();
+  ctx.moveTo(x - fold, y);
+  ctx.quadraticCurveTo(x - fold * 0.42, y - fold * 0.42, x, y - fold);
+  ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
   return s.canvas;
 }
 

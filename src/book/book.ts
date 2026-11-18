@@ -153,8 +153,8 @@ export class Book {
     this.buildLeaf(this.paper(title, { side: FrontSide }));
 
     // The glowing corner.
-    this.cornerGlow = createGlow(0.11, 0.11, 0.6, true);
-    const corner = pagePoint("right", m.width - 0.034, -m.height / 2 + 0.034);
+    this.cornerGlow = createGlow(3.4 * m.em, 3.4 * m.em, 0.22, true);
+    const corner = pagePoint("right", m.width - m.em, -m.height / 2 + m.em);
     this.cornerGlow.position.set(corner.x, corner.y, corner.z + 0.006);
     this.cornerGlow.rotation.y = -MathUtils.degToRad(BOOK.openingDeg);
     this.root.add(this.cornerGlow);
@@ -369,8 +369,7 @@ export class Book {
 
     if (this.cornerGlow.visible) {
       const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.2);
-      this.cornerGlow.material.opacity = this.hovered ? 0.95 : 0.4 + 0.35 * pulse;
-      this.cornerGlow.scale.setScalar(this.hovered ? 1.25 : 1 + 0.08 * pulse);
+      this.cornerGlow.material.opacity = this.hovered ? 0.5 : 0.16 + 0.12 * pulse;
     }
 
     if (this.closeGlow.visible) {

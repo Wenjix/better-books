@@ -6,20 +6,26 @@ import { action, DISTANCE, Sheet, surfaceCanvas } from "./sheet.js";
 import { circle, friendsY, placesY, toolPitch, toolSize } from "./paintingTools.js";
 
 export const portraitSize = 0.113;
-const railHalfWidth = 2.5 * toolPitch + toolSize / 2;
+/** Raise the ends of the longer rail so the same pitch and full targets
+ * fit the 20° seated cone with a degree of air between adjacent discs. */
+export const friendsEdgeY = friendsY + 0.065;
+export function friendsRailX(slot: number, hasFilm: boolean): number {
+  return (slot - (hasFilm ? 3 : 2.5)) * toolPitch;
+}
 
 /** A face that would land behind the friends rail rests just above it.
  * Put this displaced face at overlay depth so a low hand can also point at it. */
-export function clearFriendsRail(at: Vector3, places: boolean): void {
+export function clearFriendsRail(at: Vector3, places: boolean, hasFilm: boolean): void {
   const scale = DISTANCE / -at.z;
   const x = at.x * scale, y = (at.y - SEAT.eyeHeight) * scale;
   const clearance = portraitSize / 2 + 0.02;
-  const top = (places ? placesY : friendsY) + toolSize / 2;
+  const railTop = hasFilm && Math.abs(x) > 2 * toolPitch ? friendsEdgeY : friendsY;
+  const top = (places ? placesY : railTop) + toolSize / 2;
   const bottom = friendsY - toolSize / 2 - clearance;
   // A low hand aiming at distant paint crosses the rail in a different place
   // from the eye ray. Bring that face forward along its sightline first.
   const depthToRail = Math.max(0, 1 - (DISTANCE - 0.12) / Math.max(0.01, -at.z - 0.12));
-  const halfWidth = railHalfWidth + clearance;
+  const halfWidth = Math.abs(friendsRailX(0, hasFilm)) + toolSize / 2 + clearance;
   if (Math.abs(x) > halfWidth + 0.30 * depthToRail ||
       y > top + clearance + 0.38 * depthToRail || y < bottom) return;
   const depth = Math.min(-at.z, CARD.depth);
@@ -47,9 +53,8 @@ export function paintingPortrait(sheet: Sheet, parent: Group, actor: Actor, sele
   return sheet.mount(action(profile.name, select), canvas, 0, 0, portraitSize, portraitSize, paint, parent, true);
 }
 
-export function friendButton(sheet: Sheet, actor: Actor, index: number, count: number, selected: boolean, select: () => void): void {
+export function friendButton(sheet: Sheet, actor: Actor, x: number, count: number, selected: boolean, select: () => void): void {
   const profile = profiles[actor];
-  const x = (index - 1.5) * toolPitch;
   const canvas = surfaceCanvas(toolSize, toolSize);
   const ctx = canvas.getContext("2d")!;
   const mid = canvas.width / 2;

@@ -41,20 +41,25 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, atlas: HTMLImageElement
   ctx.fillText(fallbacks[index], x, y, size);
 }
 
-export function paintingTool(sheet: Sheet, glyph: ToolIcon, label: string, run: (() => void) | undefined, x: number, y: number, hint = label): void {
-  const canvas = surfaceCanvas(toolSize, toolSize);
+export function paintingTool(
+  sheet: Sheet, glyph: ToolIcon, label: string, run: (() => void) | undefined, x: number, y: number,
+  legend: { text?: string; below?: boolean } = {},
+): void {
+  const quiet = glyph === "tools";
+  const targetSize = quiet ? 0.12 : toolSize;
+  const canvas = surfaceCanvas(targetSize, targetSize);
   const ctx = canvas.getContext("2d")!;
   const size = canvas.width, middle = size / 2;
-  const legend = sheet.legend(hint, x, y + 0.084);
+  const inkSize = size * (toolSize / targetSize);
+  const caption = sheet.legend(legend.text ?? label, x, y + (legend.below ? -0.092 : 0.084));
   const paint = (hot: boolean) => {
     ctx.clearRect(0, 0, size, size);
-    const quiet = glyph === "tools";
-    const radius = size * (quiet && !hot ? 0.224 : hot ? 0.38 : 0.32);
+    const radius = inkSize * (quiet && !hot ? 0.224 : hot ? 0.38 : 0.32);
     circle(ctx, middle, middle + 2, radius + 2, "rgba(27,29,23,0.47)");
     circle(ctx, middle, middle, radius, !run ? "#aaa695" : hot ? "#ffe2a0" : quiet ? "#e4ddc9" : "#f0e9d8");
     drawGlyph(ctx, sheet.glyphs, glyph, middle, middle, radius * 1.47);
-    legend.visible = hot || !run;
+    caption.visible = hot || !run;
   };
   paint(false);
-  sheet.mount({ label, run }, canvas, x, y, toolSize, toolSize, paint, sheet.root, true);
+  sheet.mount({ label, run }, canvas, x, y, targetSize, targetSize, paint, sheet.root, true);
 }
