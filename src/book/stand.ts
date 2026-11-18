@@ -2,14 +2,18 @@ import {
   AdditiveBlending,
   BoxGeometry,
   CanvasTexture,
-  CylinderGeometry,
+  Color,
+  Float32BufferAttribute,
+  LatheGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
   SRGBColorSpace,
+  Vector2,
   Vector3,
 } from "three";
+import { bookQuaternion } from "./geometry.js";
 
 /**
  * The dark room's furniture: a reading stand and the lamp fixed to its top.
@@ -101,13 +105,35 @@ export class LampLit {
   }
 }
 
-/** The lamp sits this far above the top of the page and this far out from it, metres. */
-const LAMP_RISE = 0.07;
-const LAMP_FORWARD = 0.085;
-
-/** The highest thing on the stand, in book space: the top of the lamp and the bright part of its glow. */
+/** Upper clearance above the two tapers, used to place the return ribbon. */
 export function standTop(height: number): Vector3 {
-  return new Vector3(0, height / 2 + LAMP_RISE + 0.03, LAMP_FORWARD);
+  return new Vector3(0, height / 2 + 0.10, 0.085);
+}
+
+/** Spin the brass foot, drip cup, wax and flame from one small profile.
+ * The baked side-light gives the curved metal a highlight without a shadow pass. */
+function candleGeometry(): LatheGeometry {
+  const brass = "#b49252", wax = "#fff0d3", flame = "#ffce78";
+  const profile: [radius: number, height: number, colour: string][] = [
+    [0, 0, brass], [0.019, 0, brass], [0.019, 0.003, brass], [0.010, 0.006, brass],
+    [0.005, 0.009, brass], [0.004, 0.023, brass], [0.014, 0.027, brass], [0.017, 0.031, brass],
+    [0.009, 0.032, brass], [0.007, 0.038, brass], [0.006, 0.038, wax],
+    [0.005, 0.074, wax], [0.001, 0.075, "#59442c"], [0.003, 0.078, flame],
+    [0.002, 0.083, "#ffebaf"], [0, 0.089, "#fff8d8"],
+  ];
+  const segments = 20;
+  const geometry = new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), segments);
+  const colours: number[] = [];
+  const colour = new Color();
+  for (let i = 0; i <= segments; i++) {
+    const light = 0.54 + 0.46 * Math.cos(i * 2 * Math.PI / segments - 0.5) ** 4;
+    for (const [, y, ink] of profile) {
+      colour.set(ink).multiplyScalar(y >= 0.075 ? 1 : light);
+      colours.push(colour.r, colour.g, colour.b);
+    }
+  }
+  geometry.setAttribute("color", new Float32BufferAttribute(colours, 3));
+  return geometry;
 }
 
 /**
@@ -144,41 +170,19 @@ export function createStand(spread: number, height: number, lit: LampLit): Group
   post.position.set(0, -height / 2 - 0.45, -0.045);
   stand.add(post);
 
-  // The lamp: a shaded bar across the top of the stand, open towards the pages.
-  const lamp = new Group();
-  lamp.name = "lamp";
-  lamp.position.set(0, height / 2 + LAMP_RISE, LAMP_FORWARD);
-
-  const barLength = Math.min(0.42, spread * 0.7);
-  const shade = new Mesh(
-    new CylinderGeometry(0.016, 0.016, barLength, 20, 1, false),
-    lit.add(new MeshBasicMaterial({ color: 0x241a0e })),
-  );
-  shade.rotation.z = Math.PI / 2;
-  lamp.add(shade);
-
-  const strip = new Mesh(
-    new PlaneGeometry(barLength * 0.94, 0.014),
-    lit.add(new MeshBasicMaterial({ color: 0xffdfae })),
-  );
-  strip.position.set(0, -0.0165, 0);
-  strip.rotation.x = Math.PI / 2;
-  lamp.add(strip);
-
-  const glow = createGlow(barLength * 1.5, 0.16, 0.5);
-  lit.add(glow.material, true);
-  glow.position.set(0, -0.03, 0.004);
-  lamp.add(glow);
-
+  const candles = candleGeometry();
+  const candleMaterial = lit.add(new MeshBasicMaterial({ vertexColors: true }));
+  const halo = createGlow(0.052, 0.066, 0.28);
+  lit.add(halo.material, true);
   for (const side of [-1, 1]) {
-    const arm = new Mesh(
-      new BoxGeometry(0.008, 0.008, 0.1),
-      lit.add(new MeshBasicMaterial({ color: 0x1c140b })),
-    );
-    arm.position.set(side * barLength * 0.42, height / 2 + 0.065, 0.036);
-    stand.add(arm);
+    const candle = new Mesh(candles, candleMaterial);
+    candle.position.set(side * spread * 0.45, height / 2 + 0.006, -0.008);
+    candle.quaternion.copy(bookQuaternion()).invert();
+    const glow = halo.clone();
+    glow.position.y = 0.08;
+    candle.add(glow);
+    stand.add(candle);
   }
-  stand.add(lamp);
 
   return stand;
 }

@@ -14,7 +14,7 @@ export type Task =
   | "note"
   | "read"
   | "limit";
-export type Menu = "more" | "session" | "help" | "centre" | "finish" | "discard";
+export type Menu = "more" | "session" | "rooms" | "help" | "centre" | "finish" | "discard";
 
 /** A menu covers the current task. Hide changes neither layer. */
 export class OverlayState {

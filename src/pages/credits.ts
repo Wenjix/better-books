@@ -16,6 +16,7 @@ interface Book {
   translator?: string;
   textCredit?: string;
   plate?: string;
+  roomPassage?: { chapter: string; source: string };
 }
 
 interface PlateMeta {
@@ -57,6 +58,15 @@ async function build(): Promise<HTMLElement[]> {
   out.push(element("p", [book.author, book.title].filter(Boolean).join(", ") + "."));
   if (book.translator) out.push(element("p", `${book.translator}.`));
   if (book.textCredit) out.push(element("p", book.textCredit));
+  if (book.roomPassage) {
+    const p = element("p", "The opening passage comes from ");
+    const link = document.createElement("a");
+    link.href = book.roomPassage.source;
+    link.textContent = book.roomPassage.chapter;
+    p.append(link, ".");
+    out.push(p, element("h2", "The reading room"), element("p",
+      "The English Quay ballroom is an imagined setting for Natásha’s first ball in Petersburg. The panorama and the two room studies were made with OpenAI image generation."));
+  }
 
   // The paintings a reader can reach: the book's plate, then wherever its ribbons lead.
   const plates: { id: string; meta: PlateMeta; notes: Note[] }[] = [];

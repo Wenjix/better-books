@@ -8,6 +8,7 @@ export async function recovery(page, origin = "https://localhost:8081") {
     origin + "/?social=demo&mode=desktop&state=page&walkin=1&liftSeconds=4&openSeconds=.4&holdSeconds=.4&closeSeconds=.3&fadeSeconds=.2&returnSeconds=.3",
   );
   await page.waitForFunction(() => window.__plate?.experience.relief);
+  assert.equal(await page.evaluate(() => window.__plate.experience.room.library.state), "locked", "debug jump awarded a room");
   await page.click("#enter");
   async function pick(label, targetPage = page) {
     const point = await targetPage.evaluate((label) => {
@@ -55,6 +56,8 @@ export async function recovery(page, origin = "https://localhost:8081") {
   await page.waitForFunction(
     () => window.__plate.experience.machine.state === "page" && window.__plate.experience.relief,
   );
+  assert(await page.evaluate(() => window.__plate.experience.room.library.state === "in-use" && !window.__plate.experience.roomJustEarned),
+    "returning readers should receive their earned room without replaying the award");
   // Start again returns to the real title spread and keeps committed social activity in memory.
   await page.evaluate(() => window.__plate.experience.finish());
   const kept = await page.evaluate(() => {
@@ -67,6 +70,7 @@ export async function recovery(page, origin = "https://localhost:8081") {
     return { state: e.machine.state, saved: e.progress(), mark: e.demo.own("hess")[0]?.id };
   });
   assert.deepEqual(reset, { state: "book", saved: null, mark: kept });
+  assert.equal(await page.evaluate(() => window.__plate.experience.room.library.state), "in-use");
   const clipURL = origin + "/?mode=desktop&state=inside&walkin=1";
   await page.goto(clipURL);
   await page.waitForFunction(() => window.__plate?.experience.clipAvailable);
@@ -202,6 +206,26 @@ export async function recovery(page, origin = "https://localhost:8081") {
     await page.mouse.click(...await bareSpot(), { delay: 90 });
     await page.waitForFunction(hidden => window.__plate.experience.controls.state.hidden === hidden, hidden);
   }
+  // Load another title with no room milestone. Its opening spread still has
+  // access to the reader's collection. A broken panorama can be retried there.
+  await page.route("**/content/book.json", async (route) => {
+    const book = await (await route.fetch()).json();
+    delete book.roomPassage;
+    await route.fulfill({ json: { ...book, title: "Another volume", plate: "test" } });
+  });
+  let offline = true;
+  await page.route("**/content/rooms/english-quay.webp", route => offline ? route.abort() : route.continue());
+  await page.goto(origin + "/?mode=desktop&social=demo");
+  await page.waitForFunction(() => window.__plate?.experience.room.status === "unavailable");
+  await page.click(await page.locator("#start-again").isVisible() ? "#start-again" : "#enter");
+  await pick("Menu");
+  await pick("Reading rooms");
+  assert(await page.evaluate(() => !window.__plate.experience.room.passageRoom && window.__plate.experience.room.library.state === "in-use"));
+  offline = false;
+  await pick("Retry room");
+  await page.waitForFunction(() => window.__plate.experience.room.mesh.visible);
+  await pick("Back to reading");
+  assert.equal(await page.evaluate(() => window.__plate.experience.machine.state), "book");
   return {
     transition: during,
     checkpoint: "page",
@@ -209,5 +233,6 @@ export async function recovery(page, origin = "https://localhost:8081") {
     clip: "entry return, failed playback and completion race",
     fallback: "storage and portraits unavailable",
     regularReader: "empty paint opens and closes tools after a look-drag",
+    room: "bookmark migration, alternate book and successful panorama retry",
   };
 }

@@ -138,6 +138,17 @@ function ornament(s: Sheet, yEm: number): void {
 /** Right-hand page of the opening spread: the title, and the hint that teaches the pinch. */
 export function drawTitlePage(content: BookContent): HTMLCanvasElement {
   const s = sheet("left");
+  const passage = content.roomPassage;
+  if (passage) {
+    centred(s, passage.chapter, 5.2, { color: INK_SOFT });
+    centred(s, passage.title, 8, { size: 1.65, italic: true });
+    ornament(s, 10);
+    s.ctx.font = fontSpec(s.em * 1.2);
+    const lines = breakLines([passage.text], s.measure, (word) => s.ctx.measureText(word).width);
+    lines.forEach((line, i) => centred(s, line.words.join(" "), 13 + i * 1.7, { size: 1.2 }));
+    centred(s, passage.setting, PAGE_HEIGHT_EM - 3, { italic: true, color: SEAL });
+    return s.canvas;
+  }
   centred(s, content.title.toUpperCase(), 6.4, { size: 1.9, tracking: 0.1 });
   centred(s, content.author.toUpperCase(), 8.7, { size: 1.1, tracking: 0.16, color: INK_SOFT });
   ornament(s, 10.9);
@@ -151,6 +162,13 @@ export function drawTitlePage(content: BookContent): HTMLCanvasElement {
 /** Left-hand page of the opening spread. Little type, so half the resolution is enough. */
 export function drawHalfTitlePage(content: BookContent): HTMLCanvasElement {
   const s = sheet("right", 0.5);
+  if (content.roomPassage) {
+    centred(s, content.title, 9.8, { size: 2.1 });
+    centred(s, content.author, 12.2, { size: 1.2, tracking: 0.07 });
+    ornament(s, 14.4);
+    centred(s, content.translator, PAGE_HEIGHT_EM - 4.2, { italic: true, color: INK_SOFT });
+    return s.canvas;
+  }
   const first = 12.2;
   content.edition.forEach((line, i) => centred(s, line, first + i * 1.75, { size: 1.2, italic: true, color: INK_SOFT }));
   ornament(s, first + content.edition.length * 1.75 + 0.5);

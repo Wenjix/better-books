@@ -26,6 +26,8 @@ import type { Stage } from "../platform/stage.js";
 import { Ground } from "../relief/ground.js";
 import { ease, foldThenFade } from "../relief/math.js";
 import { Relief } from "../relief/relief.js";
+import { RoomLibrary } from "../rooms/library.js";
+import { ReadingRoom } from "../rooms/readingRoom.js";
 import { leavingSound, narrationFadeSeconds } from "../sound/gains.js";
 import { Mixer } from "../sound/mixer.js";
 import { PlateVoice } from "../sound/voice.js";
@@ -126,6 +128,9 @@ type Hold = "absent" | "recovery" | "landing" | "ui";
 export class Experience {
   readonly machine: StateMachine<StateId>;
   readonly controls: ReaderControls;
+  readonly room: ReadingRoom;
+  roomJustEarned = false;
+  private turningOpeningLeaf = false;
   private queued: "book" | "painting" | null = null;
   private retried = false;
   private visitGeneration = 0;
@@ -171,6 +176,8 @@ export class Experience {
   }
   private reopenBook(saved: Progress | null): void {
     this.visitGeneration++;
+    this.turningOpeningLeaf = this.roomJustEarned = false;
+    this.room.setLift(0);
     this.queued = null;
     this.journey = null;
     this.machine.reset("book");
@@ -282,10 +289,13 @@ export class Experience {
     private readonly client: MarksClient | null,
     readonly passage: string,
     plateId: string,
+    passageRoom: string | undefined,
     private readonly options: ExperienceOptions = {},
   ) {
     this.plateId = plateId;
     this.bookPlateId = plateId;
+    this.room = new ReadingRoom(new RoomLibrary(browserStorage()), passageRoom);
+    stage.backdrop.add(this.room.mesh);
 
     this.ribbon = new Ribbon((link) => this.followLink(link.to));
     stage.stage.add(this.ribbon.root);
@@ -343,6 +353,12 @@ export class Experience {
             look?.easeTo(0, DESKTOP.startPitchDeg);
             this.showMargin();
             if (from !== "book") return;
+            if (this.turningOpeningLeaf || this.restoring) {
+              const earned = this.room.library.earn(this.room.passageRoom);
+              this.roomJustEarned = earned && this.turningOpeningLeaf;
+              if (this.roomJustEarned) mixer.play("note");
+            }
+            this.turningOpeningLeaf = false;
             book.releaseOpeningPages();
             narration.start();
             if (!presence.isPresent) this.hold("absent");
@@ -504,6 +520,7 @@ export class Experience {
       client,
       content.page.paragraphs.join("\n"),
       options.plateId ?? content.plate,
+      content.roomPassage?.room,
       options,
     );
 
@@ -528,6 +545,7 @@ export class Experience {
     this.fulfilNavigation();
     this.controls.update(0);
     this.book.update(step);
+    this.room.update(step);
     this.clip?.update();
 
     const relief = this.relief;
@@ -582,6 +600,8 @@ export class Experience {
   // --- The page turn --------------------------------------------------------
 
   turnPage(): void {
+    if (this.machine.state !== "book" || this.machine.isTransitioning) return;
+    this.turningOpeningLeaf = true;
     const started = this.machine.go("page", {
       duration: TURN.seconds,
       step: (progress) => this.book.setTurn(progress),
@@ -602,6 +622,7 @@ export class Experience {
     if (started) {
       this.look?.easeTo(0, 0);
       this.mixer.play("lift");
+      this.roomJustEarned = false;
     }
   }
 
@@ -1211,6 +1232,7 @@ export class Experience {
    * the first part, so its lamp is out of the plate's way early.
    */
   private applyRoom(progress: number): void {
+    this.room.setLift(ease(progress));
     this.book.setLowered(ease(Math.min(1, progress * 1.8)));
     this.book.setLamp(1 - (1 - TUNABLES.lampDim) * ease(progress));
   }

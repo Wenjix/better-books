@@ -160,6 +160,8 @@ async function visit(page, side) {
     if (target !== e.book.turnTarget.object) throw Error("Book turn obstructed by " + target?.name);
   });
   // Use the same on-screen control as a reader with this one emulated hand.
+  assert.equal(await page.evaluate(() => window.__route.e.room.library.state), "locked");
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.endsWith("/rooms/studies.webp"))), false);
   await page.getByRole("button", { name: "Pinch", exact: true }).click();
   await machine("page");
   await page.waitForFunction(() => window.__plate.experience.relief);
@@ -169,7 +171,18 @@ async function visit(page, side) {
     const { aim, centre, choices } = window.__route;
     await aim(centre(choices().find((o) => o.name === "Menu")));
   });
-  assert.deepEqual((await labels()).sort(), ["Menu", "Open painting"]);
+  assert.deepEqual((await labels()).sort(), ["Menu", "Open painting", "Reading rooms"]);
+  await page.waitForFunction(() => window.__route.e.room.mesh.visible && window.__route.e.roomJustEarned);
+  assert.equal(await page.evaluate(() => localStorage.getItem("better-books-room:english-quay")), "in-use");
+  await select("Reading rooms");
+  await page.waitForFunction(() => window.__route.e.controls.roomStudies.naturalWidth > 0);
+  assert.deepEqual((await labels()).sort(), ["Back to reading", "Use lamplight"]);
+  assert.equal(await page.evaluate(() => window.__route.e.narration.isPlaying), false);
+  await select("Use lamplight");
+  await page.waitForFunction(() => !window.__route.e.room.mesh.visible);
+  await select("Use ballroom");
+  await page.waitForFunction(() => window.__route.e.room.mesh.visible);
+  await select("Back to reading");
   const summon = await page.evaluate(async () => {
     const { e, d, side, aim, centre, choices, wait } = window.__route;
     const find = (label) => choices().find((o) => o.name === label);
@@ -190,10 +203,11 @@ async function visit(page, side) {
   });
   assert(summon.hover && summon.width === summon.height && summon.width >= 0.1 && summon.width <= 0.13);
   assert.equal(summon.menu, "session");
-  assert.deepEqual((await labels()).sort(), ["Centre view", "Finish", "Resume"]);
+  assert.deepEqual((await labels()).sort(), ["Centre view", "Finish", "Reading rooms", "Resume"]);
   await select("Resume");
   await select("Open painting");
   await machine("inside");
+  assert.equal(await page.evaluate(() => window.__route.e.room.mesh.visible), false);
   assert.deepEqual(await labels(), ["Painting tools"]);
   await pinchPaint();
   await page.waitForFunction(() => window.__route.choices().some((o) => o.name === "Play world video"));
@@ -202,6 +216,11 @@ async function visit(page, side) {
     const e = window.__route.e;
     return !e.plaque.root.visible && !e.ribbon.root.visible && e.clip.time === 0;
   }));
+  // Rehearse the presentation order through real targets before the longer social checks.
+  await select("Friends");
+  await select("Maya Chen");
+  await select("Like 2");
+  await select("Back to tools");
   await select("Play world video");
   await machine("walkin");
   await page.waitForFunction(() => {
@@ -240,7 +259,6 @@ async function visit(page, side) {
     await press();
   }, id);
   assert.deepEqual(await livePins(), ["Mark · " + mayaMark]);
-  await select("Like 2");
   await select("Liked 3");
   assert(!(await labels()).includes("Preview as Maya"));
   await select("Leo Martin");
@@ -359,6 +377,7 @@ async function visit(page, side) {
   await select("1 reply");
   await select("Back to book");
   await machine("page");
+  assert(await page.evaluate(() => window.__route.e.room.mesh.visible && !window.__route.e.roomJustEarned));
   await select("Menu");
   await select("Finish");
   await select("Finish");
@@ -409,6 +428,7 @@ async function visit(page, side) {
   assert.equal(await page.locator("#demo-reset").isVisible(), false);
   assert.equal(await page.textContent("#enter"), "Continue");
   assert.equal(await page.evaluate(() => window.__plate.experience.demo.own("hess").length), 0);
+  assert.equal(await page.evaluate(() => window.__plate.experience.room.library.state), "in-use");
   assert.equal(await page.evaluate(() => localStorage.getItem("borodino-plate")), sentinel);
   assert.deepEqual(errors, []);
   assert(requests.length === 0, requests.join("\n"));

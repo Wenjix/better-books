@@ -84,7 +84,7 @@ async function boot(): Promise<void> {
   };
   if (demo) {
     demoLink.hidden = true;
-    document.querySelector(".line")!.textContent = "Open the illustrated page. Pinch empty paint to find comments from fictional friends.";
+    document.querySelector(".line")!.textContent = "Read to keep the ballroom. Then step inside Borodino with fictional friends.";
     refreshDemoReset();
     document.querySelector("#confirm-demo-reset")!.addEventListener("click", () => {
       demo.reset();

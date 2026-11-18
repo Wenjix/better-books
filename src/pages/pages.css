@@ -33,7 +33,8 @@ button:focus-visible {
   overflow-y: auto;
   box-sizing: border-box;
   text-align: center;
-  background: #000;
+  background: linear-gradient(0deg, #101914fa, #17221de8 35%, #151c18e0 65%, #181c16d9),
+    url("/content/rooms/english-quay.webp") center 48% / cover, #17221d;
 }
 #landing > * {
   flex-shrink: 0;
@@ -49,6 +50,8 @@ button:focus-visible {
   font-size: clamp(18px, 2.4vw, 24px);
   font-style: italic;
   opacity: 0.85;
+  max-width: 31em;
+  line-height: 1.35;
 }
 #landing .actions {
   display: flex;
@@ -91,15 +94,15 @@ button:focus-visible {
 }
 #demo-entry {
   padding-inline: 24px;
-  border: 1px solid #84959f;
+  border: 1px solid #a99d7b;
   border-radius: 4px;
-  background: #20354b;
+  background: #263830;
   color: #fff9eb;
   font-size: 20px;
   text-decoration: none;
 }
 #demo-entry:hover {
-  background: #245a9f;
+  background: #374d41;
 }
 #landing button:disabled {
   opacity: 0.45;

@@ -10,6 +10,7 @@ import { cycles } from "../platform/handInput.js";
 import { setPinchScope } from "../platform/pinch.js";
 import { action, rows, Sheet, type Choice } from "./sheet.js";
 import { OverlayState, type Menu } from "./overlayState.js";
+import { readingTab, roomShelf } from "./roomShelf.js";
 import { friendButton } from "./galleryPortraits.js";
 import { drawCommentCard, type CommentContent } from "./commentCard.js";
 import { friendsY, paintingTool, placesY, toolPitch, toolY, type ToolIcon } from "./paintingTools.js";
@@ -25,6 +26,7 @@ export class ReaderControls {
   readonly sheet: Sheet;
   private signature = "";
   private readonly lesson = new HandLesson();
+  private readonly roomStudies = new Image();
   private readonly pins: PaintingPins;
   private draftId = "";
   private note: Note | null = null;
@@ -62,6 +64,13 @@ export class ReaderControls {
 
   private menu(name: Menu | null): void {
     this.state.menu = name;
+    if (name === "rooms") {
+      this.experience.roomJustEarned = false;
+      if (!this.roomStudies.src) {
+        this.roomStudies.onload = () => { if (this.state.menu === "rooms") this.refresh(); };
+        this.roomStudies.src = "./content/rooms/studies.webp";
+      }
+    }
     this.experience.frameMenu(name !== null || this.readyGate);
     if (name) for (const key of this.pages.keys()) if (key.startsWith(name + "/")) this.pages.delete(key);
   }
@@ -106,6 +115,9 @@ export class ReaderControls {
       experience.nextPlate,
       !!experience.relief,
       experience.book.plateMissing,
+      experience.room.library.state,
+      experience.room.status,
+      experience.roomJustEarned,
     ].join("|");
     if (signature === this.signature) return;
     this.signature = signature;
@@ -161,22 +173,15 @@ export class ReaderControls {
       if (experience.demo) paintingTool(this.sheet, "back", "Return to painting", returnToPainting, 0, rows[3]);
       else this.panel("Seated world preview · 10 seconds", [action("Return to painting", returnToPainting)]);
     } else if (experience.machine.state === "book" && !experience.machine.isTransitioning) {
-      const instruction = this.sheet.tile(
-        {
-          label: needsHand
-            ? "Bring either hand into view."
-            : "Point at the glowing page. Pinch thumb and finger. Release to choose again. Either hand.",
-        },
-        -0.084,
-        0.19,
-        0.55,
-        0.21,
-      );
-      instruction.pointerEventsOrder = 0;
+      const firstRoom = experience.room.offered && experience.room.library.state === "locked";
+      const instruction = firstRoom ? "Pinch the page to unlock the ballroom." : "Point at the page and pinch.";
+      this.sheet.place({ label: needsHand ? "Bring either hand into view." : instruction }, -0.05, 0.11, 0.62);
     } else if (experience.machine.state === "page" && !experience.machine.isTransitioning) {
       if (experience.book.plateMissing) this.row(rows[0], [action("Retry painting", () => experience.retryPlate())]);
       else if (experience.relief)
-        this.sheet.tile(action("Open painting", () => experience.liftPlate()), 0.28, -0.068, 0.34, 0.108);
+        readingTab(this.sheet, "painting", () => experience.liftPlate());
+      if (experience.room.library.state !== "locked")
+        readingTab(this.sheet, "room", () => this.change(() => this.menu("rooms")), experience.roomJustEarned);
     }
     if (inside && !this.readyGate) this.paintingDock();
     else if (!state.menu)
@@ -324,6 +329,19 @@ export class ReaderControls {
       state = this.state;
     const back = action("Back", () => this.menu("session"));
     switch (state.menu) {
+      case "rooms": {
+        const room = experience.room;
+        roomShelf(this.sheet, room, this.roomStudies);
+        const actions: Choice[] = [];
+        if (room.status === "unavailable") actions.push(action("Retry room", () => room.load()));
+        else if (room.library.state !== "locked" && room.status === "ready") {
+          const inUse = room.library.state === "in-use";
+          actions.push(action(inUse ? "Use lamplight" : "Use ballroom", () => room.library.useBallroom(!inUse)));
+        }
+        actions.push(action("Back to reading", () => this.menu(null)));
+        this.placeChoices(actions, -0.21, 0.34);
+        break;
+      }
       case "more":
         this.panel("Painting", [
           action("Session", () => this.menu("session")),
@@ -360,6 +378,8 @@ export class ReaderControls {
         const machine = experience.machine;
         const reading = !this.readyGate && !machine.isTransitioning && machine.state === "page";
         this.panel("Session", [
+          ...(!this.readyGate && !machine.isTransitioning && (reading || machine.state === "book") && experience.room.offered
+            ? [action("Reading rooms", () => this.menu("rooms"))] : []),
           ...(!experience.demo && reading && experience.relief && !experience.book.plateMissing
             ? [
                 action("Open painting", () => {
@@ -602,11 +622,11 @@ export class ReaderControls {
       ]);
     }
   }
-  private placeChoices(choices: Choice[]): void {
-    const width = Math.min(0.225, (0.80 - (choices.length - 1) * 0.026) / choices.length);
+  private placeChoices(choices: Choice[], y = placesY, maxWidth = 0.225): void {
+    const width = Math.min(maxWidth, (0.80 - (choices.length - 1) * 0.026) / choices.length);
     choices.forEach(({ label, run }, i) => {
       const x = (i - (choices.length - 1) / 2) * (width + 0.026);
-      this.sheet.place({ label, run: run && (() => this.change(run)) }, x, placesY, width);
+      this.sheet.place({ label, run: run && (() => this.change(run)) }, x, y, width);
     });
   }
 

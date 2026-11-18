@@ -1,12 +1,12 @@
 # The Borodino Plate
 
-An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
+An illustrated edition of *War and Peace* for a seated reader on Meta Quest. Reading unlocks a room you can keep. Inside the Borodino painting, you can discover a friend’s comment and watch a world model continue the scene. The WebXR reader also works with a desktop mouse.
 
 A pinch turns the page and starts the reading. Pinch the illustration on the right page or the **Open painting** button above it. In the full reader, the hand icon opens the book menu. The painting menu offers Learn, Read & explore, the next available painting and the return to the book. **Leave a mark** lets you choose a painted detail and review a phrase before sharing it. Wind, distant guns and interface sounds play through one mixer. Hess uses a user-supplied painting image and an Atlas depth map. The voice and sounds were generated with ElevenLabs. The second plate still uses placeholder artwork and depth.
 
-For a presentation, open **Like & hide demo** on the landing page or bookmark `?social=demo`. Start at the book and use the same point-and-pinch throughout.
+For a presentation, choose **Open the three-minute demo** or bookmark `?social=demo`. Begin with Natásha’s first ball. Pinch the opening page to keep the English Quay ballroom and start the Borodino narration. **Reading rooms** shows the collection. Your choice of ballroom or lamplight carries across reading sessions and books in this browser. [Three-minute demo and capture notes](docs/three-minute-demo.md)
 
-1. Turn the page and open the Borodino illustration. Pinch empty paint or **•••**, then choose **Friends**.
+1. Open the Borodino illustration. Pinch empty paint or **•••**, then choose **Friends**.
 2. Pinch **Maya** to open her comment. Pinch **Leo** and choose **Upper right** to see how two comments can belong to different details.
 3. Choose **Back to tools → Leave a mark**. Pinch a detail, choose a phrase and **Share with demo friends**.
 4. On the mark you just shared, choose **Preview as Maya**. Like it, choose a reply and post it. **Return to You** shows Maya’s words at the same spot.
