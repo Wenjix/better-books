@@ -2,7 +2,7 @@
 
 **Chosen design:** Like & hide, selected by the owner on 17 November 2026. The [experience specification](like-and-hide-spec.md) is authoritative for behaviour, hand controls and acceptance. The [visual study’s first variant](../output/borodino-social-gallery-v2.html) supplies the art direction. Voting and the reaction wheel are outside this build.
 
-PR #11 merged this implementation. The follow-up design carries the portrait rail and painting-anchored comments into the reader. The physical Quest trial remains open. [Portrait comments plan](portrait-comments.md) · [Headset check](headset-check.md)
+PR #11 merged the implementation described below. The current home page unifies the reading room, portrait comments and world video in one visit. The original plan records the rollout stages. The physical Quest trial remains open. [Three-minute route](three-minute-demo.md) · [Headset check](headset-check.md)
 
 ## Verified starting point
 

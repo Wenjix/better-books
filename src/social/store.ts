@@ -2,7 +2,6 @@ import { KINDS, MARKS_PER_DEVICE } from "../marks/model.js";
 import { fixtures, observations, profiles, replies, type Actor } from "./fixtures.js";
 
 const KEY = "borodino-social-demo-v1";
-export const DEMO_PROGRESS = "borodino-social-demo-progress";
 type Persona = "you" | "maya";
 export interface DemoMark {
   id: string;

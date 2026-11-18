@@ -89,8 +89,6 @@ export interface ExperienceOptions {
   progress?: ProgressStore;
   /** The seat: how far the head has drifted from it, and a way to put the world back under the reader. */
   seat?: { readonly drift: number; requestRecentre(): void; centreWithFade(): void };
-  /** Offer the walk-in inside a plate that has one. Left out, no clip is fetched and no plaque is shown. */
-  walkin?: boolean;
   /** Keep a walk-in's clip going round until the page is reloaded, to judge it. */
   loop?: boolean;
   demo?: DemoSocialStore;
@@ -143,6 +141,7 @@ export class Experience {
   get activePlate(): Plate | null { return this.plate; }
   get inClip(): boolean { return this.machine.state === "walkin" || this.machine.destination === "walkin"; }
   get clipAvailable(): boolean { return this.clip !== null; }
+  get clipLoading(): boolean { return this.clipRequest !== null; }
   get nextPlate(): string | null {
     const link = this.plate?.link;
     return link && this.cache.ready(link.to) ? link.to : null;
@@ -269,6 +268,7 @@ export class Experience {
   private readonly canvasTarget: PinchTarget;
   /** The open plate's walk-in clip, once it has been fetched. */
   private clip: WalkinClip | null = null;
+  private clipRequest: Promise<WalkinClip> | null = null;
   /** Settles when the open plate's clip has been fetched, or could not be. */
   private clipReady: Promise<void> = Promise.resolve();
   /** How long the clip has been asked to play, by this build's own clock: it ends the walk-in if the clip stalls. */
@@ -732,33 +732,39 @@ export class Experience {
     if (started) this.plaque.showCaption(false);
   }
 
-  /**
-   * Fetch the open plate's clip, if it has one and the walk-in is on offer.
-   * The plaque appears only once it is here. If it cannot be had the plaque
-   * never appears, and nothing else is any different.
-   */
+  retryClip(): void {
+    if (this.plate && this.machine.state === "inside") this.clipReady = this.prepareClip(this.plate);
+  }
+
+  /** Only the latest request for the attached painting can supply its film. */
   private prepareClip(plate: Plate): Promise<void> {
     const walkin = plate.walkin;
-    if (!walkin || !this.options.walkin) return Promise.resolve();
+    if (!walkin) return Promise.resolve();
     if (this.clip?.plateId === plate.id) {
       this.plaque.setReady(true);
       return Promise.resolve();
     }
+    if (this.clipRequest) return this.clipReady;
     const load = faultOn("walkin") ? Promise.reject(new Error("made to fail (?fail=walkin)")) : WalkinClip.load(plate.id, walkin);
+    this.clipRequest = load;
     return load.then(
       (clip) => {
-        // The reader has gone on to another plate meanwhile.
-        if (this.plate !== plate) {
+        if (this.clipRequest !== load) {
           clip.dispose();
           return;
         }
+        this.clipRequest = null;
         this.clip?.dispose();
         this.clip = clip;
         // It may have arrived while nobody was watching.
         this.holdClip();
         this.plaque.setReady(true);
       },
-      (err) => problems.note(`The walk-in for plate "${plate.id}" did not load, so it is not offered.`, err),
+      (err) => {
+        if (this.clipRequest !== load) return;
+        this.clipRequest = null;
+        problems.note(`The world video for plate "${plate.id}" could not load.`, err);
+      },
     );
   }
 
@@ -1098,7 +1104,7 @@ export class Experience {
     this.notes.setPlate(this.relief, plate.notes);
     this.marks.setPlate(this.demo ? null : this.relief, this.demo ? null : plate.id);
     this.ribbon.setLink(this.demo ? null : plate.link);
-    this.plaque.setWords(this.options.walkin && plate.walkin ? plate.walkin : null);
+    this.plaque.setWords(plate.walkin ?? null);
     this.noteVisit(plate);
   }
 
@@ -1120,6 +1126,7 @@ export class Experience {
     this.marks.setPlate(null, null);
     this.ribbon.setLink(null);
     this.plaque.setWords(null);
+    this.clipRequest = null;
     this.clip?.dispose();
     this.clip = null;
     this.ground?.dispose();
@@ -1155,7 +1162,7 @@ export class Experience {
     }
     if (plate.id !== this.bookPlateId) void this.cache.prepare(this.bookPlateId).catch(() => {});
 
-    // Its walk-in clip, if it has one and the walk-in is on offer: fetched now, never before.
+    // Fetch the film only once the reader enters the painting.
     this.clipReady = this.prepareClip(plate);
 
     // Its own clip, if it has one, speaks once in a visit.

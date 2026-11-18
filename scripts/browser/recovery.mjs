@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 export async function recovery(page, origin = "https://localhost:8081") {
   await page.route(/\/api\/|marks-snapshot|facebook\.com/, (route) => route.abort());
   await page.goto(
-    origin + "/?social=demo&mode=desktop&state=page&walkin=1&liftSeconds=4&openSeconds=.4&holdSeconds=.4&closeSeconds=.3&fadeSeconds=.2&returnSeconds=.3",
+    origin + "/?mode=desktop&state=page&liftSeconds=4&openSeconds=.4&holdSeconds=.4&closeSeconds=.3&fadeSeconds=.2&returnSeconds=.3",
   );
   await page.waitForFunction(() => window.__plate?.experience.relief);
   assert.equal(await page.evaluate(() => window.__plate.experience.room.library.state), "locked", "debug jump awarded a room");
@@ -49,7 +49,7 @@ export async function recovery(page, origin = "https://localhost:8081") {
   await pick("Finish");
   await pick("Finish");
   assert(
-    (await page.evaluate(() => JSON.parse(localStorage.getItem("borodino-social-demo-progress")).state)) === "page",
+    (await page.evaluate(() => JSON.parse(localStorage.getItem("better-books-reading-progress")).state)) === "page",
   );
   await page.click("#enter");
   await pick("Continue reading");
@@ -71,7 +71,7 @@ export async function recovery(page, origin = "https://localhost:8081") {
   });
   assert.deepEqual(reset, { state: "book", saved: null, mark: kept });
   assert.equal(await page.evaluate(() => window.__plate.experience.room.library.state), "in-use");
-  const clipURL = origin + "/?mode=desktop&state=inside&walkin=1";
+  const clipURL = origin + "/?mode=desktop&state=inside";
   await page.goto(clipURL);
   await page.waitForFunction(() => window.__plate?.experience.clipAvailable);
   await page.click("#enter");
@@ -86,25 +86,12 @@ export async function recovery(page, origin = "https://localhost:8081") {
         e.relief.smooth === 0
       );
     });
-  // Education and the optional film remain reachable in the full reader.
+  // The first painting toolbar offers both features in the same visit.
   await pick("Painting tools");
-  await pick("Menu");
-  await pick("Learn");
-  await pick("The painting");
-  await pick("Hide overlays");
-  await pick("Show overlays");
-  await pick("Close");
-  await pick("Menu");
-  await pick("Read & explore");
-  await pick("Next");
-  await pick("Return to painting");
-  await pick("Menu");
-  await pick("Session");
-  await pick("Help");
-  await pick("Back");
-  await pick("Resume");
-  await pick("Menu");
-  await pick("World preview · 10 seconds");
+  await pick("Friends");
+  await pick("Maya Chen");
+  await pick("Back to tools");
+  await pick("Play world video");
   await page.waitForFunction(() => window.__plate.experience.machine.state === "walkin");
   await pick("Menu");
   assert(await page.evaluate(() => {
@@ -154,13 +141,13 @@ export async function recovery(page, origin = "https://localhost:8081") {
       };
     });
     await disabledStorage.route("**/content/demo/profiles.webp", (r) => r.abort());
-    await disabledStorage.goto(clipURL + "&social=demo&fail=walkin");
+    await disabledStorage.goto(clipURL + "&fail=walkin");
     await disabledStorage.waitForFunction(() => window.__plate?.experience.machine.state === "inside");
     await disabledStorage.click("#enter");
     await pick("Painting tools", disabledStorage);
     const availableTools = await disabledStorage.evaluate(() => window.__plate.experience.controls.sheet.root.children
       .filter((o) => o.userData.actionable).map((o) => o.name).sort());
-    assert.deepEqual(availableTools, ["Back to book", "Friends", "Hide overlays", "Leave a mark"]);
+    assert.deepEqual(availableTools, ["Back to book", "Friends", "Hide overlays", "Leave a mark", "Retry world video"]);
     await pick("Friends", disabledStorage);
     const fallback = await disabledStorage.evaluate(() => {
       const e = window.__plate.experience;
@@ -177,8 +164,7 @@ export async function recovery(page, origin = "https://localhost:8081") {
   } finally {
     await disabledStorage.close();
   }
-  // The regular reader has a separate public-mark hit surface. It must pass
-  // pinches between marks to the tools and leave look-drags alone.
+  // An empty painting pinch summons the toolbar. A look-drag only changes the view.
   await page.goto(origin + "/?mode=desktop&state=inside");
   await page.waitForFunction(() => window.__plate?.experience.relief);
   await page.click("#enter");
@@ -215,7 +201,7 @@ export async function recovery(page, origin = "https://localhost:8081") {
   });
   let offline = true;
   await page.route("**/content/rooms/english-quay.webp", route => offline ? route.abort() : route.continue());
-  await page.goto(origin + "/?mode=desktop&social=demo");
+  await page.goto(origin + "/?mode=desktop");
   await page.waitForFunction(() => window.__plate?.experience.room.status === "unavailable");
   await page.click(await page.locator("#start-again").isVisible() ? "#start-again" : "#enter");
   await pick("Menu");
@@ -226,13 +212,53 @@ export async function recovery(page, origin = "https://localhost:8081") {
   await page.waitForFunction(() => window.__plate.experience.room.mesh.visible);
   await pick("Back to reading");
   assert.equal(await page.evaluate(() => window.__plate.experience.machine.state), "book");
+
+  // Reproduce an existing reader's visit, including a slow first video request and a successful retry.
+  const oldVisit = await page.context().browser().newContext({ ignoreHTTPSErrors: true });
+  let finishFirstRequest;
+  const waitForFailure = new Promise(resolve => { finishFirstRequest = resolve; });
+  try {
+    const returning = await oldVisit.newPage();
+    await returning.goto(origin + "/privacy.html");
+    await returning.evaluate(() => {
+      localStorage.setItem("better-books-room:english-quay", "in-use");
+      localStorage.setItem("borodino-plate-progress", JSON.stringify({
+        state: "inside", book: "hess", plate: "lejeune", opened: ["hess", "lejeune"],
+        narration: 18.5, savedAt: "2026-11-17T22:00:00Z",
+      }));
+    });
+    await returning.route("**/content/plates/hess/walkin.mp4", async route => {
+      await waitForFailure;
+      await route.abort();
+    }, { times: 1 });
+    await returning.goto(origin + "/?mode=desktop");
+    await returning.getByRole("button", { name: "Continue", exact: true }).click();
+    await returning.waitForFunction(() => window.__plate?.experience.machine.state === "inside");
+    await pick("Continue reading", returning);
+    await pick("Painting tools", returning);
+    const tool = name => returning.waitForFunction(name =>
+      !!window.__plate.experience.controls.sheet.root.getObjectByName(name), name);
+    await tool("Friends");
+    await tool("Loading video…");
+    assert.equal(await returning.evaluate(() => window.__plate.experience.room.library.state), "in-use");
+    finishFirstRequest();
+    await tool("Retry world video");
+    await pick("Retry world video", returning);
+    await tool("Play world video");
+    await pick("Play world video", returning);
+    await returning.waitForFunction(() => window.__plate.experience.clip.time > 0.25);
+  } finally {
+    finishFirstRequest();
+    await oldVisit.close();
+  }
   return {
     transition: during,
     checkpoint: "page",
     startAgain: reset.state,
     clip: "entry return, failed playback and completion race",
     fallback: "storage and portraits unavailable",
-    regularReader: "empty paint opens and closes tools after a look-drag",
-    room: "bookmark migration, alternate book and successful panorama retry",
+    painting: "empty paint opens and closes tools after a look-drag",
+    room: "restored secondary-plate bookmark and room, alternate book and successful panorama retry",
+    video: "loading indicator, retry and playback from the migrated painting",
   };
 }

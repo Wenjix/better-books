@@ -82,12 +82,6 @@ describe("panel and mode switches", () => {
     expect(readDebugOptions("?state=walkin&loop=0").loop).toBe(false);
   });
 
-  it("offers the walk-in for this visit with ?walkin=1, whatever the build's own switch says", () => {
-    expect(readDebugOptions("").walkin).toBe(false);
-    expect(readDebugOptions("?walkin=1").walkin).toBe(true);
-    expect(readDebugOptions("?walkin=0").walkin).toBe(false);
-  });
-
   it("can make the walk-in's clip fail", () => {
     expect([...readDebugOptions("?fail=walkin,depth").fail]).toEqual(["walkin", "depth"]);
   });

@@ -7,7 +7,8 @@
  * because of it, and then there is simply nothing to continue.
  */
 
-const KEY = "borodino-plate-progress";
+const KEY = "better-books-reading-progress";
+const PREVIOUS_KEYS = ["borodino-social-demo-progress", "borodino-plate-progress"];
 const PLATE_ID = /^[A-Za-z0-9_-]+$/;
 const STATES = ["page", "plate", "inside"] as const;
 
@@ -53,15 +54,40 @@ function valid(value: unknown): value is Progress {
   );
 }
 
+function readBookmark(raw: string | null | undefined, book?: string): Progress | null {
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    return valid(value) && (!book || value.book === book) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export class ProgressStore {
-  constructor(private readonly storage: Storage | null, private readonly key = KEY) {}
+  constructor(private readonly storage: Storage | null) {}
 
   /** What was saved, or null if there is nothing that can be continued. */
-  load(): Progress | null {
+  load(book?: string): Progress | null {
     try {
-      const raw = this.storage?.getItem(this.key);
-      const saved: unknown = raw ? JSON.parse(raw) : null;
-      return valid(saved) ? saved : null;
+      const current = this.storage?.getItem(KEY);
+      if (current === "null") return null;
+      const bookmark = readBookmark(current);
+      if (bookmark) return !book || bookmark.book === book ? bookmark : null;
+
+      // Both former entry points could save a visit. Keep the most recent place in this book.
+      let latest: Progress | null = null;
+      for (const key of PREVIOUS_KEYS) {
+        const saved = readBookmark(this.storage?.getItem(key), book);
+        if (saved && (!latest || (Date.parse(saved.savedAt) || 0) > (Date.parse(latest.savedAt) || 0))) {
+          latest = saved;
+        }
+      }
+      if (!latest) return null;
+      // The former ribbon could leave the reader in a secondary plate. Resume at the book's own painting.
+      const place = { ...latest, plate: latest.book, opened: latest.opened.filter(id => id === latest.book) };
+      this.save(place);
+      return place;
     } catch {
       return null;
     }
@@ -69,7 +95,7 @@ export class ProgressStore {
 
   save(progress: Progress): void {
     try {
-      this.storage?.setItem(this.key, JSON.stringify(progress));
+      this.storage?.setItem(KEY, JSON.stringify(progress));
     } catch {
       // Refused or full: this visit cannot be continued later.
     }
@@ -77,7 +103,8 @@ export class ProgressStore {
 
   clear(): void {
     try {
-      this.storage?.removeItem(this.key);
+      // An explicit empty bookmark keeps Start again from restoring an older visit.
+      this.storage?.setItem(KEY, "null");
     } catch {
       // Nothing to do.
     }

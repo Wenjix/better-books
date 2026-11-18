@@ -1,4 +1,4 @@
-import { action, Sheet, surfaceCanvas } from "./sheet.js";
+import { Sheet, surfaceCanvas } from "./sheet.js";
 
 // Each disc has a four-degree selection area. Only the smaller inked centre
 // covers the painting. The study's Android panels use the same glyph atlas.
@@ -41,7 +41,7 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, atlas: HTMLImageElement
   ctx.fillText(fallbacks[index], x, y, size);
 }
 
-export function paintingTool(sheet: Sheet, glyph: ToolIcon, label: string, run: () => void, x: number, y: number, hint = label): void {
+export function paintingTool(sheet: Sheet, glyph: ToolIcon, label: string, run: (() => void) | undefined, x: number, y: number, hint = label): void {
   const canvas = surfaceCanvas(toolSize, toolSize);
   const ctx = canvas.getContext("2d")!;
   const size = canvas.width, middle = size / 2;
@@ -51,10 +51,10 @@ export function paintingTool(sheet: Sheet, glyph: ToolIcon, label: string, run: 
     const quiet = glyph === "tools";
     const radius = size * (quiet && !hot ? 0.224 : hot ? 0.38 : 0.32);
     circle(ctx, middle, middle + 2, radius + 2, "rgba(27,29,23,0.47)");
-    circle(ctx, middle, middle, radius, hot ? "#ffe2a0" : quiet ? "#e4ddc9" : "#f0e9d8");
+    circle(ctx, middle, middle, radius, !run ? "#aaa695" : hot ? "#ffe2a0" : quiet ? "#e4ddc9" : "#f0e9d8");
     drawGlyph(ctx, sheet.glyphs, glyph, middle, middle, radius * 1.47);
-    legend.visible = hot;
+    legend.visible = hot || !run;
   };
   paint(false);
-  sheet.mount(action(label, run), canvas, x, y, toolSize, toolSize, paint, sheet.root, true);
+  sheet.mount({ label, run }, canvas, x, y, toolSize, toolSize, paint, sheet.root, true);
 }

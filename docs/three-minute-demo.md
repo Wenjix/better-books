@@ -2,7 +2,7 @@
 
 A reader can keep a place they found in a book. Let the audience see the page turn that earns the ballroom, the hand that finds a friend in a painting, and the instant painted smoke starts to move.
 
-Open `?social=demo` on the local development server and choose **Enter**. The emulator starts with hands. Aim either hand, pinch thumb to index, then release. If the landing page offers **Continue**, choose **Start again** to see the opening passage. Rooms already earned stay in the collection. Use a fresh private browser session to film the first-time unlock again.
+Open the reader’s home page and choose **Enter**. The emulator starts with hands. Aim either hand, pinch thumb to index, then release. If the landing page offers **Continue**, choose **Start again** to see the opening passage. Rooms already earned stay in the collection. Use a fresh private browser session to film the first-time unlock again.
 
 | Time | What the presenter does | What to hold on screen |
 | --- | --- | --- |
@@ -24,4 +24,4 @@ The Borodino relief uses Atlas depth. The ten-second film uses LingBot World 2 o
 
 - Keep the emulator hand and its aim visible at the page turn and the portrait selection. Start the film from inside the painting so the viewer can see which gesture caused it.
 - Use the saved room in a second visit if the audience asks how the reward persists. From the book, **Menu → Reading rooms** lets the reader switch between the ballroom and plain lamplight.
-- On a physical Quest, rehearse the same route with `?social=demo&stats=1` and verify the 60 fps floor during the unlock, painting lift and video. Return to `?social=demo` for the clean take. [Headset checks](headset-check.md)
+- On a physical Quest, rehearse the same route with `?stats=1` and verify the 60 fps floor during the unlock, painting lift and video. Return to the home page for the clean take. [Headset checks](headset-check.md)

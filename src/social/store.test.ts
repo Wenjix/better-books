@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { DemoSocialStore, DEMO_PROGRESS } from "./store.js";
+import { DemoSocialStore } from "./store.js";
 import { ProgressStore } from "../experience/progress.js";
 const memory = () => {
   const map = new Map<string, string>([
@@ -38,7 +38,7 @@ it("derives counts from actor relationships and persists the You → Maya → Yo
   expect(next.own("hess")).toEqual([
     expect.objectContaining({ id: "one", u: 0.823, v: 0.72, actor: "you", likes: ["maya"], replies: { maya: 1 } }),
   ]);
-  const progress = new ProgressStore(storage, DEMO_PROGRESS);
+  const progress = new ProgressStore(storage);
   progress.clear();
   expect(new DemoSocialStore(storage).own("hess")).toHaveLength(1);
   demo.reset();

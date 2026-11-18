@@ -29,11 +29,10 @@ async function visit(page, side) {
     localStorage.setItem("borodino-plate", v);
     localStorage.setItem("borodino-plate-progress", "public progress");
   }, sentinel);
-  await page.goto(
-    origin + "/?liftSeconds=.4&openSeconds=.5&holdSeconds=.3&closeSeconds=.4&returnSeconds=.3&fadeSeconds=.2&hotspotDelaySeconds=.2",
-  );
-  await page.click("#demo-entry");
+  // Exercise the ordinary first visit and a bookmark from before the two entries were unified.
+  await page.goto(side === "left" ? origin + "/" : origin + "/?social=demo");
   await page.waitForFunction(() => window.__plate?.experience.demo);
+  assert.equal(await page.locator("#demo-entry").count(), 0);
   assert.equal(await page.locator("#demo-reset").isVisible(), false);
   assert.equal(await page.evaluate(() => window.IWER_DEVICE.primaryInputMode), "hand", "fresh emulator input mode");
   await page.evaluate((side) => {
@@ -151,7 +150,7 @@ async function visit(page, side) {
         return m.state === name && !m.isTransitioning;
       },
       name,
-      { timeout: 12000 },
+      { timeout: 60000 },
     );
   await page.evaluate(async () => {
     const { aim, centre, e } = window.__route;
@@ -416,9 +415,10 @@ async function visit(page, side) {
   assert(result.publicMarks === sentinel && result.publicProgress === "public progress", "public storage changed");
   for (const label of ["Credits", "Privacy"]) {
     await page.getByRole("link", { name: label, exact: true }).click();
-    assert.equal(new URL(page.url()).searchParams.get("social"), "demo");
+    assert.equal(new URL(page.url()).search, "");
     if (label === "Credits") await page.getByText(/Generated with LingBot World 2 on Reactor/).waitFor();
     await page.getByRole("link", { name: "Back to the book" }).click();
+    assert.equal(new URL(page.url()).href, origin + "/");
     await page.waitForFunction(() => window.__plate?.experience.demo);
     assert.equal(await page.textContent("#enter"), "Continue");
   }

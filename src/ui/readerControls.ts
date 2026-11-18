@@ -56,8 +56,8 @@ export class ReaderControls {
   enter(returning: boolean): void {
     if (this.experience.demo) this.experience.demo.persona = "you";
     this.readyGate = returning;
-    this.resetPainting();
     this.state.menu = null;
+    this.resetPainting();
     if (returning) this.experience.frameMenu(true);
     this.refresh();
   }
@@ -112,6 +112,7 @@ export class ReaderControls {
       needsHand,
       experience.currentPlateId,
       experience.clipAvailable,
+      experience.clipLoading,
       experience.nextPlate,
       !!experience.relief,
       experience.book.plateMissing,
@@ -221,13 +222,16 @@ export class ReaderControls {
       }
       return;
     }
-    const tools: [ToolIcon, string, () => void][] = [];
+    const tools: [ToolIcon, string, (() => void) | undefined][] = [];
     if (!state.menu) {
       if (state.task === "explore") {
         if (demo) tools.push(["friends", "Friends", () => this.change(() => state.browse(null))]);
         tools.push(["add", "Leave a mark", () => this.change(() => this.beginMark())]);
-        if (demo && this.experience.activePlate?.walkin)
-          tools.push(["play", "Play world video", () => this.experience.stepIn()]);
+        if (demo && this.experience.activePlate?.walkin) {
+          if (this.experience.clipAvailable) tools.push(["play", "Play world video", () => this.experience.stepIn()]);
+          else if (this.experience.clipLoading) tools.push(["play", "Loading video…", undefined]);
+          else tools.push(["play", "Retry world video", () => this.experience.retryClip()]);
+        }
       }
       tools.push(demo
         ? ["menu", "Back to book", () => this.change(() => state.leave(() => this.experience.navigate("book")))]
@@ -236,10 +240,9 @@ export class ReaderControls {
       tools.push(["back", "Resume", () => this.change(() => this.menu(null))]);
     }
     tools.push(["close", "Hide overlays", hide]);
-    // Reserve the video's place while it loads so the other icons stay under the same ray.
+    // The video keeps the same position through loading, retry and playback readiness.
     const y = tools.length === 5 ? rows[3] : toolY;
     tools.forEach(([icon, label, run], i) => {
-      if (icon === "play" && !this.experience.clipAvailable) return;
       paintingTool(this.sheet, icon, label, run, (i - (tools.length - 1) / 2) * toolPitch, y,
         icon === "close" ? "Hide controls" : label);
     });
@@ -251,7 +254,7 @@ export class ReaderControls {
     this.state.menu = menu;
     this.state.resetGallery(this.experience.demo?.persona ?? "you");
     this.markReturn = null;
-    this.state.hidden = this.experience.machine.state === "inside" && !menu && !this.readyGate;
+    this.state.hidden = this.experience.machine.state === "inside" && !menu;
     this.pages.clear();
   }
   showNote(note: Note): void {

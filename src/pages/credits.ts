@@ -6,7 +6,6 @@
  * paintings a reader can reach and no test fixtures.
  */
 
-import { FEATURE_WALKIN } from "../features.js";
 import { audioCredits } from "./audioCredits.js";
 import { walkinCredit } from "./walkinCredit.js";
 
@@ -82,15 +81,13 @@ async function build(): Promise<HTMLElement[]> {
   }
 
   out.push(element("h2", "The paintings"));
-  const demo = new URLSearchParams(location.search).get("social") === "demo";
   for (const { id, meta } of plates) {
     out.push(element("p", `${meta.artist ?? "Unknown painter"}, ${meta.title ?? "untitled"}${meta.year ? `, ${meta.year}` : ""}.`));
     const source = meta.placeholder
       ? "The picture shown is a stand-in drawn for this build; the painting itself is not in it yet."
       : (meta.credit ?? "");
     if (source) out.push(element("p", source, "soft"));
-    // The Friends demo offers the book plate's film even before full-reader rollout.
-    const clip = walkinCredit(meta, FEATURE_WALKIN || (demo && id === book.plate));
+    const clip = walkinCredit(meta, id === book.plate);
     if (clip) out.push(element("p", clip, "soft"));
   }
 

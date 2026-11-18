@@ -5,9 +5,8 @@ import { DESKTOP } from "./config.js";
 import { readDebugOptions } from "./dev/debugOptions.js";
 import { setFaults } from "./dev/faults.js";
 import { Experience, ExperienceSystem } from "./experience/experience.js";
-import { FEATURE_WALKIN } from "./features.js";
 import { ProgressStore } from "./experience/progress.js";
-import { DEMO_PROGRESS, DemoSocialStore } from "./social/store.js";
+import { DemoSocialStore } from "./social/store.js";
 import { browserStorage } from "./marks/storage.js";
 import { DesktopLookSystem } from "./platform/desktopLook.js";
 import { enterSession } from "./platform/launch.js";
@@ -74,29 +73,21 @@ async function boot(): Promise<void> {
   const stage = createStage(world);
   const look = world.getSystem(DesktopLookSystem);
   const seat = world.getSystem(SeatSystem);
-  const demo = new URLSearchParams(location.search).get("social") === "demo" ? new DemoSocialStore(browserStorage()) : undefined;
-  const progress = new ProgressStore(browserStorage(), demo ? DEMO_PROGRESS : undefined);
-  const demoLink = document.querySelector<HTMLAnchorElement>("#demo-entry")!;
+  const storage = browserStorage();
+  const demo = new DemoSocialStore(storage);
+  const progress = new ProgressStore(storage);
   const resetDemo = document.querySelector<HTMLDetailsElement>("#demo-reset")!;
   const refreshDemoReset = () => {
-    resetDemo.hidden = !demo?.canReset;
+    resetDemo.hidden = !demo.canReset;
     resetDemo.open = false;
   };
-  if (demo) {
-    demoLink.hidden = true;
-    document.querySelector(".line")!.textContent = "Read to keep the ballroom. Then step inside Borodino with fictional friends.";
+  refreshDemoReset();
+  document.querySelector("#confirm-demo-reset")!.addEventListener("click", () => {
+    demo.reset();
     refreshDemoReset();
-    document.querySelector("#confirm-demo-reset")!.addEventListener("click", () => {
-      demo.reset();
-      refreshDemoReset();
-      landing.say(demo.status || "Demo examples restored.");
-      document.getElementById("enter")?.focus();
-    });
-  } else {
-    const url = new URL(location.href);
-    url.searchParams.set("social","demo");
-    demoLink.href = url.href;
-  }
+    landing.say(demo.status || "Demo examples restored.");
+    document.getElementById("enter")?.focus();
+  });
 
   let experience: Experience;
   let headset: boolean;
@@ -108,7 +99,6 @@ async function boot(): Promise<void> {
         progress,
         demo,
         seat,
-        walkin: !!demo || FEATURE_WALKIN || debug.walkin || debug.state === "walkin",
         loop: debug.loop,
       }),
       headsetOnOffer(),
@@ -124,7 +114,7 @@ async function boot(): Promise<void> {
   experience.setAtFirstPage(true);
 
   // Where the reader left off, if anywhere. A debug jump takes its place.
-  const saved = debug.state ? null : progress.load();
+  const saved = debug.state ? null : progress.load(experience.bookPlate);
   if (debug.state) void experience.jumpTo(debug.state, debug.open);
 
   if (debug.panel && look) {

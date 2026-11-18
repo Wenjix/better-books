@@ -83,7 +83,6 @@ button:focus-visible {
   color: #e9dcc0;
   background: transparent;
 }
-#demo-entry,
 #landing nav a,
 .sheet .back a {
   display: inline-flex;
@@ -91,18 +90,6 @@ button:focus-visible {
   justify-content: center;
   min-height: 44px;
   padding-inline: 12px;
-}
-#demo-entry {
-  padding-inline: 24px;
-  border: 1px solid #a99d7b;
-  border-radius: 4px;
-  background: #263830;
-  color: #fff9eb;
-  font-size: 20px;
-  text-decoration: none;
-}
-#demo-entry:hover {
-  background: #374d41;
 }
 #landing button:disabled {
   opacity: 0.45;
