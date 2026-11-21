@@ -35,7 +35,7 @@ The choice to keep this short seated experience to one interaction is deliberate
 
 | Moment | What the reader sees and does | Required result |
 | --- | --- | --- |
-| Browser entry | Open the shared demo link/bookmark with system hands; select **Enter** or **Continue** and handle browser prompts. | XR starts without a controller prompt being part of the intended path. A denied/unavailable session returns to an actionable browser message and Retry. |
+| Browser entry | Open the shared demo link or bookmark with system hands. Select **Enter VR** or **Continue** and handle browser prompts. | XR starts without a controller prompt being part of the intended path. A denied or unavailable session offers **Retry** with a recovery message. |
 | First use | A pinch illustration sits in the foot margin of the right leaf. Point anywhere on that page to see its folded corner lift. | A pinch with either hand turns the page and starts the next passage. |
 | Returning reader | Seat is aligned; **Continue reading** appears forward. | The saved scene waits until a fresh pinch. Re-entering while pinched cannot advance it. |
 | Open painting | Pinch the illustration or the visible **Open painting** button above it. | Existing lift/open sequence; stationary camera and no walking instruction. A menu/exit path remains available through transitions. |

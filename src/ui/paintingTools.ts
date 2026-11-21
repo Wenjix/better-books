@@ -43,7 +43,7 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, atlas: HTMLImageElement
 
 export function paintingTool(
   sheet: Sheet, glyph: ToolIcon, label: string, run: (() => void) | undefined, x: number, y: number,
-  legend: { text?: string; below?: boolean; faceLabel?: string } = {},
+  legend: { text?: string; below?: boolean; faceLabel?: string; captionAtRest?: boolean } = {},
 ): void {
   const quiet = glyph === "tools";
   const targetSize = quiet ? 0.12 : toolSize;
@@ -72,7 +72,7 @@ export function paintingTool(
       ctx.fillStyle = hot ? "#ffe2a0" : "#fff6e4";
       ctx.fillText(legend.faceLabel, middle, size * 0.825, width - 10);
     }
-    if (caption) caption.visible = hot || !run;
+    if (caption) caption.visible = hot || !run || legend.captionAtRest === true;
   };
   paint(false);
   sheet.mount({ label, run }, canvas, x, y, targetSize, targetSize, paint, sheet.root, !legend.faceLabel);

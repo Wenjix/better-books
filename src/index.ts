@@ -98,7 +98,7 @@ async function boot(): Promise<void> {
   try {
     experience = await Experience.create(world, stage, look, {
       plateId: debug.plate,
-      onFinish: () => { landing.setResume(experience.progress() !== null); refreshDemoReset(); landing.show(); },
+      onFinish: () => { landing.setResume(experience.progress() !== null, useHeadset); refreshDemoReset(); landing.show(); },
       progress,
       demo,
       seat,
@@ -145,6 +145,7 @@ async function boot(): Promise<void> {
     if (useHeadset) {
       // The book stays held until the session is really up: nothing plays on the page meanwhile.
       launching = true;
+      landing.say("Starting VR…");
       try {
         await enterSession(world);
         landing.say("");
@@ -157,13 +158,13 @@ async function boot(): Promise<void> {
     }
   };
 
-  landing.setResume(saved !== null);
+  landing.setResume(saved !== null, useHeadset);
   landing.onEnter(enter);
   landing.onStartAgain(() => {
     if (launching) return;
     experience.startAgain();
     resumed = true; // Nothing to pick up any more.
-    landing.setResume(false);
+    landing.setResume(false, useHeadset);
     enter();
   });
 
@@ -172,7 +173,7 @@ async function boot(): Promise<void> {
     if (!useHeadset) return;
     if (visibility === VisibilityState.NonImmersive) {
       // Before the first entry the offer is what was saved last time; after it, wherever this visit has got to.
-      landing.setResume(entered ? experience.progress() !== null : saved !== null && !resumed);
+      landing.setResume(entered ? experience.progress() !== null : saved !== null && !resumed, useHeadset);
       refreshDemoReset();
       landing.show();
       experience.setAtFirstPage(true);

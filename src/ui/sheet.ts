@@ -75,7 +75,7 @@ export class Sheet {
     return wrap(text, (width - 0.026) * PX, (s) => this.ctx.measureText(s).width);
   }
 
-  /** A legend appears only while a hand points at the icon. It never catches a ray. */
+  /** A display-only caption for a spatial control. */
   legend(text: string, x: number, y: number) {
     const font = "500 " + EM * PX + "px system-ui";
     this.ctx.font = font;

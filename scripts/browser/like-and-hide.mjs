@@ -35,6 +35,7 @@ async function visit(page, side) {
   await page.waitForFunction(() => window.__plate?.experience.demo);
   assert.equal(await page.title(), "Genii Ex Libris");
   assert.match(await page.locator("#entry-gesture").innerText(), /pinch.*page lifts/i);
+  assert.equal(await page.textContent("#enter"), "Enter VR");
   assert(await page.getByRole("heading", { level: 1, name: "Genii Ex Libris" }).isVisible());
   assert.equal(await page.locator("#demo-entry").count(), 0);
   assert.equal(await page.locator("#demo-reset").isVisible(), false);
@@ -116,15 +117,21 @@ async function visit(page, side) {
   }, side);
   await page.evaluate(() => {
     const request = navigator.xr.requestSession.bind(navigator.xr);
-    navigator.xr.requestSession = (...args) => {
+    navigator.xr.requestSession = () => {
       navigator.xr.requestSession = request;
-      return Promise.reject(new DOMException("Browser test denial", "NotAllowedError"));
+      return new Promise((_, reject) => {
+        window.rejectTestSession = () => reject(new DOMException("Browser test denial", "NotAllowedError"));
+      });
     };
   });
   await page.click("#enter");
+  assert.equal(await page.textContent("#landing-status"), "Starting VR…");
+  await page.evaluate(() => window.rejectTestSession());
   await page.waitForFunction(() => document.querySelector("#enter").textContent === "Retry");
+  assert.match(await page.textContent("#landing-status"), /did not open/i);
   await page.click("#enter");
   await page.waitForFunction(() => window.__plate.world.session && window.__plate.seat.recentreCount);
+  assert.equal(await page.textContent("#landing-status"), "");
   await page.getByText("Hand [L]", { exact: true }).waitFor();
   await page.getByText("Hand [R]", { exact: true }).waitFor();
   await page.waitForFunction(() => {
@@ -228,6 +235,10 @@ async function visit(page, side) {
   await machine("inside");
   assert.equal(await page.evaluate(() => window.__route.e.room.mesh.visible), false);
   assert.deepEqual(await labels(), ["Painting tools"]);
+  const paintingCaptionShown = () => page.evaluate(() => window.__route.surfaces().some(
+    (o) => o.name === "Hint · Painting tools" && o.pointerEvents === "none",
+  ));
+  assert.equal(await paintingCaptionShown(), true);
   await pinchPaint();
   await page.waitForFunction(() => window.__route.choices().some((o) => o.name === "Play world video"));
   assert.deepEqual((await labels()).sort(), ["Back to book", "Friends", "Hide overlays", "Leave a mark", "Play world video"]);
@@ -285,6 +296,7 @@ async function visit(page, side) {
   await select("Back to tools");
   await pinchPaint();
   assert.deepEqual(await labels(), ["Painting tools"]);
+  assert.equal(await paintingCaptionShown(), false);
   await select("Painting tools");
   await select("Friends");
   assert.deepEqual((await labels()).sort(), ["Back to tools", "Hide overlays", "Leo Martin", "Maya Chen", "Nia Brooks", "Play world video", "You"]);

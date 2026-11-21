@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 export async function touchVisit(page, origin) {
   await page.goto(origin + "/?mode=desktop");
   await page.waitForFunction(() => !document.querySelector("#enter").disabled);
+  assert.equal(await page.textContent("#enter"), "Enter");
   assert.match(await page.locator("#entry-gesture").innerText(), /tap the right page/i);
   await page.locator("#enter").tap();
   await page.waitForFunction(() => window.__plate?.world.camera.zoom < 1 && document.querySelector("#landing").hidden);

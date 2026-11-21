@@ -2,7 +2,15 @@
 
 A reader can keep a place they found in a book. Let the audience see the page turn that earns the ballroom, the hand that finds a friend in a painting, and the instant painted smoke starts to move.
 
-Open the reader’s home page and choose **Enter**. The first page tells you how to aim. In the emulator, point either hand at the leaf. In a browser supplying tracked eyes, look at the leaf until it lifts. Touch thumb to index finger once, then release. The same pinch works for the whole visit. If the home page offers **Continue**, choose **Start again** for the opening passage. Use a fresh private browser session to film the first-time unlock.
+## Quick try on Quest 3
+
+Open the demo in Quest Browser while seated. Choose **Enter VR** or **Enter**. Point at the right page, pinch when it lifts, then release. The page turn unlocks the English Quay ballroom. [Genii Ex Libris](https://better-books-jade.vercel.app/)
+
+Choose **Open painting → Painting tools (•••) → Friends → Maya → Film** to see the comment and the ten-second film.
+
+## Presenter route
+
+The first page tells you how to aim. In the emulator, point either hand at the leaf. In a browser supplying tracked eyes, look at the leaf until it lifts. Touch thumb to index finger once, then release. The same pinch works for the whole visit. If the home page offers **Continue**, choose **Start again** for the opening passage. Use a fresh private browser session to film the first-time unlock.
 
 | Time | What the presenter does | What to hold on screen |
 | --- | --- | --- |

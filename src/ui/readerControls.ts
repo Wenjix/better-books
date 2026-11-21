@@ -32,6 +32,7 @@ export class ReaderControls {
   private note: Note | null = null;
   private markReturn: { filter: Actor | null; selected: string } | null = null;
   private replyPage = 0;
+  private paintingToolsOpened = false;
   private hint = false;
   private readyGate = false;
   private missing = 0;
@@ -54,6 +55,7 @@ export class ReaderControls {
 
   enter(returning: boolean): void {
     if (this.experience.demo) this.experience.demo.persona = "you";
+    this.paintingToolsOpened = false;
     this.readyGate = returning;
     this.state.menu = null;
     this.resetPainting();
@@ -78,7 +80,10 @@ export class ReaderControls {
     this.update(0);
   }
   toggleOverlays(): void {
-    this.change(() => { this.state.hidden = !this.state.hidden; });
+    this.change(() => {
+      this.state.hidden = !this.state.hidden;
+      if (!this.state.hidden) this.paintingToolsOpened = true;
+    });
   }
 
   update(dt: number): void {
@@ -150,8 +155,11 @@ export class ReaderControls {
     );
     if (!experience.watched) return;
     if (hidden) {
-      const label = state.task === "explore" && !state.menu ? "Painting tools" : "Show overlays";
-      paintingTool(this.sheet, "tools", label, () => this.toggleOverlays(), 0, toolY);
+      const exploring = state.task === "explore" && !state.menu;
+      const label = exploring ? "Painting tools" : "Show overlays";
+      paintingTool(this.sheet, "tools", label, () => this.toggleOverlays(), 0, toolY, {
+        captionAtRest: experience.inXR && exploring && !this.paintingToolsOpened,
+      });
       return;
     }
     if (state.menu) this.drawMenu();

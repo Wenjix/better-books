@@ -36,8 +36,9 @@ export class Landing {
   }
 
   /** Whether there is a visit to pick up: the button then reads "Continue", with "Start again" beside it. */
-  setResume(available: boolean): void {
-    if (this.enter) this.enter.textContent = available ? "Continue" : "Enter";
+  setResume(available: boolean, useHeadset: boolean): void {
+    const enterLabel = useHeadset ? "Enter VR" : "Enter";
+    if (this.enter) this.enter.textContent = available ? "Continue" : enterLabel;
     if (this.again) this.again.hidden = !available;
     const gesture = this.doc.getElementById("entry-gesture");
     if (gesture) gesture.hidden = available;

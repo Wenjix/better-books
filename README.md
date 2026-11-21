@@ -2,7 +2,7 @@
 
 An illustrated edition of *War and Peace* for a seated reader on Meta Quest. Reading unlocks a room you can keep. Inside the Borodino painting, you can discover a friend’s comment and watch a world model continue the scene. The WebXR reader also works with a desktop mouse.
 
-Choose **Enter**. In a headset, the right leaf tells you whether to look or point. Pinch when its corner lifts to keep the English Quay ballroom and start the Borodino narration. Pinch the illustration or **Open painting** above it. Inside, pinch empty paint or **•••** to reveal **Friends** and **Film**. Maya’s portrait opens her note. The triangle beside the portraits plays the ten-second film and returns you to that note. [Three-minute demo and capture notes](docs/three-minute-demo.md)
+Choose **Enter VR** in a headset. The right leaf tells you whether to look or point. Pinch when its corner lifts to keep the English Quay ballroom and start the Borodino narration. Pinch the illustration or **Open painting** above it. Inside, pinch empty paint or **•••** to reveal **Friends** and **Film**. Maya’s portrait opens her note. The triangle beside the portraits plays the ten-second film and returns you to that note. [Three-minute demo and capture notes](docs/three-minute-demo.md)
 
 **Continue** restores your place, including visits saved through the former demo link. **Reading rooms** holds your ballroom for future books in this browser.
 
@@ -29,11 +29,11 @@ npm run dev          # https://localhost:8081
 
 | Mode | How | Input |
 | --- | --- | --- |
-| Plain desktop | Open the page with `?mode=desktop` and press **Enter**. (Without it, on `localhost`, the simulator counts as a headset and **Enter** starts a session.) | Drag to look, click to pinch. |
-| Headset simulator | Open the page on `localhost` and press **Enter**. | Starts with both hands. Aim either hand and click **Pinch** in its panel. The hand/gamepad icon beside Play switches input modes. |
-| Real headset | Open the published HTTPS site in the headset browser and choose **Enter**. Physical headset validation is pending. | With supported, permitted eye tracking, look at a target and pinch with either hand. Otherwise point and pinch. Controllers can select with the trigger. |
+| Plain desktop | Open the page with `?mode=desktop` and press **Enter**. | Drag to look, click to pinch. |
+| Headset simulator | Open the page on `localhost` and press **Enter VR**. | Starts with both hands. Aim either hand and click **Pinch** in its panel. The hand/gamepad icon beside Play switches input modes. |
+| Real headset | Open the published HTTPS site in the headset browser and choose **Enter VR**. Physical headset validation is pending. | With supported, permitted eye tracking, look at a target and pinch with either hand. Otherwise point and pinch. Controllers can select with the trigger. |
 
-The page opens on a plain first page: the title, one line, one **Enter** button. Where a headset is on offer the button starts a session; on a desktop it starts the mouse mode. A browser that cannot draw the book gets one plain sentence in place of the button. When a session ends the first page returns.
+The landing page shows **Enter VR** for a headset and **Enter** in screen mode. **Starting VR…** appears while the headset session opens. A browser that cannot draw the book shows a recovery message and **Retry**. When a session ends the landing page returns.
 
 The simulator is injected by the dev server only. To see exactly what a visitor without a headset gets:
 
