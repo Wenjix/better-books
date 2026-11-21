@@ -116,18 +116,19 @@ export async function recovery(page, origin = "https://localhost:8081") {
   await pick("Maya Chen");
   await pick("Back to tools");
   await pick("Play world video");
-  await page.waitForFunction(() => window.__plate.experience.machine.state === "walkin");
-  await pick("Menu");
-  assert(await page.evaluate(() => {
+  await page.waitForFunction(() => window.__plate.experience.clip.time > 0.3);
+  const pausedAt = await page.evaluate(() => {
     const e = window.__plate.experience;
-    const paused = e.clip.video.paused;
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     document.dispatchEvent(new Event("visibilitychange"));
+    return { paused: e.clip.video.paused, time: e.clip.time };
+  });
+  assert(pausedAt.paused, "absence pauses the film");
+  await page.evaluate(() => {
     delete document.hidden;
     document.dispatchEvent(new Event("visibilitychange"));
-    return paused && e.clip.video.paused;
-  }), "menu/absence hold");
-  await pick("Resume");
+  });
+  await page.waitForFunction((time) => window.__plate.experience.clip.time > time, pausedAt.time);
   await pick("Return to painting");
   await inside();
   // Request return on the same task that starts entry.
@@ -225,6 +226,13 @@ export async function recovery(page, origin = "https://localhost:8081") {
     await page.mouse.click(...await bareSpot(), { delay: 90 });
     await page.waitForFunction(hidden => window.__plate.experience.controls.state.hidden === hidden, hidden);
   }
+  assert(await page.evaluate(() => {
+    const sheet = window.__plate.experience.controls.sheet.root;
+    const hint = sheet.getObjectByName("Hint · Click the painting to bring back the tools");
+    return hint?.visible && hint.pointerEvents === "none" && sheet.children.length === 1;
+  }));
+  await page.mouse.click(...await bareSpot(), { delay: 90 });
+  await page.waitForFunction(() => !!window.__plate.experience.controls.sheet.root.getObjectByName("Friends"));
   // Load another title with no room milestone. Its opening spread still has
   // access to the reader's collection. A broken panorama can be retried there.
   await page.route("**/content/book.json", async (route) => {

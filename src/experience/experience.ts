@@ -412,7 +412,7 @@ export class Experience {
           },
         },
         walkin: {
-          // The session controls remain available throughout the clip.
+          // Return to painting stays available throughout playback.
           enter: () => {
             announce("walkin");
             this.walkWaited = 0;
@@ -432,7 +432,7 @@ export class Experience {
       "book",
     );
 
-    this.controls = new ReaderControls(this, !!options.demo);
+    this.controls = new ReaderControls(this, !!options.demo, options.screenVerb);
     stage.stage.add(this.controls.root);
     presence.onChange((present) => {
       cycles.reset();

@@ -235,11 +235,14 @@ async function visit(page, side) {
   await machine("inside");
   assert.equal(await page.evaluate(() => window.__route.e.room.mesh.visible), false);
   assert.deepEqual(await labels(), ["Painting tools"]);
-  const paintingCaptionShown = () => page.evaluate(() => window.__route.surfaces().some(
+  const controlPosition = (name) => page.evaluate((name) => window.__route.choices()
+    .find((o) => o.name === name).position.toArray(), name);
+  const skyPosition = await controlPosition("Painting tools");
+  assert.deepEqual(skyPosition, [-0.24, 0.145, 0]);
+  assert(await page.evaluate(() => window.__route.surfaces().some(
     (o) => o.name === "Hint · Painting tools" && o.pointerEvents === "none",
-  ));
-  assert.equal(await paintingCaptionShown(), true);
-  await pinchPaint();
+  )));
+  await select("Painting tools");
   await page.waitForFunction(() => window.__route.choices().some((o) => o.name === "Play world video"));
   assert.deepEqual((await labels()).sort(), ["Back to book", "Friends", "Hide overlays", "Leave a mark", "Play world video"]);
   await missBetween("Friends", "Leave a mark");
@@ -278,7 +281,8 @@ async function visit(page, side) {
   const commentBeforeFilm = (await state()).selected;
   await select("Play world video");
   await machine("walkin");
-  assert.deepEqual((await labels()).sort(), ["Menu", "Return to painting"]);
+  assert.deepEqual(await labels(), ["Return to painting"]);
+  assert.deepEqual(await controlPosition("Return to painting"), skyPosition);
   await page.waitForFunction(() => {
     const e = window.__route.e;
     return e.clip.time > 0.3 && e.relief.clipShare === 1 && e.plaque.captionShown;
@@ -294,10 +298,14 @@ async function visit(page, side) {
   assert.deepEqual([afterFilm.task, afterFilm.filter, afterFilm.selected], ["thought", "maya", commentBeforeFilm]);
   assert((await labels()).includes("Liked 3"));
   await select("Back to tools");
+  await select("Hide overlays");
+  assert.deepEqual(await labels(), []);
+  const restoreHint = "Hint · Pinch the painting to bring back the tools";
+  const visibleSurfaces = () => page.evaluate(() => window.__route.surfaces().map((o) => o.name));
+  assert.deepEqual(await visibleSurfaces(), [restoreHint]);
+  await page.waitForFunction((name) => !window.__route.surfaces().some((o) => o.name === name), restoreHint);
+  assert.deepEqual(await visibleSurfaces(), []);
   await pinchPaint();
-  assert.deepEqual(await labels(), ["Painting tools"]);
-  assert.equal(await paintingCaptionShown(), false);
-  await select("Painting tools");
   await select("Friends");
   assert.deepEqual((await labels()).sort(), ["Back to tools", "Hide overlays", "Leo Martin", "Maya Chen", "Nia Brooks", "Play world video", "You"]);
   await select("You");
@@ -335,14 +343,13 @@ async function visit(page, side) {
   if (side === "left") {
     await select("Play world video");
     await machine("walkin");
-    await select("Menu");
     await select("Return to painting");
     await machine("inside");
     const draft = await state();
     assert.deepEqual([draft.task, draft.selected, draft.reply], ["reply", "leo-ridge", 1]);
   }
   await select("Hide overlays");
-  assert.deepEqual(await labels(), ["Show overlays"]);
+  assert.deepEqual(await visibleSurfaces(), []);
   assert.deepEqual(await livePins(), []);
   await pinchPaint();
   assert.deepEqual([(await state()).selected, (await state()).reply], ["leo-ridge", 1]);
@@ -388,12 +395,12 @@ async function visit(page, side) {
     });
     return live;
   });
-  assert.deepEqual(hidden.sort(), ["Show overlays", "Unmarked painting"]);
+  assert.deepEqual(hidden, ["Unmarked painting"]);
   await page.evaluate(() => window.IWER_DEVICE.updateVisibilityState("visible-blurred"));
   await page.waitForTimeout(300);
   await page.evaluate(() => window.IWER_DEVICE.updateVisibilityState("visible"));
   await page.waitForTimeout(300);
-  await select("Show overlays");
+  await pinchPaint();
   assert((await state()).task === "review", "lost draft");
   await select("Back to book");
   await select("Keep editing");

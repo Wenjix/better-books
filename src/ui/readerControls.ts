@@ -15,6 +15,9 @@ import { friendButton, friendsEdgeY, friendsRailX } from "./galleryPortraits.js"
 import { drawCommentCard, type CommentContent } from "./commentCard.js";
 import { friendsY, paintingTool, placesY, toolPitch, toolSize, toolY, type ToolIcon } from "./paintingTools.js";
 
+const paintingControl = { x: -0.24, y: 0.145 };
+const restoreHintDuration = 3;
+
 const under = (object: Object3D, root: Object3D): boolean => {
   for (let p: Object3D | null = object; p; p = p.parent) if (p === root) return true;
   return false;
@@ -33,6 +36,8 @@ export class ReaderControls {
   private markReturn: { filter: Actor | null; selected: string } | null = null;
   private replyPage = 0;
   private paintingToolsOpened = false;
+  private quietPainting = false;
+  private restoreHintSeconds = restoreHintDuration;
   private hint = false;
   private readyGate = false;
   private missing = 0;
@@ -41,6 +46,7 @@ export class ReaderControls {
   constructor(
     private readonly experience: Experience,
     demo: boolean,
+    private readonly screenVerb: "Click" | "Tap" = "Click",
   ) {
     this.sheet = new Sheet(demo, () => this.refresh());
     this.pins = new PaintingPins(
@@ -59,6 +65,7 @@ export class ReaderControls {
     this.readyGate = returning;
     this.state.menu = null;
     this.resetPainting();
+    this.restoreHintSeconds = restoreHintDuration;
     if (returning) this.experience.frameMenu(true);
     this.refresh();
   }
@@ -81,7 +88,9 @@ export class ReaderControls {
   }
   toggleOverlays(): void {
     this.change(() => {
+      if (this.quietPainting) this.restoreHintSeconds = 0;
       this.state.hidden = !this.state.hidden;
+      this.quietPainting = this.state.hidden;
       if (!this.state.hidden) this.paintingToolsOpened = true;
     });
   }
@@ -91,6 +100,8 @@ export class ReaderControls {
       state = this.state;
     const ready = !experience.inXR || cycles.ready;
     this.missing = ready ? 0 : this.missing + dt;
+    if (this.quietPainting && experience.watched) this.restoreHintSeconds = Math.max(0, this.restoreHintSeconds - dt);
+    const showRestoreHint = this.quietPainting && this.restoreHintSeconds > 0;
     // The film borrows the painting. Keep the open conversation in place for
     // the return, but only an actual session menu should pause playback.
     const uiHold = experience.inClip ? state.menu !== null : state.held;
@@ -107,6 +118,8 @@ export class ReaderControls {
       experience.machine.isTransitioning,
       state.task,
       state.hidden,
+      this.quietPainting,
+      showRestoreHint,
       state.menu,
       this.readyGate,
       needsHand,
@@ -155,11 +168,14 @@ export class ReaderControls {
     );
     if (!experience.watched) return;
     if (hidden) {
-      const exploring = state.task === "explore" && !state.menu;
-      const label = exploring ? "Painting tools" : "Show overlays";
-      paintingTool(this.sheet, "tools", label, () => this.toggleOverlays(), 0, toolY, {
-        captionAtRest: experience.inXR && exploring && !this.paintingToolsOpened,
-      });
+      if (showRestoreHint) {
+        const verb = experience.inXR ? "Pinch" : this.screenVerb;
+        this.sheet.legend(`${verb} the painting to bring back the tools`, paintingControl.x, paintingControl.y).visible = true;
+      } else if (!this.quietPainting) {
+        paintingTool(this.sheet, "tools", "Painting tools", () => this.toggleOverlays(), paintingControl.x, paintingControl.y, {
+          captionAtRest: experience.inXR && !this.paintingToolsOpened,
+        });
+      }
       return;
     }
     if (state.menu) this.drawMenu();
@@ -174,8 +190,9 @@ export class ReaderControls {
     else if (inside) this.painting();
     else if (experience.inClip) {
       const returnToPainting = () => experience.navigate("painting");
-      if (experience.demo) paintingTool(this.sheet, "back", "Return to painting", returnToPainting, 0, rows[3]);
+      if (experience.demo) paintingTool(this.sheet, "back", "Return to painting", returnToPainting, paintingControl.x, paintingControl.y);
       else this.panel("Seated world preview · 10 seconds", [action("Return to painting", returnToPainting)]);
+      return;
     } else if (experience.machine.state === "book" && !experience.machine.isTransitioning && needsHand) {
       this.sheet.place({ label: "Bring either hand into view." }, -0.05, 0.11, 0.62);
     } else if (experience.machine.state === "page" && !experience.machine.isTransitioning) {
@@ -260,6 +277,8 @@ export class ReaderControls {
 
   resetPainting(): void {
     const menu = this.state.menu;
+    if (this.quietPainting) this.restoreHintSeconds = 0;
+    this.quietPainting = false;
     this.state.clearTask();
     this.state.menu = menu;
     this.state.resetGallery(this.experience.demo?.persona ?? "you");

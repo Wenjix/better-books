@@ -1,12 +1,12 @@
 # Portrait comments on the painting
 
-The painting opens with a small three-dot control below the reader’s sightline. Pinch an empty patch to reveal the tools. **Friends** opens the portrait rail and **Film** plays Borodino’s ten-second world video. The speech bubble with a plus starts a mark, the open book returns to the page and the cross puts the tools away. Aiming highlights an icon. A pinch in the space between icons leaves the tools open.
+The painting opens with a small three-dot control in the sky just left of centre. Pinch it or an empty patch to reveal the tools. **Friends** opens the portrait rail and **Film** plays Borodino’s ten-second world video. The speech bubble with a plus starts a mark, the open book returns to the page and the cross clears the controls. Pinch empty paint again to restore them. Aiming highlights an icon. A pinch in the space between icons leaves the tools open.
 
 ![The painting tools with the world video’s play triangle between the mark and book icons.](../output/painting-tools.jpg)
 
 With Friends open, a portrait on the painting shows who spoke and which detail they meant. Aim at it with tracked eyes when available, or point with either hand. Pinch to open the angled note. **Like**, **Reply** and **Close note** keep their positions as the highlight moves. The same person on the lower rail filters the painting to their places, including marks that lie outside the forward view.
 
-The **Film** triangle stays beside the four portraits. Pinch it while reading or drafting a reply. The rail clears for the film and returns to the same friend and detail when playback ends, including an early return.
+The **Film** triangle stays beside the four portraits. Pinch it while reading or drafting a reply. During playback, **Return to painting** sits in the same sky position as the three dots. The rail returns to the same friend and detail when playback ends, including an early return.
 
 ![Maya’s comment beside her portrait in the running reader, with all four people still available below.](../output/portrait-comment.jpg)
 
