@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type PlateVisit, marginRows } from "./margin.js";
+import { type PlateVisit, demoMarginRows, marginRows } from "./margin.js";
 
 const visit = (over: Partial<PlateVisit>): PlateVisit => ({ id: "hess", name: "Hess", opened: false, count: null, recent: [], marksKnown: false, ...over });
 const A = { emblem: 1, colour: 1 };
@@ -43,5 +43,32 @@ describe("marginRows", () => {
       visit({ id: "c", name: "C", opened: true, marksKnown: true }),
     ]);
     expect(rows.map((r) => r.line)).toEqual(["B · no other reader's marks yet", "C · no other reader's marks yet"]);
+  });
+});
+
+describe("demoMarginRows", () => {
+  const counts = (table: Record<string, [total: number, own: number]>) => (plate: string) => {
+    const [total, own] = table[plate] ?? [0, 0];
+    return { total, own };
+  };
+
+  it("counts the demo marks in the plate ahead, under its seal", () => {
+    expect(demoMarginRows([visit({})], counts({ hess: [3, 0] }))).toEqual([{ sealed: true, line: "3 demo marks in the plate ahead", recent: [] }]);
+    expect(demoMarginRows([visit({})], counts({}))[0].line).toBe("No marks in the plate ahead yet");
+  });
+
+  it("says which of an opened plate's marks are the reader's own", () => {
+    expect(demoMarginRows([visit({ opened: true })], counts({ hess: [3, 0] }))[0]).toEqual({ sealed: false, line: "3 demo marks from friends", recent: [] });
+    expect(demoMarginRows([visit({ opened: true })], counts({ hess: [4, 1] }))[0].line).toBe("4 demo marks, 1 of them yours");
+    expect(demoMarginRows([visit({ opened: true })], counts({ hess: [1, 1] }))[0].line).toBe("1 demo mark, yours");
+    expect(demoMarginRows([visit({ opened: true })], counts({ hess: [2, 2] }))[0].line).toBe("2 demo marks, all yours");
+  });
+
+  it("names each opened plate, never prints a bare nought, and leaves out a plate not yet opened", () => {
+    const rows = demoMarginRows(
+      [visit({ opened: true }), visit({ id: "lejeune", name: "Lejeune", opened: true }), visit({ id: "third", name: "Third" })],
+      counts({ hess: [4, 1] }),
+    );
+    expect(rows.map((row) => row.line)).toEqual(["Hess \u00b7 4 demo marks, 1 yours", "Lejeune \u00b7 no marks yet"]);
   });
 });

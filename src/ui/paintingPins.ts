@@ -18,19 +18,28 @@ import type { DemoMark } from "../social/store.js";
 import type { Sheet } from "./sheet.js";
 
 const eye = new Vector3(0, SEAT.eyeHeight, 0);
+/**
+ * A hand's ray reports where it points every frame. One that has said nothing for this long has
+ * gone (the hand was lost to tracking): its ring goes too. Seconds. A mouse reports only when it
+ * moves, so its ring stays until it leaves.
+ */
+const STALE_SECONDS = 0.3;
 
 /** The surface uses the same depth-refined ray projection as the public mark layer. */
 export class PaintingPins {
   readonly root = new Group();
   readonly surface: PinchTarget;
   private scene: PlateScene | null = null;
-  private readonly cursor = new Mesh(
-    new RingGeometry(0.024, 0.032, 32),
-    new MeshBasicMaterial({ color: 0xffe2a5, depthTest: false }),
-  );
+  private readonly ring = new RingGeometry(0.024, 0.032, 32);
+  private readonly ringMaterial = new MeshBasicMaterial({ color: 0xffe2a5, depthTest: false });
+  /** The spot chosen for the mark being written. */
+  private readonly cursor = this.makeRing();
+  /**
+   * Where each ray would put a mark, one ring for each hand. With one ring between them the hand that
+   * was read last took it, and a reader placing with the other hand saw no ring where they pointed.
+   */
+  private readonly previews = new Map<number, { ring: Mesh; idle: number; ray: boolean }>();
   private readonly leaders: Line<BufferGeometry, LineBasicMaterial>[] = [];
-  private draft: { u: number; v: number } | null = null;
-  private pointing = -1;
 
   constructor(select: (u: number, v: number) => void) {
     const shell = new Mesh(new SphereGeometry(48, 16, 12), new MeshBasicMaterial({ visible: false, side: BackSide }));
@@ -42,35 +51,50 @@ export class PaintingPins {
       handCursor: false,
       canSelect: (p) => !!hit(p),
       onMove: (p) => {
-        const at = hit(p);
-        this.pointing = p.pointerId;
-        this.showCursor(at?.position);
+        let preview = this.previews.get(p.pointerId);
+        if (!preview) this.previews.set(p.pointerId, (preview = { ring: this.makeRing(), idle: 0, ray: p.source === "xr" }));
+        preview.idle = 0;
+        this.showAt(preview.ring, hit(p)?.position);
       },
       onLeave: (id) => {
-        if (this.pointing === id && !this.draft) this.showCursor();
+        const preview = this.previews.get(id);
+        if (preview) this.showAt(preview.ring);
       },
       onPinch: (p) => {
         const at = hit(p);
         if (at) select(at.u, at.v);
       },
     });
-    this.cursor.pointerEvents = "none";
-    this.cursor.renderOrder = 31;
-    this.cursor.visible = false;
-    this.root.add(shell, this.cursor);
+    this.root.add(shell);
   }
-  private showCursor(p?: Vector3): void {
-    this.cursor.visible = !!p;
+  private makeRing(): Mesh {
+    const ring = new Mesh(this.ring, this.ringMaterial);
+    ring.pointerEvents = "none";
+    ring.renderOrder = 31;
+    ring.visible = false;
+    this.root.add(ring);
+    return ring;
+  }
+  private showAt(ring: Mesh, p?: Vector3): void {
+    ring.visible = !!p;
     if (!p) return;
-    this.cursor.position.copy(p).lerp(eye, 0.012);
-    this.cursor.scale.setScalar(p.distanceTo(eye));
-    this.cursor.lookAt(eye);
+    ring.position.copy(p).lerp(eye, 0.012);
+    ring.scale.setScalar(p.distanceTo(eye));
+    ring.lookAt(eye);
+  }
+  /** Each frame: a ring whose ray has stopped reporting (a hand lost to tracking) is put away. */
+  animate(dt: number): void {
+    for (const preview of this.previews.values()) {
+      if (!preview.ray || !preview.ring.visible) continue;
+      preview.idle += dt;
+      if (preview.idle > STALE_SECONDS) preview.ring.visible = false;
+    }
   }
   update(scene: PlateScene | null, placing: boolean, draft: { u: number; v: number } | null): void {
     this.scene = scene;
-    this.draft = draft;
     this.surface.setEnabled(placing);
-    this.showCursor(scene && draft ? scene.anchor(draft.u, draft.v) : undefined);
+    if (!placing) for (const preview of this.previews.values()) preview.ring.visible = false;
+    this.showAt(this.cursor, scene && draft ? scene.anchor(draft.u, draft.v) : undefined);
     for (const line of this.leaders) {
       line.removeFromParent();
       line.geometry.dispose();

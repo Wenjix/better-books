@@ -69,10 +69,14 @@ export class ReaderControls {
   update(dt: number): void {
     const experience = this.experience,
       state = this.state;
+    this.sheet.animate(dt);
+    this.pins.animate(dt);
     const ready = !experience.inXR || cycles.ready;
-    this.missing = ready ? 0 : this.missing + dt;
-    const needsHand =
-      !ready && (this.readyGate || experience.machine.state === "book" || (state.held && this.missing > 1.5));
+    // Counted only while the reader is there, a frame at a time: time away is not time spent without a hand.
+    this.missing = ready || !experience.watched ? 0 : this.missing + Math.min(dt, 0.1);
+    // Something waits on a hand: a choice that is open, or the story held since the reader came back.
+    const waiting = state.held || experience.awaitingHand;
+    const needsHand = !ready && (this.readyGate || experience.machine.state === "book" || (waiting && this.missing > 1.5));
     const teach =
       !this.readyGate &&
       !state.menu &&
@@ -104,7 +108,7 @@ export class ReaderControls {
     this.signature = signature;
     experience.setUIHold(state.held || this.readyGate || (!ready && experience.machine.state === "book"));
     this.sheet.clear();
-    this.hint = needsHand && !!state.held;
+    this.hint = needsHand && waiting;
     this.root.visible = experience.watched;
     const inside = experience.machine.state === "inside" && !experience.machine.isTransitioning;
     const exposed = experience.watched && !this.readyGate && !state.hidden && !state.menu;
@@ -179,6 +183,8 @@ export class ReaderControls {
         0.21,
       );
       instruction.pointerEventsOrder = 0;
+      // The instruction has said it: no second line with the same words.
+      if (needsHand) this.hint = false;
     } else if (experience.machine.state === "page" && !experience.machine.isTransitioning) {
       if (experience.book.plateMissing) this.row(rows[0], [action("Retry painting", () => experience.retryPlate())]);
       else if (experience.relief)
@@ -187,6 +193,8 @@ export class ReaderControls {
     const footer: Choice[] = [];
     if (inside && experience.demo?.persona === "maya" && !this.readyGate)
       footer.push(action("Return to You", () => state.leave(() => this.switchPersona("you"))));
+    // The book is up at reading height: what would lie across its pages sits above it instead.
+    const atBook = !this.readyGate && (experience.machine.state === "book" || experience.machine.state === "page");
     if (!state.menu)
       this.sheet.menuLauncher(
         () =>
@@ -195,10 +203,10 @@ export class ReaderControls {
             this.menu(inside && !this.readyGate ? "more" : "session");
           }),
         teach && !this.usedMenu,
-        !this.readyGate && (experience.machine.state === "book" || experience.machine.state === "page"),
+        atBook,
       );
     else if (state.menu === "more" || state.menu === "session")
-      this.sheet.resume(() => this.change(() => this.menu(null)));
+      this.sheet.resume(() => this.change(() => this.menu(null)), atBook);
     if (inside && !this.readyGate)
       footer.push(
         action("Hide overlays", () => {
@@ -214,6 +222,9 @@ export class ReaderControls {
   }
 
   resetPainting(): void {
+    // A note left open when the visit was finished must not stay open behind the fresh painting:
+    // it would keep the ribbon and the other rings put away with nothing on show to close.
+    this.experience.notes.closeNote();
     const menu = this.state.menu;
     this.state.clearTask();
     this.state.menu = menu;

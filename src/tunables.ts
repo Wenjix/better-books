@@ -131,6 +131,11 @@ export const TUNABLES = {
   framebufferScale: 1,
   /** How strongly the edges of the view are drawn at lower resolution: 0 none, 1 the most. */
   foveation: 1,
+  /**
+   * Frames a second to ask the headset for when a session starts: 90, say. 0 leaves the headset's own choice.
+   * Whatever the rate, a lower one (never below 72) is tried if frames keep arriving late: see platform/frameRate.ts.
+   */
+  targetFrameRate: 0,
 
   // --- Debug --------------------------------------------------------------
   /** Apply the relief's distances with no wrap, whatever state the plate is in. */

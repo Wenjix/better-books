@@ -5,7 +5,7 @@ import { loadBookFonts } from "../book/fonts.js";
 import { countWords, lineOfWord } from "../book/layout.js";
 import { Narration, lineStartTime } from "../book/narration.js";
 import { evenTiming, parseTiming } from "../book/timing.js";
-import { type PlateVisit, marginRows } from "../book/margin.js";
+import { type PlateVisit, demoMarginRows, marginRows } from "../book/margin.js";
 import { DESKTOP, SEAT, TURN } from "../config.js";
 import { type Plate, contentUrl, loadBook, loadJson, loadPlate } from "../content/content.js";
 import { PlateCache } from "../content/plateCache.js";
@@ -39,6 +39,7 @@ import { cycles } from "../platform/handInput.js";
 import { StateMachine } from "./machine.js";
 import { quietFor } from "./overlays.js";
 import { type Progress, type ProgressStore, savedState } from "./progress.js";
+import type { VisitFacts } from "./visitLine.js";
 
 /**
  * The experience: one state machine and the things it drives.
@@ -134,6 +135,8 @@ export class Experience {
   private checkpoint: Progress | null = null;
 
   get inXR(): boolean { return !!this.world.renderer.xr.getSession(); }
+  /** The story is held since the reader came back, until a hand is seen open: see the "recovery" hold. */
+  get awaitingHand(): boolean { return this.holds.has("recovery"); }
   get demo(): DemoSocialStore | undefined { return this.options.demo; }
   get activePlate(): Plate | null { return this.plate; }
   get inClip(): boolean { return this.machine.state === "walkin" || this.machine.destination === "walkin"; }
@@ -938,6 +941,27 @@ export class Experience {
     };
   }
 
+  /**
+   * What the first page may say of the visit there is to pick up: where the reader's place is, and
+   * what they have left in the paintings. Null when there is nothing to pick up.
+   */
+  visitFacts(saved: Progress | null = this.progress()): VisitFacts | null {
+    if (!saved) return null;
+    const demo = this.demo;
+    if (!demo) {
+      const marks = saved.opened.reduce((sum, plate) => sum + this.store.ownMarks(plate).length, 0);
+      return { state: saved.state, marks, likes: 0, replies: 0, demo: false };
+    }
+    const own = demo.all().filter((mark) => mark.actor === "you");
+    return {
+      state: saved.state,
+      marks: own.length,
+      likes: own.reduce((sum, mark) => sum + mark.likes.filter((actor) => actor !== "you").length, 0),
+      replies: own.reduce((sum, mark) => sum + Object.keys(mark.replies).filter((actor) => actor !== "you").length, 0),
+      demo: true,
+    };
+  }
+
   private saveProgress(): void {
     this.sinceSaved = 0;
     const progress = this.progress();
@@ -1186,10 +1210,14 @@ export class Experience {
    */
   private showMargin(): void {
     const visits = [...this.visits.values()];
+    const demo = this.demo;
     this.book.setMargin({
-      rows: this.demo ? visits.slice(0,2).map(v => ({
-        sealed: !v.opened, line: this.demo!.list(v.id).length + " local demo marks", recent: [],
-      })) : marginRows(visits),
+      rows: demo
+        ? demoMarginRows(visits, (plate) => {
+            const marks = demo.list(plate);
+            return { total: marks.length, own: marks.filter((mark) => mark.actor === "you").length };
+          })
+        : marginRows(visits),
       bookplate: this.store.bookplate,
       stamped: visits.some((visit) => visit.opened),
     });

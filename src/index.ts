@@ -6,10 +6,12 @@ import { readDebugOptions } from "./dev/debugOptions.js";
 import { setFaults } from "./dev/faults.js";
 import { Experience, ExperienceSystem } from "./experience/experience.js";
 import { FEATURE_WALKIN } from "./features.js";
-import { ProgressStore } from "./experience/progress.js";
+import { type Progress, ProgressStore } from "./experience/progress.js";
+import { visitLine } from "./experience/visitLine.js";
 import { DEMO_PROGRESS, DemoSocialStore } from "./social/store.js";
 import { browserStorage } from "./marks/storage.js";
 import { DesktopLookSystem } from "./platform/desktopLook.js";
+import { followFrameRate } from "./platform/frameRate.js";
 import { enterSession } from "./platform/launch.js";
 import { installHandInput } from "./platform/handInput.js";
 import { useLocalInputVisuals } from "./platform/inputVisuals.js";
@@ -70,6 +72,8 @@ async function boot(): Promise<void> {
   useLocalInputVisuals(world);
   world.registerSystem(SeatSystem).registerSystem(DesktopLookSystem).registerSystem(ExperienceSystem);
   followXrQuality(world);
+  // If the scene cannot hold the headset's frame rate, ask for the next one down rather than stutter.
+  followFrameRate(world, world.getSystem(ExperienceSystem)!.eachFrame);
 
   const stage = createStage(world);
   const look = world.getSystem(DesktopLookSystem);
@@ -88,11 +92,13 @@ async function boot(): Promise<void> {
 
   let experience: Experience;
   let headset: boolean;
+  /** Under the buttons, when there is a visit to pick up: where the reader's place is kept, and what they have left. */
+  const sayVisit = (place: Progress | null): void => landing.say(visitLine(experience.visitFacts(place)));
   try {
     [experience, headset] = await Promise.all([
       Experience.create(world, stage, look, {
         plateId: debug.plate,
-        onFinish: () => { landing.setResume(experience.progress() !== null); landing.show(); },
+        onFinish: () => { landing.setResume(experience.progress() !== null); landing.show(); sayVisit(experience.progress()); },
         progress,
         demo,
         seat,
@@ -161,6 +167,7 @@ async function boot(): Promise<void> {
     experience.startAgain();
     resumed = true; // Nothing to pick up any more.
     landing.setResume(false);
+    landing.say("");
     enter();
   });
 
@@ -169,8 +176,10 @@ async function boot(): Promise<void> {
     if (!useHeadset) return;
     if (visibility === VisibilityState.NonImmersive) {
       // Before the first entry the offer is what was saved last time; after it, wherever this visit has got to.
-      landing.setResume(entered ? experience.progress() !== null : saved !== null && !resumed);
+      const place = entered ? experience.progress() : resumed ? null : saved;
+      landing.setResume(place !== null);
       landing.show();
+      sayVisit(place);
       experience.setAtFirstPage(true);
     } else {
       landing.hide(false);
@@ -179,6 +188,7 @@ async function boot(): Promise<void> {
   });
 
   landing.ready();
+  sayVisit(saved);
   const readyMs = Math.round(performance.now());
   document.documentElement.dataset.readyMs = String(readyMs);
   console.info(`[boot] The book was ready ${readyMs} ms after the page began to load.`);

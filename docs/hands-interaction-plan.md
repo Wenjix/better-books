@@ -136,4 +136,4 @@ The browser/emulator route is reproducible with the dev server running on its de
 node scripts/browser/like-and-hide.mjs /path/to/playwright/index.mjs
 ```
 
-The route runs both simulated hands separately and exercises recovery in a disposable browser context. Record physical results in the headset checklist.
+The route runs both simulated hands separately, then the hand cases one hand cannot reach (`scripts/browser/hands.mjs`: neither hand in view on return, one hand resting pinched, both hands placing), and exercises recovery in a disposable browser context. Record physical results in the headset checklist.
