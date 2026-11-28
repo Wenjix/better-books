@@ -111,17 +111,21 @@ export async function hands(page) {
     d.hands.left.connected = d.hands.right.connected = false;
     await wait(500);
     d.updateVisibilityState("visible");
-    await wait(2400);
+    await wait(600);
+    // Not at once: a hand is given the same second and a half to be seen as anywhere else.
+    const atOnce = hint();
+    await wait(1800);
     const waiting = { hidden: e.controls.state.hidden, hint: hint(), choices: shown() };
     d.hands.left.connected = d.hands.right.connected = true;
     await wait(500);
     const back = { hint: hint(), choices: shown() };
     await pick("right", "Show overlays");
-    return { waiting, back, restored: !e.controls.state.hidden };
+    return { atOnce, waiting, back, restored: !e.controls.state.hidden };
   });
   assert.deepEqual(
     hidden,
     {
+      atOnce: false,
       waiting: { hidden: true, hint: true, choices: ["Show overlays"] },
       back: { hint: false, choices: ["Show overlays"] },
       restored: true,
