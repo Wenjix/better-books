@@ -170,6 +170,17 @@ describe("followFrameRate", () => {
     expect(asks).toHaveLength(2);
   });
 
+  it("makes its one trial once in a session, whatever changes the rate afterwards", async () => {
+    const { session, asks, frames } = rig();
+    frames(shown(12, 90), 12);
+    await asks[0].settle(true);
+    frames(shown(12, 72), 12);
+    // The system puts the rate up again by itself, and the frames are late again.
+    session.frameRate = 90;
+    frames(shown(12, 90), 60);
+    expect(asks.map((ask) => ask.rate)).toEqual([72]);
+  });
+
   it("leaves the session alone once the headset has refused", async () => {
     const { asks, frames } = rig();
     frames(shown(12, 90), 12);

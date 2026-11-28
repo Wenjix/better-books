@@ -948,10 +948,9 @@ export class Experience {
   visitFacts(saved: Progress | null = this.progress()): VisitFacts | null {
     if (!saved) return null;
     const demo = this.demo;
-    if (!demo) {
-      const marks = saved.opened.reduce((sum, plate) => sum + this.store.ownMarks(plate).length, 0);
-      return { state: saved.state, marks, likes: 0, replies: 0, demo: false };
-    }
+    // Every mark the reader has left, not only those in the plates opened in this visit:
+    // Start again clears the reader's place, and their marks stay where they are.
+    if (!demo) return { state: saved.state, marks: this.store.ownCount, likes: 0, replies: 0, demo: false };
     const own = demo.all().filter((mark) => mark.actor === "you");
     return {
       state: saved.state,

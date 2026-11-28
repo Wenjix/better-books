@@ -140,6 +140,10 @@ export class ReaderControls {
           }),
         ),
       ]);
+      // Hidden is not silent. If the story has waited for a hand since the reader came back, it says so
+      // here too; Show overlays stays the one thing that can be chosen. A hand resting out of view while
+      // a draft waits behind the hidden view asks for nothing.
+      if (needsHand && experience.awaitingHand) this.handHint();
       return;
     }
     if (
@@ -214,11 +218,16 @@ export class ReaderControls {
         }),
       );
     if (this.hint && !this.readyGate) {
-      this.sheet.tile({ label: "Bring either hand into view" }, 0, 0.405, 0.49, 0.055);
+      this.handHint();
     } else if (inside && experience.demo?.persona === "maya" && !this.readyGate) {
       this.sheet.tile({ label: "Previewing as Maya · Demo" }, 0, 0.416, 0.47, 0.065);
     }
     this.sheet.dockActions(footer.map((c) => ({ ...c, run: () => this.change(c.run!) })));
+  }
+
+  /** One quiet line at the top of the forward area. It takes no pinch. */
+  private handHint(): void {
+    this.sheet.tile({ label: "Bring either hand into view" }, 0, 0.405, 0.49, 0.055);
   }
 
   resetPainting(): void {

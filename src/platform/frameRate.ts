@@ -156,24 +156,19 @@ export function followFrameRate(world: World, eachFrame: Set<(dt: number) => voi
   let last = 0;
   /** A change has been asked for and not yet answered: nothing is measured meanwhile. */
   let asking = false;
-  /** The headset refused a change: this session is left as it is. */
-  let refused = false;
-  /** Changes asked of this session. One trial needs two at most, and one more may come from the address. */
-  let asked = 0;
+  /** This session is left as it is: the headset refused a change, or the one trial has been made. */
+  let stopped = false;
+  /** The session's one trial has begun: nothing may begin another. */
+  let tried = false;
 
   const ask = (to: RateSession, rate: number, why: string): void => {
     if (!to.updateTargetFrameRate) return;
-    // A headset that answers a request with some other rate must not be asked over and over.
-    if (++asked > 3) {
-      refused = true;
-      return;
-    }
     asking = true;
     void to
       .updateTargetFrameRate(rate)
       .then(() => problems.note(`The frame rate is now ${rate} a second: ${why}.`))
       .catch((err) => {
-        if (to === session) refused = true;
+        if (to === session) stopped = true;
         problems.note(`The headset would not change its frame rate to ${rate}.`, err);
       })
       .finally(() => {
@@ -190,17 +185,24 @@ export function followFrameRate(world: World, eachFrame: Set<(dt: number) => voi
       session = current;
       governor = null;
       last = 0;
-      asking = refused = false;
-      asked = 0;
+      asking = stopped = tried = false;
       const wanted = session && requestedRate(TUNABLES.targetFrameRate, session.supportedFrameRates);
       if (session && wanted && wanted !== session.frameRate) ask(session, wanted, "it was asked for from the address");
     }
-    if (!session?.updateTargetFrameRate || !session.supportedFrameRates || asking || refused) return;
-    // The rate is only known once the session is drawing. A rate that is not the one last asked
-    // for was set from outside (the address, the system): measuring starts afresh against it.
+    if (!session?.updateTargetFrameRate || !session.supportedFrameRates || asking || stopped) return;
+    // The rate is only known once the session is drawing.
     const rate = session.frameRate;
     if (typeof rate !== "number" || !(rate > 0)) return;
-    if (!governor || governor.rate !== rate) governor = new FrameRateGovernor(rate, session.supportedFrameRates);
+    if (!governor || governor.rate !== rate) {
+      // A rate that is not the one last asked for was set from outside: by the address, by the system,
+      // or by a headset that answered a request with some other rate. Before the trial, measuring starts
+      // afresh against it. After, it stands: a session gets one trial, and is not asked over and over.
+      if (tried) {
+        stopped = true;
+        return;
+      }
+      governor = new FrameRateGovernor(rate, session.supportedFrameRates);
+    }
 
     const dt = last > 0 ? (now - last) / 1000 : 0;
     last = now;
@@ -210,6 +212,8 @@ export function followFrameRate(world: World, eachFrame: Set<(dt: number) => voi
       return;
     }
     const next = governor.sample(dt);
-    if (next !== null) ask(session, next, next < rate ? "frames were arriving late" : "the lower rate was no better");
+    if (next === null) return;
+    tried = true;
+    ask(session, next, next < rate ? "frames were arriving late" : "the lower rate was no better");
   });
 }

@@ -72,7 +72,7 @@ export async function hands(page) {
         .filter((o) => o.visible && o.geometry?.type === "RingGeometry")
         .map((o) => o.position.distanceTo(at) / at.distanceTo(new V(0, 1.2, 0)));
     };
-    window.__both = { e, d, V, wait, aim, press, pick, ringsNear };
+    window.__both = { e, d, V, wait, aim, press, pick, choices, ringsNear };
   });
 
   // The headset comes off and goes back on with both hands out of view. The story waits for a hand,
@@ -100,6 +100,35 @@ export async function hands(page) {
     "the wait for a hand after coming back",
   );
 
+  // The same with the overlays hidden: the line shows there too, and Show overlays is still all that can be chosen.
+  const hidden = await page.evaluate(async () => {
+    const { e, d, pick, choices, wait } = window.__both;
+    const hint = () => e.controls.sheet.root.children.some((o) => o.visible && o.name === "Bring either hand into view");
+    const shown = () => choices().map((o) => o.name);
+    await pick("right", "Hide overlays");
+    d.updateVisibilityState("visible-blurred");
+    await wait(300);
+    d.hands.left.connected = d.hands.right.connected = false;
+    await wait(500);
+    d.updateVisibilityState("visible");
+    await wait(2400);
+    const waiting = { hidden: e.controls.state.hidden, hint: hint(), choices: shown() };
+    d.hands.left.connected = d.hands.right.connected = true;
+    await wait(500);
+    const back = { hint: hint(), choices: shown() };
+    await pick("right", "Show overlays");
+    return { waiting, back, restored: !e.controls.state.hidden };
+  });
+  assert.deepEqual(
+    hidden,
+    {
+      waiting: { hidden: true, hint: true, choices: ["Show overlays"] },
+      back: { hint: false, choices: ["Show overlays"] },
+      restored: true,
+    },
+    "the wait for a hand with overlays hidden",
+  );
+
   // The left hand lies in the lap with thumb on finger the whole time: it is tracked, and it reports a pinch.
   const resting = await page.evaluate(async () => {
     const { e, d, V, aim, pick, press, wait } = window.__both;
@@ -123,7 +152,7 @@ export async function hands(page) {
 
   // Placing with the left hand while the right is also tracked: each ray has its own ring.
   const rings = await page.evaluate(async () => {
-    const { e, V, aim, pick, press, ringsNear, wait } = window.__both;
+    const { e, d, V, aim, pick, press, ringsNear, wait } = window.__both;
     await pick("left", "Leave a mark");
     await aim("right", e.relief.anchor(0.72, 0.4));
     await aim("left", e.relief.anchor(0.3, 0.5));
@@ -134,13 +163,35 @@ export async function hands(page) {
     await aim("right", new V(0.3, 0.2, -0.2));
     await wait(150);
     const alone = { left: near(0.3, 0.5), right: near(0.72, 0.4) };
+    // Both rays on the painting again, and the left hand pinches: the mark is the left hand's, not the right's.
+    await aim("right", e.relief.anchor(0.72, 0.4));
+    await aim("left", e.relief.anchor(0.3, 0.5));
     await press("left");
-    return { both, alone, task: e.controls.state.task, spot: e.controls.state.spot };
+    const placed = { task: e.controls.state.task, spot: e.controls.state.spot };
+    // Placing again with both rays on the painting, the right hand is lost to tracking: its ring goes, the other stays.
+    await pick("left", "Choose another spot");
+    await aim("right", e.relief.anchor(0.72, 0.4));
+    await aim("left", e.relief.anchor(0.3, 0.5));
+    await wait(150);
+    const tracked = { left: near(0.3, 0.5), right: near(0.72, 0.4) };
+    d.hands.right.connected = false;
+    await wait(700);
+    const lost = { left: near(0.3, 0.5), right: near(0.72, 0.4) };
+    d.hands.right.connected = true;
+    await wait(300);
+    return { both, alone, placed, tracked, lost };
   });
-  assert(rings.both.left < 0.03 && rings.both.right < 0.03, "each hand shows where it would place " + JSON.stringify(rings));
-  assert(rings.alone.left < 0.03 && rings.alone.right > 0.03, "the other hand took the ring away " + JSON.stringify(rings));
-  assert.equal(rings.task, "phrase");
-  assert(Math.abs(rings.spot.u - 0.3) < 0.025 && Math.abs(rings.spot.v - 0.5) < 0.025, "left-hand spot " + JSON.stringify(rings.spot));
+  const near = (rings) => rings.left < 0.03 && rings.right < 0.03;
+  const leftOnly = (rings) => rings.left < 0.03 && rings.right > 0.03;
+  assert(near(rings.both), "each hand shows where it would place " + JSON.stringify(rings));
+  assert(leftOnly(rings.alone), "the other hand took the ring away " + JSON.stringify(rings));
+  assert.equal(rings.placed.task, "phrase");
+  assert(
+    Math.abs(rings.placed.spot.u - 0.3) < 0.025 && Math.abs(rings.placed.spot.v - 0.5) < 0.025,
+    "the mark went where the pinching hand pointed " + JSON.stringify(rings.placed),
+  );
+  assert(near(rings.tracked), "both rings while both hands are tracked " + JSON.stringify(rings));
+  assert(leftOnly(rings.lost), "a lost hand's ring stayed, or took the other with it " + JSON.stringify(rings));
   assert.deepEqual(errors, []);
-  return { returned, resting, rings: { both: rings.both, alone: rings.alone, spot: rings.spot } };
+  return { returned, hidden, resting, rings };
 }

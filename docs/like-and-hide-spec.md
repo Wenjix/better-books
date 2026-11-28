@@ -62,7 +62,7 @@ LH-1: **Hide overlays** removes the title/demo badge, dock, thought/thread/compo
 
 LH-2: Hiding changes presentation only. It preserves the camera, selected friend, Explore/Friends mode, active task, draft, selected placement and current media hold state. It neither posts nor discards a draft. Restore returns the same task; the pinch that restores it cannot also activate that task.
 
-LH-3: No auto-hide timer and no gesture-only way back. A hand may rest out of tracking; Show overlays remains visibly discoverable when the hand returns. During an absence the scene is held, even if overlays were hidden.
+LH-3: No auto-hide timer and no gesture-only way back. A hand may rest out of tracking; Show overlays remains visibly discoverable when the hand returns. During an absence the scene is held, even if overlays were hidden. If the story is still waiting for a hand a second and a half after the reader comes back, the line “Bring either hand into view” shows here too. It takes no pinch; Show overlays stays the only target.
 
 LH-4: Hide applies to the painting view. The optional clip keeps its Return/menu controls and disclosure visible. Errors requiring action and the entry/resume lesson also keep their necessary controls. Do not offer Hide there.
 
