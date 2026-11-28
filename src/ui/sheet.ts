@@ -13,6 +13,21 @@ export const action = (label: string, run: () => void): Choice => ({ label, run 
 const DISTANCE = 1.4;
 const EM = 0.0355;
 const PX = 1200;
+/** A tile that was not there a moment ago takes this long to appear, seconds. One that stays does not blink. */
+const APPEAR_SECONDS = 0.14;
+/** A tile whose words change where it stands (Like to Liked) only dips: it starts this far along. */
+const SWAP_AGE = APPEAR_SECONDS * 0.35;
+/**
+ * Tile faces kept on the GPU after their panel has gone. A face is drawn and sent once; a panel the
+ * reader has seen before is then put up again without drawing or sending anything, so no frame runs long.
+ */
+const FACE_LIMIT = 48;
+
+/** One tile's picture: its canvas as a texture, and how many tiles on show are wearing it. */
+interface Face {
+  map: CanvasTexture;
+  users: number;
+}
 
 export function wrap(text: string, width: number, measure: (word: string) => number): string[] {
   const lines: string[] = [];
@@ -34,6 +49,14 @@ export function wrap(text: string, width: number, measure: (word: string) => num
 export const rows = [0.114, -0.035, -0.184, -0.333];
 const menuSize = 0.12;
 const menuX = -0.222;
+/** Where Resume sits while the book is at reading height: left of the menu's heading, their feet level. */
+export const resumeAtBook = { x: -0.24, y: 0.26 };
+/** How far a tile has come up, 0 to 1, this long after it was added: quick at first, then settling. */
+export function shownAt(age: number): number {
+  const t = Math.min(1, Math.max(0, age / APPEAR_SECONDS));
+  return 1 - (1 - t) ** 3;
+}
+
 export function rowWidth(y: number, height: number): number {
   return Math.min(
     0.8,
@@ -44,6 +67,16 @@ export function rowWidth(y: number, height: number): number {
 export class Sheet {
   readonly root = new Group();
   private clean: (() => void)[] = [];
+  private readonly faces = new Map<string, Face>();
+  /** What stood where in the panel just taken down, and in the one being put up. */
+  private before = new Set<string>();
+  private placed = new Set<string>();
+  /** The same, by place alone, whatever the words. */
+  private beforeRects = new Set<string>();
+  private placedRects = new Set<string>();
+  private appearing: { material: MeshBasicMaterial; age: number; place: string }[] = [];
+  /** Tiles still coming up when their panel was redrawn: they carry on from where they were. */
+  private carried = new Map<string, number>();
   readonly portraits = new Image();
   private readonly ctx = document.createElement("canvas").getContext("2d")!;
   constructor(demo: boolean, refresh: () => void) {
@@ -59,6 +92,31 @@ export class Sheet {
     for (const dispose of this.clean) dispose();
     this.clean = [];
     this.root.clear();
+    this.before = this.placed;
+    this.placed = new Set();
+    this.beforeRects = this.placedRects;
+    this.placedRects = new Set();
+    this.carried = new Map(this.appearing.map((tile) => [tile.place, tile.age]));
+    this.appearing = [];
+    // Let the faces longest out of use go, once there are more than are worth keeping.
+    for (const [key, face] of this.faces) {
+      if (this.faces.size <= FACE_LIMIT) break;
+      if (face.users > 0) continue;
+      face.map.dispose();
+      this.faces.delete(key);
+    }
+  }
+
+  /** Each frame: bring up the tiles that have just been added. */
+  animate(dt: number): void {
+    if (this.appearing.length === 0) return;
+    let settled = true;
+    for (const tile of this.appearing) {
+      tile.age += Math.min(dt, 0.05);
+      tile.material.opacity = shownAt(tile.age);
+      if (tile.age < APPEAR_SECONDS) settled = false;
+    }
+    if (settled) this.appearing = [];
   }
 
   lines(text: string, width: number): string[] {
@@ -126,7 +184,9 @@ export class Sheet {
       ctx.restore();
     };
     paint(false);
-    this.mount(action("Menu", open), canvas, menuX, aboveBook ? 0.014 : rows[3], menuSize, menuSize, paint);
+    // Its picture changes under the ray, so it keeps a canvas of its own.
+    const map = this.texture(canvas);
+    this.mount(action("Menu", open), map, () => map.dispose(), menuX, aboveBook ? 0.014 : rows[3], menuSize, menuSize, paint);
   }
 
   dockActions(choices: Choice[]): void {
@@ -138,17 +198,44 @@ export class Sheet {
     choices.forEach((choice, i) => this.tile(choice, left + width / 2 + i * (width + gap), rows[3], width, 0.123));
   }
 
-  resume(close: () => void): void {
-    this.tile(action("Resume", close), menuX, rows[3], 0.17, 0.112);
+  /**
+   * In the painting Resume takes the menu icon's own place in the footer. At the book that row lies
+   * across the open page, a nearer thing than the panel: there Resume sits beside the menu's heading.
+   */
+  resume(close: () => void, aboveBook: boolean): void {
+    if (aboveBook) this.tile(action("Resume", close), resumeAtBook.x, resumeAtBook.y, 0.17, 0.112);
+    else this.tile(action("Resume", close), menuX, rows[3], 0.17, 0.112);
   }
 
   tile(choice: Choice, x: number, y: number, width: number, height: number): Mesh {
+    const w = Math.ceil(width * PX),
+      h = Math.ceil(height * PX);
+    // Everything the picture is drawn from. The same tile asked for again wears the face it had.
+    const key = JSON.stringify([choice.label, !!choice.run, !!choice.selected, choice.portrait ?? null, choice.faces ?? null, w, h, this.portraits.naturalWidth > 0]);
+    let face = this.faces.get(key);
+    if (face) {
+      // Most lately used last: the first in line is the first to go.
+      this.faces.delete(key);
+    } else {
+      face = { map: this.texture(this.draw(choice, w, h, width)), users: 0 };
+    }
+    this.faces.set(key, face);
+    face.users += 1;
+    const worn = face;
+    return this.mount(choice, face.map, () => void (worn.users -= 1), x, y, width, height);
+  }
+
+  private texture(canvas: HTMLCanvasElement): CanvasTexture {
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = SRGBColorSpace;
+    return map;
+  }
+
+  private draw(choice: Choice, w: number, h: number, width: number): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(width * PX);
-    canvas.height = Math.ceil(height * PX);
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext("2d")!;
-    const w = canvas.width,
-      h = canvas.height;
     ctx.fillStyle = choice.selected || choice.label.startsWith("👍") ? "#245a9f" : choice.run ? "#20354b" : "#17212a";
     ctx.beginPath();
     ctx.roundRect(2, 2, w - 4, h - 4, 16);
@@ -209,20 +296,19 @@ export class Sheet {
       ctx.lineTo(w - 11, 10);
       ctx.stroke();
     }
-    return this.mount(choice, canvas, x, y, width, height);
+    return canvas;
   }
 
   private mount(
     choice: Choice,
-    canvas: HTMLCanvasElement,
+    map: CanvasTexture,
+    release: () => void,
     x: number,
     y: number,
     width: number,
     height: number,
     paintHover?: (pointed: boolean) => void,
   ): Mesh {
-    const map = new CanvasTexture(canvas);
-    map.colorSpace = SRGBColorSpace;
     const geometry = new PlaneGeometry(width, height);
     const material = new MeshBasicMaterial({
       map,
@@ -240,6 +326,17 @@ export class Sheet {
     mesh.userData.actionable = !!choice.run;
     mesh.pointerEventsOrder = 2;
     this.root.add(mesh);
+    // A tile that stood here before the panel was redrawn is simply there. A new one comes up quickly
+    // from nothing; one that takes another's place comes up from most of the way, so the place never looks empty.
+    const rect = [x, y, width, height].join("|");
+    const place = choice.label + "|" + rect;
+    this.placed.add(place);
+    this.placedRects.add(rect);
+    const age = this.before.has(place) ? this.carried.get(place) : this.beforeRects.has(rect) ? SWAP_AGE : 0;
+    if (age !== undefined) {
+      material.opacity = shownAt(age);
+      this.appearing.push({ material, age, place });
+    }
     const target =
       choice.run &&
       new PinchTarget(mesh, {
@@ -256,7 +353,7 @@ export class Sheet {
       });
     this.clean.push(() => {
       target?.dispose();
-      map.dispose();
+      release();
       geometry.dispose();
       material.dispose();
       mesh.removeFromParent();

@@ -54,7 +54,7 @@ The choice to keep this short seated experience to one interaction is deliberate
 
 A small stationary hand icon opens **Menu**. At the book it sits above the printed page. In the painting it sits at the left of the dock. The first page teaches the name, and pointing at the icon reveals “Menu” before selection. The hit target measures 120 mm square at 1.4 m. A normal point, pinch and release opens it with either hand. The illustration highlights on hover. Its **Open painting** button is visible as soon as the print is ready. The reading menu also offers a forward **Open painting** action.
 
-**Menu** separates content actions from a short **Session** page with Resume, Help, Centre view and Finish. Resume stays in the same footer slot on both main menu pages. Submenus use a single Back or Cancel. Paging arrows appear only for available directions. Closing the Friends chooser clears the portrait pins and returns to quiet Explore. Closing a thought dismisses the card and keeps the pins available. Menu pages may use two columns or explicit Next/Previous to preserve target sizes. Opening Menu pauses the story; Resume/Close restores the previous task. Centre view asks the reader to face comfortably forward and pinch, then realigns under a short fade.
+**Menu** separates content actions from a short **Session** page with Resume, Help, Centre view and Finish. In the painting, Resume stays in the same footer slot on both main menu pages, where the Menu icon was. At the book that slot lies across the open page, which is nearer than the panel; there Resume sits beside the menu's heading, above the pages. Submenus use a single Back or Cancel. Paging arrows appear only for available directions. Closing the Friends chooser clears the portrait pins and returns to quiet Explore. Closing a thought dismisses the card and keeps the pins available. Menu pages may use two columns or explicit Next/Previous to preserve target sizes. Opening Menu pauses the story; Resume/Close restores the previous task. Centre view asks the reader to face comfortably forward and pinch, then realigns under a short fade.
 
 ## 4. What “hideable” means
 
@@ -62,7 +62,7 @@ LH-1: **Hide overlays** removes the title/demo badge, dock, thought/thread/compo
 
 LH-2: Hiding changes presentation only. It preserves the camera, selected friend, Explore/Friends mode, active task, draft, selected placement and current media hold state. It neither posts nor discards a draft. Restore returns the same task; the pinch that restores it cannot also activate that task.
 
-LH-3: No auto-hide timer and no gesture-only way back. A hand may rest out of tracking; Show overlays remains visibly discoverable when the hand returns. During an absence the scene is held, even if overlays were hidden.
+LH-3: No auto-hide timer and no gesture-only way back. A hand may rest out of tracking; Show overlays remains visibly discoverable when the hand returns. During an absence the scene is held, even if overlays were hidden. If the story is still waiting for a hand a second and a half after the reader comes back, the line “Bring either hand into view” shows here too. It takes no pinch; Show overlays stays the only target.
 
 LH-4: Hide applies to the painting view. The optional clip keeps its Return/menu controls and disclosure visible. Errors requiring action and the entry/resume lesson also keep their necessary controls. Do not offer Hide there.
 
@@ -126,10 +126,12 @@ A usable hand has a current XR hand source, a valid current ray pose and usable 
 | Hands disappear during a choice | Keep the panel and draft. After a short grace period show a small “Bring either hand into view” hint. No task timeout. |
 | Hand returns already pinched | Wait for release, then a new pinch. No automatic click. |
 | Two hands pinch together | First eligible action wins. Consume competing presses for that step; both pressed hands must rearm before another action. Do not toggle a Like twice. |
+| One hand rests with thumb on finger | It has chosen nothing, so it holds nothing back. The other hand keeps choosing, pinch after pinch. The resting hand must open before it can choose. |
+| Both hands point at the painting while placing | Each ray shows its own ring. The mark goes where the pinching hand points. |
 | Panel opens/closes | Update the active input scope before the next target can receive input. Consume the triggering pinch; no click-through to the painting. |
 | Menu covers a draft | Suspend and preserve the draft. Only menu targets respond. Resume restores it. |
 | Headset removed, session hidden or system UI takes focus | Hold media and invalidate input directly from presence/session events, even without another render frame. |
-| Visibility returns | Require fresh hand readiness and preserve remaining menu/note/draft holds. Resume the reader’s previous task. |
+| Visibility returns | Require fresh hand readiness and preserve remaining menu/note/draft holds. Resume the reader’s previous task. If no open hand is seen within a second and a half, show “Bring either hand into view”, whatever the reader was doing. |
 | Session ends/reloads | Save committed social data and a stable reading position. Resume through the visible Continue flow. A clip restores its parent plate; no frame-exact reload promise. |
 | Asset or storage failure | Text/initials replace failed portraits; depth can fall back flat; narration can fall back silent. Failed local storage keeps the current visit usable and says “Saved for this visit.” Pinchable Retry/Back/Finish remain available. |
 

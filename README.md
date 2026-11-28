@@ -57,7 +57,7 @@ Add these to the URL. None of them is on by default.
 | `?loop=1` | With `?state=walkin`: keep the clip going round until the page is reloaded, to judge it. |
 | `?walkin=1` | Offer the walk-in for this visit, whatever `FEATURE_WALKIN` in `src/features.ts` says. See "The walk-in" below. |
 | `?open=0.5` | Start inside with the relief this far open, 0 to 1. |
-| `?debug=1` | The panels. On a desktop: a slider for every tunable, a **depth only** switch, cut or stretch at depth edges, head-offset sliders to see parallax without a headset, and a statistics line. In the headset: a panel up and to the left with frame rate, draw calls, triangles, texture count, where the experience is, and the last three things that went wrong. |
+| `?debug=1` | The panels. On a desktop: a slider for every tunable, a **depth only** switch, cut or stretch at depth edges, head-offset sliders to see parallax without a headset, and a statistics line. In the headset: a panel up and to the left with frame rate (and the rate the headset is aiming for), draw calls, triangles, texture count, where the experience is, and the last three things that went wrong. |
 | `?stats=1` | The frame rate alone, in the headset and on a desktop. |
 | `?mode=desktop` | **Enter** starts the mouse mode even where a headset is on offer. |
 | `?fail=depth` | Make a load fail, to watch the build step down: `image`, `depth`, `audio`, `sounds`, `marks`, `walkin`; commas for several. See below. |
@@ -66,7 +66,7 @@ They combine: `https://localhost:8081/?plate=test&state=inside&debug=1`.
 
 ### Tunables
 
-`src/tunables.ts` holds the numbers worth tuning by eye: the canvas distance `D0`, `near`, `far`, the coverage angle, the depth-edge threshold, the blur, every duration in the lift, hold, open and close sequence, the fold, dark, hold and ribbon timings between plates, the gains, the sizes of rings, marks and glyphs, the book's reach and type size, and the headset's framebuffer scale and foveation.
+`src/tunables.ts` holds the numbers worth tuning by eye: the canvas distance `D0`, `near`, `far`, the coverage angle, the depth-edge threshold, the blur, every duration in the lift, hold, open and close sequence, the fold, dark, hold and ribbon timings between plates, the gains, the sizes of rings, marks and glyphs, the book's reach and type size, the headset's framebuffer scale and foveation, and the frame rate to ask it for.
 
 There are three ways to change one, and none needs a rebuild:
 
@@ -103,7 +103,8 @@ Each step down is written to the console as one line of information beginning `[
 
 - **Ready in well under five seconds.** On a connection throttled to 20 Mbps with an empty cache, the production build's book is ready about 0.55 s after the page begins to load, having fetched 0.86 MB. The time is logged (`[boot] The book was ready … ms after the page began to load.`) and kept on `<html data-ready-ms>`.
 - **The first bundle is the book.** The splat renderer is reached only through a dynamic import, by a plate whose scene type is `world` (`src/world/world.ts`). `npm run build` prints where it landed and fails if it is ever in the first bundle. The physics engine the framework carries is not fetched either.
-- **A visit can be continued.** The state, the plate, the narration's position and the plates opened are saved as the reader goes (`borodino-plate-progress`, on the device). After a reload, or after a session ends, the first page offers **Continue** and **Start again**. Continue lands in the same state and plate, with the narration within a second or two of where it was.
+- **A visit can be continued.** The state, the plate, the narration's position and the plates opened are saved as the reader goes (`borodino-plate-progress`, on the device). After a reload, or after a session ends, the first page offers **Continue** and **Start again**. Continue lands in the same state and plate, with the narration within a second or two of where it was. Under the buttons one line says where the reader's place is kept and how many marks they have left (`src/experience/visitLine.ts`); in the demo it adds the likes and replies those marks have had.
+- **The frame rate steps down before it stutters.** The headset's browser chooses the session's rate. If frames keep arriving late for several seconds, the build asks the session for the lowest rate it supports that is not below 72 a second, and writes a `[step down]` line (`src/platform/frameRate.ts`). If frames arrive on time there, it stays. If they are late there too and come no sooner than before, the lower rate was no help and the build puts the first rate back. That is the one trial a session gets, whatever changes the rate afterwards. Nothing happens while frames are on time, or where a session's rate cannot be changed. `?targetFrameRate=90` asks for a rate at the start of a session, to judge it on a headset.
 - **Everything stops when nobody is there.** Headset off, system menu, or a hidden tab: the animations, timers and sound all stop, and carry on from the start of the line.
 - **The book waits behind the first page.** Before the reader enters, and after a session ends, nothing in the book moves or sounds. Continue picks the voice up at the same word.
 
@@ -289,13 +290,17 @@ Notes, marks, the ribbon, the sealed count and the positions the guns sound from
 
 **Kept ready.** Plates are fetched and decoded ahead of need and kept on the CPU side (`src/content/plateCache.ts`): the plate that is open, the one its ribbon leads to, and the book's own, which a close returns to. Coming back to a plate therefore does not touch the network. Each swap writes a `console.debug` line with the renderer's texture count and how many plate pictures are on the GPU.
 
-**The page margin** gives one row to each plate the reader has opened, named by the painter's surname when there is more than one, and has room for two.
+**The page margin** gives one row to each plate the reader has opened, named by the painter's surname when there is more than one, and has room for two. In the demo each row counts that plate's demo marks and says how many are the reader's own; a plate with none says so in words. The page is drawn and sent to the GPU again only when its foot has changed.
 
 ## Inside a plate: what can be pinched, and what is in the way
 
 **What can be pinched says so.** The plate on its page and the flat canvas before it opens both swell slowly with warm light at the rim (`setPulse` in `src/relief/relief.ts`); the rings send out a second ring; the book glows while a plate is open. All of it is slow (`src/platform/pulse.ts`): quick blinking is tiring in a headset.
 
 **Hide overlays** keeps the current task, draft, selected detail and media hold. The artwork and **Show overlays** remain visible. The restored panel accepts its next action after release. Menu, notes, mark drafts and conversations share the controls in `src/ui/readerControls.ts`.
+
+**The panel is redrawn without a long frame.** Each tile's picture is drawn and sent to the GPU once, and kept (`src/ui/sheet.ts`): a panel the reader has seen before goes up again with nothing drawn or sent. A tile that was already there does not blink when the panel changes; a new one comes up from nothing in a seventh of a second, and one whose words change where it stands (Like to Liked) only dips.
+
+**Either hand, whatever the other is doing.** A choice belongs to the hand that pinched: while that hand holds its pinch no other pinch counts, and one begun meanwhile is spent. A hand that only rests with thumb on finger has chosen nothing, so it never holds the other hand back (`src/platform/handInput.ts`). While a mark is being placed each hand's ray has its own ring on the painting. At the book, **Resume** sits beside the menu's heading, above the open pages; in the painting it takes the menu icon's place. A reader who comes back with neither hand in view sees "Bring either hand into view" while the story waits.
 
 **World preview · 10 seconds** appears in Menu and on the plaque when a plate has a loaded clip and the preview is enabled. The relief smooths and the clip dissolves over it. A caption attributes the continuation to a world model. The canvas grows around its centre while the clip plays. **Menu** pauses playback and **Return to painting** restores the relief, scale and ground. The same transition runs on completion or failure. `FEATURE_WALKIN` stays false pending the owner’s headset decision.
 
@@ -400,6 +405,7 @@ src/
   experience/
     machine.ts             the state machine
     progress.ts            where the reader had got to, kept on the device so a visit can be continued
+    visitLine.ts           the first page's one line about the visit to pick up: the place kept, the marks left
     overlays.ts            one overlay at a time: what steps back while a note or the list is open
     experience.ts          the states (book, page, plate, inside, between) and what they drive
   relief/
@@ -464,6 +470,7 @@ src/
     problems.ts            what has gone wrong: step downs, and anything nobody caught
     pulse.ts               the slow swell and the spreading ring that say "this can be pinched"
     xrQuality.ts           the headset's framebuffer scale and foveation, from the tunables
+    frameRate.ts           tries a lower frame rate when frames keep arriving late, and keeps it only if it helps
     desktopLook.ts         mouse and touch look when there is no headset
     inputVisuals.ts        local hand models, stand-in controllers
   dev/

@@ -90,14 +90,17 @@ export function createHeadsetPanel(world: World, experience: Experience, mode: "
     since = 0;
     frames = 0;
     slowest = 0;
+    // What the headset is aiming for, where it says: a rate below this is frames arriving late.
+    const aim = (world.renderer.xr.getSession() as (XRSession & { frameRate?: number }) | null)?.frameRate;
+    const frameLine = `${rate} frames a second (slowest ${worst})${typeof aim === "number" ? ` of ${Math.round(aim)}` : ""}`;
     if (mode === "frame rate") {
-      draw([`${rate} frames a second (slowest ${worst})`]);
+      draw([frameLine]);
       return;
     }
     const info = world.renderer.info;
     const recent = problems.recent().slice(-3);
     draw([
-      `${rate} frames a second (slowest ${worst})`,
+      frameLine,
       `${info.render.calls} draws   ${Math.round(info.render.triangles / 1000)}k triangles`,
       `${info.memory.textures} textures   ${info.memory.geometries} geometries`,
       `${experience.machine.state}${experience.machine.isTransitioning ? " (moving)" : ""}   plate ${experience.currentPlateId}`,

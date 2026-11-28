@@ -76,6 +76,11 @@ export class LocalStore {
     return [...(this.data.own[plate] ?? [])];
   }
 
+  /** How many marks the reader has left, in every plate. */
+  get ownCount(): number {
+    return Object.values(this.data.own).reduce((sum, marks) => sum + marks.length, 0);
+  }
+
   addOwn(mark: Mark): void {
     const list = this.data.own[mark.plate] ??= [];
     // A repeat post can come back with the mark already stored: keep one.

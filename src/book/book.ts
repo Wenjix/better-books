@@ -121,6 +121,8 @@ export class Book {
   private lift = 0;
   private time = 0;
   private bandLine: number | null = null;
+  /** The foot margin as last drawn on the chapter page: nothing, to begin with. */
+  private marginDrawn = JSON.stringify(null);
   private closeHint = false;
   private fading: { material: MeshBasicMaterial; opacity: number }[] = [];
 
@@ -258,6 +260,10 @@ export class Book {
 
   /** Print the foot margin of the chapter page: the count, the readers, the bookplate. Null clears it. */
   setMargin(margin: PageMargin | null): void {
+    // The page is one large picture. It is drawn again, and sent to the GPU again, only when its foot has really changed.
+    const drawn = JSON.stringify(margin);
+    if (drawn === this.marginDrawn) return;
+    this.marginDrawn = drawn;
     this.textPage.setMargin(margin);
     this.textTexture.needsUpdate = true;
   }

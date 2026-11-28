@@ -82,6 +82,10 @@ export class DemoSocialStore {
   list(plate: string): DemoMark[] {
     return this.marks.filter((m) => m.plate === plate);
   }
+  /** Every mark, in every painting. */
+  all(): readonly DemoMark[] {
+    return this.marks;
+  }
   own(plate: string): DemoMark[] {
     return this.list(plate).filter((m) => m.actor === this.persona);
   }

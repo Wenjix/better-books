@@ -52,3 +52,25 @@ export function marginRows(visits: PlateVisit[]): MarginRow[] {
   });
   return rows.slice(-MAX_ROWS);
 }
+
+/**
+ * The same foot in the demonstration, where the marks are the fictional friends' and the reader's own,
+ * kept on this device. `marksOn` says how many a plate holds and how many of those are the reader's.
+ * Each row says "demo", so nothing here can be taken for other readers' marks.
+ */
+export function demoMarginRows(visits: PlateVisit[], marksOn: (plate: string) => { total: number; own: number }): MarginRow[] {
+  const shown = visits.filter((visit, index) => visit.opened || index === 0);
+  const named = shown.length > 1;
+  const rows = shown.map((visit): MarginRow => {
+    const { total, own } = marksOn(visit.id);
+    const marks = `${total} demo ${total === 1 ? "mark" : "marks"}`;
+    let line: string;
+    if (!visit.opened) line = total === 0 ? "No marks in the plate ahead yet" : `${marks} in the plate ahead`;
+    else if (total === 0) line = named ? "no marks yet" : "No marks here yet";
+    else if (own === 0) line = `${marks} from friends`;
+    else if (own >= total) line = `${marks}, ${total === 1 ? "yours" : "all yours"}`;
+    else line = named ? `${marks}, ${own} yours` : `${marks}, ${own} of them yours`;
+    return { sealed: !visit.opened, line: named ? `${visit.name} \u00b7 ${line}` : line, recent: [] };
+  });
+  return rows.slice(-MAX_ROWS);
+}

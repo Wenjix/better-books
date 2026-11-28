@@ -1,5 +1,6 @@
 // Run against npm run dev with an installed Playwright and Chromium.
 // node scripts/browser/like-and-hide.mjs [path-to-playwright/index.mjs]
+import { hands } from "./hands.mjs";
 import { recovery } from "./recovery.mjs";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
@@ -173,6 +174,27 @@ async function visit(page, side) {
   });
   assert(summon.hover && summon.width === summon.height && summon.width >= 0.1 && summon.width <= 0.13);
   assert.equal(summon.menu, "session");
+  // At the book the panel sits above the open pages: Resume is not drawn across the passage.
+  const resume = await page.evaluate(() => {
+    const { e, choices } = window.__route;
+    const V = window.__plate.world.camera.position.constructor,
+      eye = new V(0, 1.2, 0);
+    const elevation = (p) => {
+      const d = p.sub(eye);
+      return Math.atan2(d.y, Math.hypot(d.x, d.z));
+    };
+    const tile = choices().find((o) => o.name === "Resume");
+    const { width, height } = tile.geometry.parameters;
+    const foot = Math.min(...[-1, 1].map((sx) => elevation(tile.localToWorld(new V((sx * width) / 2, -height / 2, 0)))));
+    let top = -Infinity;
+    for (const name of ["left-page", "right-page"]) {
+      const sheet = e.book.root.getObjectByName(name);
+      const { width: w, height: h } = sheet.geometry.parameters;
+      for (const sx of [-1, 1]) top = Math.max(top, elevation(sheet.localToWorld(new V((sx * w) / 2, h / 2, 0))));
+    }
+    return { foot, top };
+  });
+  assert(resume.foot > resume.top, "Resume lies across the open page " + JSON.stringify(resume));
   assert(!(await labels()).includes("Back to book"));
   await select("Resume");
   await select("Open painting");
@@ -376,6 +398,12 @@ try {
     } finally {
       await context.close();
     }
+  }
+  const pair = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    console.log("Hands", await hands(await pair.newPage()));
+  } finally {
+    await pair.close();
   }
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
   try {

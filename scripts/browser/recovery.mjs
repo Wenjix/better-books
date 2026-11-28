@@ -9,15 +9,18 @@ export async function recovery(page) {
   );
   await page.waitForFunction(() => window.__plate?.experience.relief);
   await page.click("#enter");
-  await page.evaluate(() => {
-    window.__testClickPoint = (label) => {
-      const { world, experience: e } = window.__plate;
-      const o = e.controls.sheet.root.children.find((o) => o.name === label && o.pointerEvents === "auto");
-      if (!o) throw Error("Missing " + label + " among " + e.controls.sheet.root.children.map((o) => o.name));
-      const p = o.getWorldPosition(world.camera.position.clone()).project(world.camera);
-      return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2];
-    };
-  });
+  // The page forgets this helper each time it is loaded afresh.
+  const install = () =>
+    page.evaluate(() => {
+      window.__testClickPoint = (label) => {
+        const { world, experience: e } = window.__plate;
+        const o = e.controls.sheet.root.children.find((o) => o.name === label && o.pointerEvents === "auto");
+        if (!o) throw Error("Missing " + label + " among " + e.controls.sheet.root.children.map((o) => o.name));
+        const p = o.getWorldPosition(world.camera.position.clone()).project(world.camera);
+        return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2];
+      };
+    });
+  await install();
   async function pick(label) {
     await page.mouse.click(...(await page.evaluate((label) => window.__testClickPoint(label), label)));
     await page.waitForTimeout(80);
@@ -111,6 +114,23 @@ export async function recovery(page) {
     e.navigate("painting");
   });
   await inside();
+  // A note left open at Finish is closed when the reader continues: the ribbon and the other rings are not left put away.
+  await install();
+  await pick("Menu");
+  await pick("Learn");
+  await pick("The painting");
+  assert.equal(await page.evaluate(() => window.__plate.experience.notes.openNote?.id), "the-painting");
+  await pick("Menu");
+  await pick("Session");
+  await pick("Finish");
+  await pick("Finish");
+  await page.click("#enter");
+  await pick("Continue reading");
+  const continued = await page.evaluate(() => {
+    const e = window.__plate.experience;
+    return { note: e.notes.openNote, task: e.controls.state.task, state: e.machine.state };
+  });
+  assert.deepEqual(continued, { note: null, task: "explore", state: "inside" });
   const disabledStorage = await page.context().newPage();
   try {
     await disabledStorage.addInitScript(() => {
