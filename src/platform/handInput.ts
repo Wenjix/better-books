@@ -9,13 +9,18 @@ export class PressCycles {
   private previous: Record<Side, Sample> = { left: null, right: null };
   private acquired: Record<Side, boolean> = { left: false, right: false };
   private eligible = new Set<Side>();
-  private locked = false;
+  /** The hand whose pinch made the last choice, for as long as it holds that pinch. */
+  private owner: Side | null = null;
   ready = false;
 
   sample(current: Record<Side, Sample>): void {
     this.eligible.clear();
     this.ready = false;
-    if (sides.every((side) => !current[side]?.pressed)) this.locked = false;
+    // A choice is one hand's. While that hand holds its pinch no other pinch counts, and one begun
+    // meanwhile is spent. Once it opens, or is lost, the next fresh pinch may choose. A hand that
+    // only rests with thumb on finger has chosen nothing, so it never holds the other hand back.
+    const owner = this.owner;
+    if (owner && !(current[owner]?.pressed && current[owner]?.source === this.previous[owner]?.source)) this.owner = null;
     for (const side of sides) {
       const now = current[side];
       const old = this.previous[side];
@@ -23,7 +28,7 @@ export class PressCycles {
       if (!now) continue;
       if (!now.pressed) this.acquired[side] = true;
       if (this.acquired[side]) this.ready = true;
-      if (!this.locked && now.pressed && old && old.source === now.source && !old.pressed) this.eligible.add(side);
+      if (!this.owner && now.pressed && old && old.source === now.source && !old.pressed) this.eligible.add(side);
     }
     this.previous = current;
   }
@@ -31,7 +36,7 @@ export class PressCycles {
   claim(side: Side): boolean {
     if (!this.eligible.has(side)) return false;
     this.eligible.clear();
-    this.locked = true;
+    this.owner = side;
     return true;
   }
 
