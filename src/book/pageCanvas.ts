@@ -3,6 +3,7 @@ import type { BookContent, PlateMeta } from "../content/content.js";
 import { INKS, drawEmblem } from "../marks/glyphs.js";
 import type { Bookplate } from "../marks/storage.js";
 import type { MarginRow } from "./margin.js";
+import { tracePinch } from "../ui/handLesson.js";
 import { fontSpec } from "./fonts.js";
 import { type Line, breakLines, wordOffsets } from "./layout.js";
 
@@ -135,22 +136,85 @@ function ornament(s: Sheet, yEm: number): void {
   ctx.fill();
 }
 
+/** A printer's hand in the foot margin demonstrates the same pinch used throughout the reader. */
+function turnCue(s: Sheet, words: string): void {
+  const { ctx, em } = s;
+  const y = PAGE_HEIGHT_EM - 2.7, icon = 1.55 * em, gap = 0.55 * em;
+  ctx.font = fontSpec(em);
+  const width = icon + gap + ctx.measureText(words).width;
+  if (width > s.measure) {
+    centred(s, words, y);
+    return;
+  }
+  const left = s.columnX + (s.measure - width) / 2;
+  ctx.save();
+  ctx.translate(left, (y - 0.35) * em);
+  ctx.scale(icon / 126, icon / 126);
+  ctx.translate(-24, -110);
+  tracePinch(ctx, 1);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = INK;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(words, left + icon + gap, y * em);
+}
+
 /** Right-hand page of the opening spread: the title, and the hint that teaches the pinch. */
-export function drawTitlePage(content: BookContent): HTMLCanvasElement {
+export function drawTitlePage(content: BookContent, screenVerb?: "Click" | "Tap", eyeAim = false): HTMLCanvasElement {
   const s = sheet("left");
-  centred(s, content.title.toUpperCase(), 6.4, { size: 1.9, tracking: 0.1 });
-  centred(s, content.author.toUpperCase(), 8.7, { size: 1.1, tracking: 0.16, color: INK_SOFT });
-  ornament(s, 10.9);
-  centred(s, content.part, 13.6, { size: 1.3, italic: true });
-  centred(s, content.chapter, 15.5, { size: 1.05 });
-  centred(s, content.translator, PAGE_HEIGHT_EM - 6.2, { italic: true, color: INK_SOFT });
-  centred(s, content.turnHint, PAGE_HEIGHT_EM - 2.7, { italic: true });
+  const passage = content.roomPassage;
+  if (passage) {
+    centred(s, passage.chapter, 5.2, { color: INK_SOFT });
+    centred(s, passage.title, 8, { size: 1.65, italic: true });
+    ornament(s, 10);
+    s.ctx.font = fontSpec(s.em * 1.2);
+    const lines = breakLines([passage.text], s.measure, (word) => s.ctx.measureText(word).width);
+    lines.forEach((line, i) => centred(s, line.words.join(" "), 13 + i * 1.7, { size: 1.2 }));
+    centred(s, passage.setting, PAGE_HEIGHT_EM - 5.8, { italic: true, color: SEAL });
+  } else {
+    centred(s, content.title.toUpperCase(), 6.4, { size: 1.9, tracking: 0.1 });
+    centred(s, content.author.toUpperCase(), 8.7, { size: 1.1, tracking: 0.16, color: INK_SOFT });
+    ornament(s, 10.9);
+    centred(s, content.part, 13.6, { size: 1.3, italic: true });
+    centred(s, content.chapter, 15.5, { size: 1.05 });
+    centred(s, content.translator, PAGE_HEIGHT_EM - 6.2, { italic: true, color: INK_SOFT });
+  }
+  if (screenVerb) centred(s, screenVerb + " to turn the page", PAGE_HEIGHT_EM - 2.7);
+  else turnCue(s, eyeAim ? "Look here, then pinch" : content.turnHint);
+
+  // The crease travels with the actual leaf as it lifts under either hand.
+  const { ctx, canvas, em } = s;
+  const fold = em * 1.85, x = canvas.width, y = canvas.height;
+  const paper = ctx.createLinearGradient(x - fold, y - fold, x, y);
+  paper.addColorStop(0, "#f8eed7");
+  paper.addColorStop(1, "#b49c78");
+  ctx.fillStyle = paper;
+  ctx.strokeStyle = "#907854";
+  ctx.lineWidth = em * 0.055;
+  ctx.beginPath();
+  ctx.moveTo(x - fold, y);
+  ctx.quadraticCurveTo(x - fold * 0.42, y - fold * 0.42, x, y - fold);
+  ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
   return s.canvas;
 }
 
 /** Left-hand page of the opening spread. Little type, so half the resolution is enough. */
 export function drawHalfTitlePage(content: BookContent): HTMLCanvasElement {
   const s = sheet("right", 0.5);
+  if (content.roomPassage) {
+    centred(s, content.title, 9.8, { size: 2.1 });
+    centred(s, content.author, 12.2, { size: 1.2, tracking: 0.07 });
+    ornament(s, 14.4);
+    centred(s, content.translator, PAGE_HEIGHT_EM - 4.2, { italic: true, color: INK_SOFT });
+    return s.canvas;
+  }
   const first = 12.2;
   content.edition.forEach((line, i) => centred(s, line, first + i * 1.75, { size: 1.2, italic: true, color: INK_SOFT }));
   ornament(s, first + content.edition.length * 1.75 + 0.5);
@@ -348,6 +412,46 @@ export function drawPlateCaption(meta: PlateMeta): PlateCaption {
   const s: Sheet = { canvas, ctx: canvas.getContext("2d")!, em, columnX: 0, measure: canvas.width };
   centred(s, meta.title, PAGE.leadingEm * 0.95, { italic: true });
   centred(s, `${meta.artist}, ${meta.year}`, PAGE.leadingEm * 2.05, { color: INK_SOFT });
+  return { canvas, widthEm, heightEm };
+}
+
+/** Paper mount for the social edition’s tipped-in illustration. The live relief
+ * occupies the blank image area and lifts away from the same printed caption. */
+export function tippedMount(caption: PlateCaption, imageHeightEm: number, gapEm: number): PlateCaption {
+  const em = PAGE.pixelsPerEm, margin = 0.65;
+  const widthEm = caption.widthEm + 2 * margin;
+  const heightEm = imageHeightEm + gapEm + caption.heightEm + 2 * margin;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(widthEm * em);
+  canvas.height = Math.ceil(heightEm * em);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(em, em);
+  const left = 0.12, top = 0.12, right = widthEm - 0.17, bottom = heightEm - 0.20, fold = 0.92;
+  ctx.shadowColor = "rgba(45,32,18,.46)";
+  ctx.shadowOffsetY = 0.09 * em;
+  ctx.shadowBlur = 0.09 * em;
+  ctx.fillStyle = "#f2e6c8";
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(right, top);
+  ctx.lineTo(right, bottom - fold);
+  ctx.lineTo(right - fold, bottom);
+  ctx.lineTo(left, bottom);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  const hinge = ctx.createLinearGradient(left, 0, left + 0.39, 0);
+  hinge.addColorStop(0, "#b9aa8e");
+  hinge.addColorStop(1, "#f2e6c8");
+  ctx.fillStyle = hinge;
+  ctx.fillRect(left, top, 0.39, bottom - top);
+  ctx.fillStyle = "#cab993";
+  ctx.beginPath();
+  ctx.moveTo(right - fold, bottom);
+  ctx.lineTo(right - fold, bottom - fold);
+  ctx.lineTo(right, bottom - fold);
+  ctx.fill();
+  ctx.drawImage(caption.canvas, margin, margin + imageHeightEm + gapEm, caption.widthEm, caption.heightEm);
   return { canvas, widthEm, heightEm };
 }
 

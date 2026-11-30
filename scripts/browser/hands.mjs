@@ -3,12 +3,12 @@
 // Called by like-and-hide.mjs in a disposable browser context, against npm run dev.
 import assert from "node:assert/strict";
 
-export async function hands(page) {
+export async function hands(page, origin = "https://localhost:8081") {
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.route(/\/api\/|marks-snapshot|facebook\.com/, (route) => route.abort());
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("https://localhost:8081/?social=demo&state=inside&hotspotDelaySeconds=.2");
+  await page.goto(origin + "/?social=demo&state=inside&hotspotDelaySeconds=.2");
   await page.waitForFunction(() => window.__plate?.experience.demo);
   await page.waitForFunction(() => !document.querySelector("#enter").disabled);
   await page.click("#enter");
@@ -65,14 +65,16 @@ export async function hands(page) {
       await aim(side, centre(item));
       await press(side);
     };
-    // The rings that show where a ray would put a mark, as far as each is from a point of the picture.
-    const ringsNear = (u, v) => {
+    // How far a hand's own cursor is from a point of the picture, as a share of the distance to it.
+    // Each hand's ray has its own SDK cursor, drawn where that ray meets the painted surface.
+    const cursorNear = (side, u, v) => {
+      const ray = world.input.multiPointers[side].ray;
+      const hit = ray.pointer.getIntersection();
+      if (!ray.visual.cursor.visible || !hit || hit.object.name !== "Choose painting spot") return 1;
       const at = e.relief.anchor(u, v);
-      return e.controls.pins.root.children
-        .filter((o) => o.visible && o.geometry?.type === "RingGeometry")
-        .map((o) => o.position.distanceTo(at) / at.distanceTo(new V(0, 1.2, 0)));
+      return hit.point.distanceTo(at) / at.distanceTo(new V(0, 1.2, 0));
     };
-    window.__both = { e, d, V, wait, aim, press, pick, choices, ringsNear };
+    window.__both = { e, d, V, wait, aim, press, pick, choices, cursorNear };
   });
 
   // The headset comes off and goes back on with both hands out of view. The story waits for a hand,
@@ -100,12 +102,12 @@ export async function hands(page) {
     "the wait for a hand after coming back",
   );
 
-  // The same with the overlays hidden: the line shows there too, and Show overlays is still all that can be chosen.
+  // The same with the tools hidden, as the painting opens: the line shows there too, and Painting tools is still all that can be chosen.
   const hidden = await page.evaluate(async () => {
     const { e, d, pick, choices, wait } = window.__both;
     const hint = () => e.controls.sheet.root.children.some((o) => o.visible && o.name === "Bring either hand into view");
     const shown = () => choices().map((o) => o.name);
-    await pick("right", "Hide overlays");
+    if (!e.controls.state.hidden) throw Error("The painting opened with its tools showing");
     d.updateVisibilityState("visible-blurred");
     await wait(300);
     d.hands.left.connected = d.hands.right.connected = false;
@@ -119,15 +121,15 @@ export async function hands(page) {
     d.hands.left.connected = d.hands.right.connected = true;
     await wait(500);
     const back = { hint: hint(), choices: shown() };
-    await pick("right", "Show overlays");
+    await pick("right", "Painting tools");
     return { atOnce, waiting, back, restored: !e.controls.state.hidden };
   });
   assert.deepEqual(
     hidden,
     {
       atOnce: false,
-      waiting: { hidden: true, hint: true, choices: ["Show overlays"] },
-      back: { hint: false, choices: ["Show overlays"] },
+      waiting: { hidden: true, hint: true, choices: ["Painting tools"] },
+      back: { hint: false, choices: ["Painting tools"] },
       restored: true,
     },
     "the wait for a hand with overlays hidden",
@@ -154,33 +156,33 @@ export async function hands(page) {
   });
   assert.deepEqual(resting, { first: "spot", second: "phrase", third: "discard", last: "explore" }, "a resting pinched hand held the other back");
 
-  // Placing with the left hand while the right is also tracked: each ray has its own ring.
+  // Placing with the left hand while the right is also tracked: each ray has its own cursor.
   const rings = await page.evaluate(async () => {
-    const { e, d, V, aim, pick, press, ringsNear, wait } = window.__both;
+    const { e, d, V, aim, pick, press, cursorNear, wait } = window.__both;
     await pick("left", "Leave a mark");
     await aim("right", e.relief.anchor(0.72, 0.4));
     await aim("left", e.relief.anchor(0.3, 0.5));
     await wait(150);
-    const near = (u, v) => Math.min(1, ...ringsNear(u, v));
-    const both = { left: near(0.3, 0.5), right: near(0.72, 0.4) };
-    // The right hand drops to the lap, its ray off the painting. The left hand's ring stays where it points.
+    const at = () => ({ left: cursorNear("left", 0.3, 0.5), right: cursorNear("right", 0.72, 0.4) });
+    const both = at();
+    // The right hand drops to the lap, its ray off the painting. The left hand's cursor stays where it points.
     await aim("right", new V(0.3, 0.2, -0.2));
     await wait(150);
-    const alone = { left: near(0.3, 0.5), right: near(0.72, 0.4) };
+    const alone = at();
     // Both rays on the painting again, and the left hand pinches: the mark is the left hand's, not the right's.
     await aim("right", e.relief.anchor(0.72, 0.4));
     await aim("left", e.relief.anchor(0.3, 0.5));
     await press("left");
     const placed = { task: e.controls.state.task, spot: e.controls.state.spot };
-    // Placing again with both rays on the painting, the right hand is lost to tracking: its ring goes, the other stays.
+    // Placing again with both rays on the painting, the right hand is lost to tracking: its cursor goes, the other stays.
     await pick("left", "Choose another spot");
     await aim("right", e.relief.anchor(0.72, 0.4));
     await aim("left", e.relief.anchor(0.3, 0.5));
     await wait(150);
-    const tracked = { left: near(0.3, 0.5), right: near(0.72, 0.4) };
+    const tracked = at();
     d.hands.right.connected = false;
     await wait(700);
-    const lost = { left: near(0.3, 0.5), right: near(0.72, 0.4) };
+    const lost = at();
     d.hands.right.connected = true;
     await wait(300);
     return { both, alone, placed, tracked, lost };
@@ -188,14 +190,14 @@ export async function hands(page) {
   const near = (rings) => rings.left < 0.03 && rings.right < 0.03;
   const leftOnly = (rings) => rings.left < 0.03 && rings.right > 0.03;
   assert(near(rings.both), "each hand shows where it would place " + JSON.stringify(rings));
-  assert(leftOnly(rings.alone), "the other hand took the ring away " + JSON.stringify(rings));
+  assert(leftOnly(rings.alone), "the other hand took the cursor away " + JSON.stringify(rings));
   assert.equal(rings.placed.task, "phrase");
   assert(
     Math.abs(rings.placed.spot.u - 0.3) < 0.025 && Math.abs(rings.placed.spot.v - 0.5) < 0.025,
     "the mark went where the pinching hand pointed " + JSON.stringify(rings.placed),
   );
-  assert(near(rings.tracked), "both rings while both hands are tracked " + JSON.stringify(rings));
-  assert(leftOnly(rings.lost), "a lost hand's ring stayed, or took the other with it " + JSON.stringify(rings));
+  assert(near(rings.tracked), "both cursors while both hands are tracked " + JSON.stringify(rings));
+  assert(leftOnly(rings.lost), "a lost hand's cursor stayed, or took the other with it " + JSON.stringify(rings));
   assert.deepEqual(errors, []);
   return { returned, hidden, resting, rings };
 }

@@ -26,6 +26,8 @@ import type { Stage } from "../platform/stage.js";
 import { Ground } from "../relief/ground.js";
 import { ease, foldThenFade } from "../relief/math.js";
 import { Relief } from "../relief/relief.js";
+import { RoomLibrary } from "../rooms/library.js";
+import { ReadingRoom } from "../rooms/readingRoom.js";
 import { leavingSound, narrationFadeSeconds } from "../sound/gains.js";
 import { Mixer } from "../sound/mixer.js";
 import { PlateVoice } from "../sound/voice.js";
@@ -82,14 +84,13 @@ interface Journey {
 }
 
 export interface ExperienceOptions {
+  screenVerb?: "Click" | "Tap";
   /** Use this plate instead of the one book.json names. */
   plateId?: string;
   /** Where to keep how far the reader has got, so a visit can be continued. */
   progress?: ProgressStore;
   /** The seat: how far the head has drifted from it, and a way to put the world back under the reader. */
   seat?: { readonly drift: number; requestRecentre(): void; centreWithFade(): void };
-  /** Offer the walk-in inside a plate that has one. Left out, no clip is fetched and no plaque is shown. */
-  walkin?: boolean;
   /** Keep a walk-in's clip going round until the page is reloaded, to judge it. */
   loop?: boolean;
   demo?: DemoSocialStore;
@@ -121,12 +122,18 @@ const RECENT_READERS = 6;
 /** How strongly a sheet that can be pinched glows at its rim, at the top of its swell. */
 const PULSE_STRENGTH = 0.55;
 
-/** Why the narration is being held. It carries on only when no reason is left. */
-type Hold = "absent" | "recovery" | "landing" | "ui";
+/**
+ * Why the narration is being held. It carries on only when no reason is left. The film holds the
+ * voices alone: the clip and the walk-in that plays it carry on under it.
+ */
+type Hold = "absent" | "recovery" | "landing" | "ui" | "film";
 
 export class Experience {
   readonly machine: StateMachine<StateId>;
   readonly controls: ReaderControls;
+  readonly room: ReadingRoom;
+  roomJustEarned = false;
+  private turningOpeningLeaf = false;
   private queued: "book" | "painting" | null = null;
   private retried = false;
   private visitGeneration = 0;
@@ -141,6 +148,7 @@ export class Experience {
   get activePlate(): Plate | null { return this.plate; }
   get inClip(): boolean { return this.machine.state === "walkin" || this.machine.destination === "walkin"; }
   get clipAvailable(): boolean { return this.clip !== null; }
+  get clipLoading(): boolean { return this.clipRequest !== null; }
   get nextPlate(): string | null {
     const link = this.plate?.link;
     return link && this.cache.ready(link.to) ? link.to : null;
@@ -174,6 +182,8 @@ export class Experience {
   }
   private reopenBook(saved: Progress | null): void {
     this.visitGeneration++;
+    this.turningOpeningLeaf = this.roomJustEarned = false;
+    this.room.setLift(0);
     this.queued = null;
     this.journey = null;
     this.machine.reset("book");
@@ -203,16 +213,18 @@ export class Experience {
   }
   private fulfilNavigation(): void {
     if (!this.watched || !this.queued || this.machine.isTransitioning || this.machine.state === "between") return;
+    this.controls.state.menu = null;
     if (this.machine.state === "walkin") {
       if (this.queued === "painting") this.queued = null;
-      this.controls.state.clearTask();
       this.stepBack();
       return;
     }
     const to = this.queued;
     this.queued = null;
+    // A return during the film's closing dissolve can settle here too.
+    if (to === "painting") return;
     this.controls.state.clearTask();
-    if (to === "book" && (this.machine.state === "plate" || this.machine.state === "inside")) this.closePlate();
+    if (this.machine.state === "plate" || this.machine.state === "inside") this.closePlate();
   }
 
   /** The plate that is loaded, if any. */
@@ -231,6 +243,10 @@ export class Experience {
 
   private session: XRSession | null = null;
   private readonly holds = new Set<Hold>();
+  /** Whether anything but the film holds the story: the film, and the scene under it, wait only for these. */
+  private get sceneHeld(): boolean {
+    return this.holds.size > (this.holds.has("film") ? 1 : 0);
+  }
   private heldNarration = false;
   /** An absence ended while another hold kept the voice paused: resume at a line start. */
   private lineStartPending = false;
@@ -265,6 +281,7 @@ export class Experience {
   private readonly canvasTarget: PinchTarget;
   /** The open plate's walk-in clip, once it has been fetched. */
   private clip: WalkinClip | null = null;
+  private clipRequest: Promise<WalkinClip> | null = null;
   /** Settles when the open plate's clip has been fetched, or could not be. */
   private clipReady: Promise<void> = Promise.resolve();
   /** How long the clip has been asked to play, by this build's own clock: it ends the walk-in if the clip stalls. */
@@ -285,10 +302,13 @@ export class Experience {
     private readonly client: MarksClient | null,
     readonly passage: string,
     plateId: string,
+    passageRoom: string | undefined,
     private readonly options: ExperienceOptions = {},
   ) {
     this.plateId = plateId;
     this.bookPlateId = plateId;
+    this.room = new ReadingRoom(new RoomLibrary(browserStorage()), passageRoom);
+    stage.backdrop.add(this.room.mesh);
 
     this.ribbon = new Ribbon((link) => this.followLink(link.to));
     stage.stage.add(this.ribbon.root);
@@ -297,6 +317,7 @@ export class Experience {
     stage.stage.add(this.plaque.root);
 
     this.marks = new MarksLayer(client, store, {
+      onBarePaint: () => this.controls.toggleOverlays(),
       onPlace: () => {
         mixer.play("mark");
         // A reader who has left a mark is ready to be shown the way on.
@@ -345,6 +366,12 @@ export class Experience {
             look?.easeTo(0, DESKTOP.startPitchDeg);
             this.showMargin();
             if (from !== "book") return;
+            if (this.turningOpeningLeaf || this.restoring) {
+              const earned = this.room.library.earn(this.room.passageRoom);
+              this.roomJustEarned = earned && this.turningOpeningLeaf;
+              if (this.roomJustEarned) mixer.play("note");
+            }
+            this.turningOpeningLeaf = false;
             book.releaseOpeningPages();
             narration.start();
             if (!presence.isPresent) this.hold("absent");
@@ -395,7 +422,7 @@ export class Experience {
           },
         },
         walkin: {
-          // The session controls remain available throughout the clip.
+          // Return to painting stays available throughout playback.
           enter: () => {
             announce("walkin");
             this.walkWaited = 0;
@@ -415,7 +442,7 @@ export class Experience {
       "book",
     );
 
-    this.controls = new ReaderControls(this, !!options.demo);
+    this.controls = new ReaderControls(this, !!options.demo, options.screenVerb);
     stage.stage.add(this.controls.root);
     presence.onChange((present) => {
       cycles.reset();
@@ -489,8 +516,9 @@ export class Experience {
       onTurn: () => experience?.turnPage(),
       onPlate: () => experience?.liftPlate(),
       onRetry: () => experience?.retryPlate(),
-      onClose: () => experience?.closePlate(),
-    });
+      // Pinching the book shut leaves the painting like Back to book: a parked reply asks first.
+      onClose: () => experience?.controls.state.leavePainting(() => experience?.closePlate()),
+    }, options.screenVerb);
     stage.stage.add(book.root);
 
     experience = new Experience(
@@ -506,6 +534,7 @@ export class Experience {
       client,
       content.page.paragraphs.join("\n"),
       options.plateId ?? content.plate,
+      content.roomPassage?.room,
       options,
     );
 
@@ -522,14 +551,17 @@ export class Experience {
     // begin the watching have told it already; this only keeps the two in step.
     if (cycles.ready || !this.inXR) this.release("recovery");
     this.controls.update(dt);
+    // The voices wait while the film plays. Let them go only once the controls have taken any hold of their own.
+    if (!this.inClip) this.release("film");
     this.holdClip();
     if (!watched) return;
     const step = Math.min(dt, LONGEST_FRAME);
     this.narration.update(step);
-    if (this.machine.isTransitioning || this.machine.state === "between" || !this.holds.size) this.machine.update(step);
+    if (this.machine.isTransitioning || this.machine.state === "between" || !this.sceneHeld) this.machine.update(step);
     this.fulfilNavigation();
     this.controls.update(0);
     this.book.update(step);
+    this.room.update(step);
     this.clip?.update();
 
     const relief = this.relief;
@@ -567,7 +599,7 @@ export class Experience {
     this.plaque.setFloor(ribbonBelow ? ribbon.dropDeg - ribbon.heightDeg / 2 : standTop.dropDeg, standTop.distanceM);
     this.notes.update(step);
     this.marks.update(step);
-    this.ribbon.update(this.holds.size ? 0 : step);
+    this.ribbon.update(this.sceneHeld ? 0 : step);
     this.plaque.update(step);
     // A plate's own clip never speaks over the page's narration.
     this.voice?.update(this.narration.isPlaying);
@@ -584,6 +616,8 @@ export class Experience {
   // --- The page turn --------------------------------------------------------
 
   turnPage(): void {
+    if (this.machine.state !== "book" || this.machine.isTransitioning) return;
+    this.turningOpeningLeaf = true;
     const started = this.machine.go("page", {
       duration: TURN.seconds,
       step: (progress) => this.book.setTurn(progress),
@@ -604,6 +638,7 @@ export class Experience {
     if (started) {
       this.look?.easeTo(0, 0);
       this.mixer.play("lift");
+      this.roomJustEarned = false;
     }
   }
 
@@ -657,6 +692,8 @@ export class Experience {
       relief.setClip(null);
       return;
     }
+    // At once, before the controls let go of a comment's hold for the film: the story must not slip out between.
+    this.hold("film");
     this.plaque.showCaption(true);
     // On a desktop the view is tipped towards the book: bring it up to the picture.
     this.look?.easeTo(0, 0);
@@ -674,7 +711,7 @@ export class Experience {
    * play on by itself with nobody there.
    */
   private holdClip(): void {
-    this.clip?.setHeld(!this.watched || this.holds.size > 0);
+    this.clip?.setHeld(!this.watched || this.sceneHeld);
   }
 
   /** Each frame of the walk-in: the canvas grows with the clip, and when the clip is over the plate comes back. */
@@ -713,33 +750,39 @@ export class Experience {
     if (started) this.plaque.showCaption(false);
   }
 
-  /**
-   * Fetch the open plate's clip, if it has one and the walk-in is on offer.
-   * The plaque appears only once it is here. If it cannot be had the plaque
-   * never appears, and nothing else is any different.
-   */
+  retryClip(): void {
+    if (this.plate && this.machine.state === "inside") this.clipReady = this.prepareClip(this.plate);
+  }
+
+  /** Only the latest request for the attached painting can supply its film. */
   private prepareClip(plate: Plate): Promise<void> {
     const walkin = plate.walkin;
-    if (!walkin || !this.options.walkin) return Promise.resolve();
+    if (!walkin) return Promise.resolve();
     if (this.clip?.plateId === plate.id) {
       this.plaque.setReady(true);
       return Promise.resolve();
     }
+    if (this.clipRequest) return this.clipReady;
     const load = faultOn("walkin") ? Promise.reject(new Error("made to fail (?fail=walkin)")) : WalkinClip.load(plate.id, walkin);
+    this.clipRequest = load;
     return load.then(
       (clip) => {
-        // The reader has gone on to another plate meanwhile.
-        if (this.plate !== plate) {
+        if (this.clipRequest !== load) {
           clip.dispose();
           return;
         }
+        this.clipRequest = null;
         this.clip?.dispose();
         this.clip = clip;
         // It may have arrived while nobody was watching.
         this.holdClip();
         this.plaque.setReady(true);
       },
-      (err) => problems.note(`The walk-in for plate "${plate.id}" did not load, so it is not offered.`, err),
+      (err) => {
+        if (this.clipRequest !== load) return;
+        this.clipRequest = null;
+        problems.note(`The world video for plate "${plate.id}" could not load.`, err);
+      },
     );
   }
 
@@ -877,7 +920,7 @@ export class Experience {
         this.attachPlate(plate);
         if (book) {
           this.book.setPlateMissing(false);
-          this.book.setPlate(plate.meta);
+          this.book.setPlate(plate.meta, !!this.demo);
           this.showMargin();
           void this.askCount(id);
         }
@@ -1098,8 +1141,8 @@ export class Experience {
     }
     this.notes.setPlate(this.relief, plate.notes);
     this.marks.setPlate(this.demo ? null : this.relief, this.demo ? null : plate.id);
-    this.ribbon.setLink(plate.link);
-    this.plaque.setWords(this.options.walkin && plate.walkin ? plate.walkin : null);
+    this.ribbon.setLink(this.demo ? null : plate.link);
+    this.plaque.setWords(plate.walkin ?? null);
     this.noteVisit(plate);
   }
 
@@ -1121,6 +1164,7 @@ export class Experience {
     this.marks.setPlate(null, null);
     this.ribbon.setLink(null);
     this.plaque.setWords(null);
+    this.clipRequest = null;
     this.clip?.dispose();
     this.clip = null;
     this.ground?.dispose();
@@ -1144,7 +1188,7 @@ export class Experience {
 
     // Fetch and decode, in the background, every plate the reader can go to from here:
     // the one the ribbon leads to, and the book's own, which a close returns to.
-    const link = plate.link;
+    const link = this.demo ? null : plate.link;
     this.cache.keep([plate.id, this.bookPlateId, ...(link ? [link.to] : [])]);
     if (link) {
       this.cache.prepare(link.to).then(
@@ -1156,7 +1200,7 @@ export class Experience {
     }
     if (plate.id !== this.bookPlateId) void this.cache.prepare(this.bookPlateId).catch(() => {});
 
-    // Its walk-in clip, if it has one and the walk-in is on offer: fetched now, never before.
+    // Fetch the film only once the reader enters the painting.
     this.clipReady = this.prepareClip(plate);
 
     // Its own clip, if it has one, speaks once in a visit.
@@ -1237,6 +1281,7 @@ export class Experience {
    * the first part, so its lamp is out of the plate's way early.
    */
   private applyRoom(progress: number): void {
+    this.room.setLift(ease(progress));
     this.book.setLowered(ease(Math.min(1, progress * 1.8)));
     this.book.setLamp(1 - (1 - TUNABLES.lampDim) * ease(progress));
   }

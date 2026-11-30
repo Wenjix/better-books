@@ -1,14 +1,14 @@
 import "./dev/simulatorCompat.js";
 import { SessionMode, VisibilityState, World } from "@iwsdk/core";
+import { inject as countVisits } from "@vercel/analytics";
 import { Color } from "three";
 import { DESKTOP } from "./config.js";
 import { readDebugOptions } from "./dev/debugOptions.js";
 import { setFaults } from "./dev/faults.js";
 import { Experience, ExperienceSystem } from "./experience/experience.js";
-import { FEATURE_WALKIN } from "./features.js";
 import { type Progress, ProgressStore } from "./experience/progress.js";
 import { visitLine } from "./experience/visitLine.js";
-import { DEMO_PROGRESS, DemoSocialStore } from "./social/store.js";
+import { DemoSocialStore } from "./social/store.js";
 import { browserStorage } from "./marks/storage.js";
 import { DesktopLookSystem } from "./platform/desktopLook.js";
 import { followFrameRate } from "./platform/frameRate.js";
@@ -34,6 +34,10 @@ const debug = readDebugOptions(location.search);
 problems.watch(window);
 setFaults(debug.fail);
 
+// Page views, counted by Vercel Web Analytics: no cookies and nothing kept in the browser. Only a
+// production build reports, to this site's own /_vercel/insights; a dev run and its tests send nothing.
+if (import.meta.env.PROD) countVisits({ mode: "production" });
+
 // Every tunable can be set from the URL by its own name: tuning needs no rebuild.
 const fromUrl = applyUrlTunables(location.search);
 if (fromUrl.applied.length > 0) console.info(`[tunables] Set from the URL: ${fromUrl.applied.join(", ")}.`);
@@ -44,6 +48,7 @@ async function boot(): Promise<void> {
     landing.fail(UNSUPPORTED);
     return;
   }
+  const headset = headsetOnOffer();
   const container = document.getElementById("scene-container") as HTMLDivElement;
   const world = await World.create(container, {
     assets: {},
@@ -68,7 +73,6 @@ async function boot(): Promise<void> {
   });
   world.scene.background = new Color(0x000000);
 
-  installHandInput(world);
   useLocalInputVisuals(world);
   world.registerSystem(SeatSystem).registerSystem(DesktopLookSystem).registerSystem(ExperienceSystem);
   followXrQuality(world);
@@ -78,36 +82,45 @@ async function boot(): Promise<void> {
   const stage = createStage(world);
   const look = world.getSystem(DesktopLookSystem);
   const seat = world.getSystem(SeatSystem);
-  const demo = new URLSearchParams(location.search).get("social") === "demo" ? new DemoSocialStore(browserStorage()) : undefined;
-  const progress = new ProgressStore(browserStorage(), demo ? DEMO_PROGRESS : undefined);
-  const demoLink = document.querySelector<HTMLAnchorElement>("#demo-entry")!;
-  if (demo) {
-    demoLink.hidden = true;
-    document.querySelector(".line")!.textContent = "Demo friends · fictional profiles. Point, pinch and release with either hand.";
-  } else {
-    const url = new URL(location.href);
-    url.searchParams.set("social","demo");
-    demoLink.href = url.href;
-  }
+  const storage = browserStorage();
+  const demo = new DemoSocialStore(storage);
+  const progress = new ProgressStore(storage);
+  const resetDemo = document.querySelector<HTMLDetailsElement>("#demo-reset")!;
+  const refreshDemoReset = () => {
+    resetDemo.hidden = !demo.canReset;
+    resetDemo.open = false;
+  };
+  refreshDemoReset();
+  document.querySelector("#confirm-demo-reset")!.addEventListener("click", () => {
+    demo.reset();
+    refreshDemoReset();
+    landing.say(demo.status || "Demo examples restored.");
+    document.getElementById("enter")?.focus();
+  });
 
   let experience: Experience;
-  let headset: boolean;
+  const useHeadset = ((await headset) || /OculusBrowser|Quest/i.test(navigator.userAgent)) && !debug.desktop;
+  const screenVerb = useHeadset ? undefined : matchMedia("(pointer: coarse)").matches ? "Tap" : "Click";
+  document.getElementById("entry-gesture")!.textContent = screenVerb
+    ? screenVerb + " the right page to turn it."
+    : "Pinch when the right page lifts to turn it.";
   /** Under the buttons, when there is a visit to pick up: where the reader's place is kept, and what they have left. */
   const sayVisit = (place: Progress | null): void => landing.say(visitLine(experience.visitFacts(place)));
   try {
-    [experience, headset] = await Promise.all([
-      Experience.create(world, stage, look, {
-        plateId: debug.plate,
-        onFinish: () => { landing.setResume(experience.progress() !== null); landing.show(); sayVisit(experience.progress()); },
-        progress,
-        demo,
-        seat,
-        // Off for readers until the build says otherwise; on for one visit from the address, to judge it.
-        walkin: FEATURE_WALKIN || debug.walkin || debug.state === "walkin",
-        loop: debug.loop,
-      }),
-      headsetOnOffer(),
-    ]);
+    experience = await Experience.create(world, stage, look, {
+      plateId: debug.plate,
+      onFinish: () => {
+        landing.setResume(experience.progress() !== null, useHeadset);
+        refreshDemoReset();
+        landing.show();
+        sayVisit(experience.progress());
+      },
+      progress,
+      demo,
+      seat,
+      loop: debug.loop,
+      screenVerb,
+    });
   } catch (err) {
     // The browser is able; the book's own files did not come. That is worth saying differently.
     console.error("[boot] The book's content could not be loaded:", err);
@@ -115,11 +128,12 @@ async function boot(): Promise<void> {
     return;
   }
   world.getSystem(ExperienceSystem)!.experience = experience;
+  installHandInput(world, eyes => experience.book.setEyeAim(eyes));
   // The reader is at the first page: the book behind it waits.
   experience.setAtFirstPage(true);
 
   // Where the reader left off, if anywhere. A debug jump takes its place.
-  const saved = debug.state ? null : progress.load();
+  const saved = debug.state ? null : progress.load(experience.bookPlate);
   if (debug.state) void experience.jumpTo(debug.state, debug.open);
 
   if (debug.panel && look) {
@@ -132,7 +146,6 @@ async function boot(): Promise<void> {
   // --- The first page ----------------------------------------------------------
   // With a headset on offer the button starts a session; without one it starts
   // the mouse mode. ?mode=desktop asks for the mouse mode even so.
-  const useHeadset = (headset || /OculusBrowser|Quest/i.test(navigator.userAgent)) && !debug.desktop;
   let entered = false;
   let resumed = false;
 
@@ -148,6 +161,7 @@ async function boot(): Promise<void> {
     if (useHeadset) {
       // The book stays held until the session is really up: nothing plays on the page meanwhile.
       launching = true;
+      landing.say("Starting VR…");
       try {
         await enterSession(world);
         landing.say("");
@@ -160,13 +174,13 @@ async function boot(): Promise<void> {
     }
   };
 
-  landing.setResume(saved !== null);
+  landing.setResume(saved !== null, useHeadset);
   landing.onEnter(enter);
   landing.onStartAgain(() => {
     if (launching) return;
     experience.startAgain();
     resumed = true; // Nothing to pick up any more.
-    landing.setResume(false);
+    landing.setResume(false, useHeadset);
     landing.say("");
     enter();
   });
@@ -177,7 +191,8 @@ async function boot(): Promise<void> {
     if (visibility === VisibilityState.NonImmersive) {
       // Before the first entry the offer is what was saved last time; after it, wherever this visit has got to.
       const place = entered ? experience.progress() : resumed ? null : saved;
-      landing.setResume(place !== null);
+      landing.setResume(place !== null, useHeadset);
+      refreshDemoReset();
       landing.show();
       sayVisit(place);
       experience.setAtFirstPage(true);

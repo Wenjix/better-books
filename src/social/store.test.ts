@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { DemoSocialStore, DEMO_PROGRESS } from "./store.js";
+import { DemoSocialStore } from "./store.js";
 import { ProgressStore } from "../experience/progress.js";
 const memory = () => {
   const map = new Map<string, string>([
@@ -19,7 +19,7 @@ const draft = { id: "one", plate: "hess", u: 0.823, v: 0.72, phrase: 1, observat
 it("derives counts from actor relationships and persists the You → Maya → You loop", () => {
   const { map, storage } = memory();
   const demo = new DemoSocialStore(storage);
-  expect(demo.list("hess").map((m) => m.likes)).toEqual([["leo", "nia"], ["maya"], ["maya", "leo"]]);
+  expect(demo.list("hess").map((m) => m.likes)).toEqual([["leo", "nia"], ["maya"], ["maya", "leo"], []]);
   const created = demo.share(draft)!;
   expect(demo.share(draft)).toBe(created);
   expect(created.likes).toEqual([]);
@@ -38,7 +38,7 @@ it("derives counts from actor relationships and persists the You → Maya → Yo
   expect(next.own("hess")).toEqual([
     expect.objectContaining({ id: "one", u: 0.823, v: 0.72, actor: "you", likes: ["maya"], replies: { maya: 1 } }),
   ]);
-  const progress = new ProgressStore(storage, DEMO_PROGRESS);
+  const progress = new ProgressStore(storage);
   progress.clear();
   expect(new DemoSocialStore(storage).own("hess")).toHaveLength(1);
   demo.reset();
@@ -64,7 +64,7 @@ it("recovers from corrupt versions, actor IDs and refused storage", () => {
     expect(demo.status).toContain("Reset demo activity");
     expect(demo.canReset).toBe(true);
     demo.reset();
-    expect(new DemoSocialStore(storage).list("hess")).toHaveLength(3);
+    expect(new DemoSocialStore(storage).list("hess")).toHaveLength(4);
   }
   const demo = new DemoSocialStore({
     getItem() {
@@ -76,6 +76,20 @@ it("recovers from corrupt versions, actor IDs and refused storage", () => {
   } as unknown as Storage);
   expect(demo.share(draft)?.u).toEqual(draft.u);
   expect(demo.status).toBe("Saved for this visit.");
+});
+
+it("adds Leo’s second place once to a PR #11 visit and retains its existing marks and reactions", () => {
+  const { storage } = memory();
+  const original = new DemoSocialStore(storage);
+  original.share(draft);
+  original.like("hess-maya", true);
+  original.post("hess-leo", 2);
+  const previous = original.list("hess").filter((m) => m.id !== "leo-ridge");
+  storage.setItem("borodino-social-demo-v1", JSON.stringify({ version: 1, marks: previous }));
+  const updated = new DemoSocialStore(storage);
+  expect(updated.list("hess").filter((m) => m.id !== "leo-ridge")).toEqual(previous);
+  expect(updated.list("hess").filter((m) => m.actor === "leo")).toHaveLength(2);
+  expect(new DemoSocialStore(storage).list("hess")).toEqual(updated.list("hess"));
 });
 
 it("offers reset only while it can change the saved activity", () => {

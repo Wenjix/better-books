@@ -11,7 +11,10 @@ import {
 export async function enterSession(world: World): Promise<void> {
   const options = world.xrDefaults ?? {};
   const ref = normalizeReferenceSpec(options.referenceSpace);
-  const session = await navigator.xr!.requestSession(SessionMode.ImmersiveVR, buildSessionInit(options));
+  const init = buildSessionInit(options);
+  // 0.2.2 predates IWSDK's gazeTracking flag. Request both WebXR token names as optional.
+  init.optionalFeatures = [...new Set([...(init.optionalFeatures ?? []), "gaze-tracking", "eye-tracking"])];
+  const session = await navigator.xr!.requestSession(SessionMode.ImmersiveVR, init);
   try {
     const type = await resolveReferenceSpaceType(session, ref.type, ref.required ? [] : ref.fallbackOrder);
     world.renderer.xr.setReferenceSpaceType(type);

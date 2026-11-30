@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "studies/hands-first/index.html"
+        ],
+        "createdAt": "2026-11-18T07:42:11.729Z",
+        "reason": "Design review: Chromium measured 18–35 px of inner padding and 19–36 px of clearance at the open dialog edges across 320, 390, 768 and 1440 px viewports."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "studies/hands-first/index.html"
+        ],
+        "createdAt": "2026-11-18T07:42:37.748Z",
+        "reason": "Design review: the study board carries the warm paper, dark ink and Garamond typography of the edition into the notes beside the illustrated folio."
+      }
+    ]
+  }
+}

@@ -8,7 +8,15 @@
   "part": "Book Ten · 1812",
   "chapter": "Chapter XXX",
   "translator": "Translated by Louise and Aylmer Maude",
-  "turnHint": "Point at this page and pinch to turn it",
+  "turnHint": "Point here, then pinch",
+  "roomPassage": {
+    "room": "english-quay",
+    "chapter": "Book Six · Chapter XIV",
+    "title": "Natásha’s first ball",
+    "setting": "Petersburg · New Year’s Eve, 1809",
+    "text": "The grandee’s well-known mansion on the English Quay glittered with innumerable lights.",
+    "source": "https://en.wikisource.org/wiki/War_and_Peace_(Tolstoy)/Book_6/Chapter_14"
+  },
   "page": {
     "heading": "Book Ten · Chapter XXX · abridged",
     "paragraphs": [
@@ -19,5 +27,5 @@
     "timing": "page.timing.json"
   },
   "plate": "hess",
-  "textCredit": "The text is from the translation of 1922–23, which is in the public domain. It is abridged for this page."
+  "textCredit": "The text comes from the public-domain translation of 1922–23. The narrated Borodino passage is abridged."
 }

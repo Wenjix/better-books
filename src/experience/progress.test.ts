@@ -35,6 +35,52 @@ describe("ProgressStore", () => {
     expect(new ProgressStore(storage).load()).toBeNull();
   });
 
+  it("keeps the place where the earlier build's demo reads it, so a rollback picks up the same visit", () => {
+    const storage = fakeStorage();
+    storage.setItem("borodino-plate-progress", "real-reader");
+    const store = new ProgressStore(storage);
+    store.save(INSIDE);
+    expect(JSON.parse(storage.getItem("borodino-social-demo-progress")!)).toEqual(INSIDE);
+    // Start again: the earlier build must not offer the old place either.
+    store.clear();
+    expect(storage.getItem("borodino-social-demo-progress")).toBeNull();
+    expect(new ProgressStore(storage).load()).toBeNull();
+    // The earlier public reader's place is never written.
+    expect(storage.getItem("borodino-plate-progress")).toBe("real-reader");
+  });
+
+  it.each(["borodino-plate-progress", "borodino-social-demo-progress"])("continues a reader from %s at the featured painting", key => {
+    const storage = fakeStorage();
+    storage.setItem(key, JSON.stringify(INSIDE));
+    const store = new ProgressStore(storage);
+    expect(store.load("hess")).toEqual({ ...INSIDE, plate: "hess", opened: ["hess"] });
+    expect(storage.getItem(key)).toBe(JSON.stringify(INSIDE));
+    store.clear();
+    expect(new ProgressStore(storage).load("hess")).toBeNull();
+  });
+
+  it("adopts the newest valid bookmark for this book once across both former entries", () => {
+    const storage = fakeStorage();
+    const first = { ...INSIDE, state: "page", savedAt: "2026-11-14T10:00:00Z" };
+    storage.setItem("borodino-social-demo-progress", JSON.stringify(first));
+    storage.setItem("borodino-plate-progress", JSON.stringify(INSIDE));
+    const store = new ProgressStore(storage);
+    expect(store.load("other")).toBeNull();
+    expect(store.load("hess")?.state).toBe("inside");
+    storage.setItem("borodino-social-demo-progress", JSON.stringify({ ...first, savedAt: "2026-11-16T10:00:00Z" }));
+    expect(new ProgressStore(storage).load("hess")?.state).toBe("inside");
+    store.save({ ...INSIDE, state: "plate" });
+    expect(store.load("hess")?.state).toBe("plate");
+  });
+
+  it("recovers an earlier reader bookmark even if the other bookmarks are unreadable", () => {
+    const storage = fakeStorage();
+    storage.setItem("better-books-reading-progress", "{");
+    storage.setItem("borodino-social-demo-progress", "{");
+    storage.setItem("borodino-plate-progress", JSON.stringify(INSIDE));
+    expect(new ProgressStore(storage).load("hess")?.narration).toBe(INSIDE.narration);
+  });
+
   it("never throws when storage is refused: the visit simply cannot be continued", () => {
     const store = new ProgressStore(fakeStorage(true));
     expect(() => store.save(INSIDE)).not.toThrow();
