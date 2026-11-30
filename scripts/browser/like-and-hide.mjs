@@ -1,7 +1,7 @@
 // Run against npm run dev with an installed Playwright and Chromium.
 // node scripts/browser/like-and-hide.mjs [path-to-playwright/index.mjs]
 import { hands } from "./hands.mjs";
-import { recovery, touchVisit } from "./recovery.mjs";
+import { filmHoldsStory, parkedReply, recovery, touchVisit } from "./recovery.mjs";
 import { gazeVisit } from "./gaze.mjs";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
@@ -602,6 +602,8 @@ try {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
   try {
     console.log("Recovery", await recovery(await context.newPage(), origin));
+    console.log("Film", await filmHoldsStory(await context.newPage(), origin));
+    console.log("Parked reply", await parkedReply(await context.newPage(), origin));
     await study(await context.newPage());
     console.log("Study completed through Maya’s reply and the return to the book.");
   } finally {

@@ -324,3 +324,98 @@ export async function recovery(page, origin = "https://localhost:8081") {
     video: "loading indicator, retry and playback from the migrated painting",
   };
 }
+
+/** The world video borrows the painting, not the story: a story paused by an open comment stays paused through the film. */
+export async function filmHoldsStory(page, origin = "https://localhost:8081") {
+  await page.route(/\/api\/|marks-snapshot|facebook\.com/, (route) => route.abort());
+  await page.goto(origin + "/?mode=desktop&state=page&liftSeconds=.5&openSeconds=.4&holdSeconds=.4");
+  await page.waitForFunction(() => window.__plate?.experience.relief);
+  await page.click("#enter");
+  const pick = async (label) => {
+    const point = await page.evaluate((label) => {
+      const { world, experience: e } = window.__plate;
+      const o = e.controls.sheet.root.children.find((o) => o.name === label && o.pointerEvents === "auto");
+      if (!o) throw Error("Missing " + label + " among " + e.controls.sheet.root.children.map((o) => o.name));
+      const p = o.getWorldPosition(world.camera.position.clone()).project(world.camera);
+      return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2];
+    }, label);
+    await page.mouse.click(...point);
+    await page.waitForTimeout(80);
+  };
+  const story = () => page.evaluate(() => {
+    const e = window.__plate.experience;
+    return { narration: e.narration.isPlaying, voice: !!e.voice?.isPlaying, clip: e.clip?.time ?? 0 };
+  });
+  await page.waitForFunction(() => window.__plate.experience.narration.isPlaying);
+  await pick("Open painting");
+  await page.waitForFunction(() => {
+    const e = window.__plate.experience;
+    return e.machine.state === "inside" && !e.machine.isTransitioning && e.clipAvailable;
+  });
+  if (await page.evaluate(() => window.__plate.experience.controls.state.hidden)) await pick("Painting tools");
+  await pick("Friends");
+  await pick("Maya Chen");
+  await page.waitForTimeout(400);
+  const underComment = await story();
+  assert(!underComment.narration && !underComment.voice, "an open comment pauses the story " + JSON.stringify(underComment));
+  await pick("Play world video");
+  await page.waitForFunction(() => window.__plate.experience.clip.time > 1.2);
+  const duringFilm = await story();
+  assert(!duringFilm.narration && !duringFilm.voice, "the story played over the film " + JSON.stringify(duringFilm));
+  await pick("Return to painting");
+  await page.waitForFunction(() => {
+    const e = window.__plate.experience;
+    return e.machine.state === "inside" && !e.machine.isTransitioning;
+  });
+  await page.waitForTimeout(400);
+  const afterFilm = await story();
+  assert(!afterFilm.narration && !afterFilm.voice, "the comment still open, the story stays paused " + JSON.stringify(afterFilm));
+  return { underComment, duringFilm, afterFilm };
+}
+
+/** A reply put away with its comment is not lost by leaving the painting without being asked. */
+export async function parkedReply(page, origin = "https://localhost:8081") {
+  await page.route(/\/api\/|marks-snapshot|facebook\.com/, (route) => route.abort());
+  await page.goto(origin + "/?mode=desktop&state=inside");
+  await page.waitForFunction(() => window.__plate?.experience.relief);
+  await page.click("#enter");
+  const pick = async (label) => {
+    const point = await page.evaluate((label) => {
+      const { world, experience: e } = window.__plate;
+      let o;
+      e.controls.sheet.root.traverseVisible((c) => { if (!o && c.name === label && c.pointerEvents === "auto") o = c; });
+      if (!o) throw Error("Missing " + label);
+      const p = o.getWorldPosition(world.camera.position.clone()).project(world.camera);
+      return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2];
+    }, label);
+    await page.mouse.click(...point);
+    await page.waitForTimeout(120);
+  };
+  const ui = () => page.evaluate(() => {
+    const { experience: e } = window.__plate;
+    return { task: e.controls.state.task, reply: e.controls.state.reply, menu: e.controls.state.menu, state: e.machine.destination };
+  });
+  await page.waitForFunction(() => {
+    const m = window.__plate.experience.machine;
+    return m.state === "inside" && !m.isTransitioning;
+  });
+  if (await page.evaluate(() => window.__plate.experience.controls.state.hidden)) await pick("Painting tools");
+  await pick("Friends");
+  await pick("Maya Chen");
+  await pick("Reply");
+  await pick("I noticed that too.");
+  await pick("Back to tools");
+  await pick("Back to book");
+  const asked = await ui();
+  assert.deepEqual(asked, { task: "explore", reply: null, menu: "discard", state: "inside" }, "Back to book left a parked reply without asking");
+  await pick("Keep editing");
+  await pick("Friends");
+  await pick("Maya Chen");
+  const kept = await ui();
+  assert.deepEqual(kept, { task: "reply", reply: 0, menu: null, state: "inside" }, "the parked reply came back");
+  await pick("Back to tools");
+  await pick("Back to book");
+  await pick("Discard draft and continue");
+  await page.waitForFunction(() => window.__plate.experience.machine.destination === "page");
+  return { asked, kept };
+}

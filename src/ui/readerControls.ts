@@ -271,7 +271,7 @@ export class ReaderControls {
         if (video) tools.push(["play", video.label, video.run]);
       }
       tools.push(demo
-        ? ["menu", "Back to book", () => this.change(() => state.leave(() => this.experience.navigate("book")))]
+        ? ["menu", "Back to book", () => this.change(() => state.leavePainting(() => this.experience.navigate("book")))]
         : ["menu", "Menu", () => this.change(() => this.menu("more"))]);
     } else if (state.menu === "more" || state.menu === "session") {
       tools.push(["back", "Resume", () => this.change(() => this.menu(null))]);
@@ -412,14 +412,14 @@ export class ReaderControls {
           ...(experience.nextPlate
             ? [
                 action("Next painting", () =>
-                  state.leave(() => {
+                  state.leavePainting(() => {
                     this.startTask("explore");
                     experience.followLink(experience.nextPlate!);
                   }),
                 ),
               ]
             : []),
-          action("Back to book", () => state.leave(() => experience.navigate("book"))),
+          action("Back to book", () => state.leavePainting(() => experience.navigate("book"))),
         ]);
         break;
       case "session": {
@@ -441,7 +441,7 @@ export class ReaderControls {
           action("Finish", () => this.menu("finish")),
           ...(experience.inClip ? [action("Return to painting", () => experience.navigate("painting"))] : []),
           ...(!this.readyGate && !experience.inClip && machine.destination !== "page" && machine.destination !== "book"
-            ? [action("Back to book", () => state.leave(() => experience.navigate("book")))]
+            ? [action("Back to book", () => state.leavePainting(() => experience.navigate("book")))]
             : []),
         ]);
         break;
@@ -462,7 +462,7 @@ export class ReaderControls {
         break;
       case "finish":
         this.panel("Save your place and return to the browser?", [
-          action("Finish", () => state.leave(() => experience.finish())),
+          action("Finish", () => state.leavePainting(() => experience.finish())),
           action("Keep reading", () => this.menu(null)),
         ]);
         break;
@@ -717,7 +717,7 @@ export class ReaderControls {
       const entry = entries[this.replyPage] ?? entries[0];
       const next = action("Next reply", () => { this.replyPage = (this.replyPage + 1) % entries.length; });
       const actions = preview ? [action("Return to You", () => this.switchPersona("you")), compose]
-        : [own ? action("Back to book", () => this.experience.navigate("book")) : compose, back];
+        : [own ? action("Back to book", () => state.leavePainting(() => this.experience.navigate("book"))) : compose, back];
       if (entries.length > 1) actions.push(next);
       return {
         title: entry ? profiles[entry[0]].name + " · Reply" : author,

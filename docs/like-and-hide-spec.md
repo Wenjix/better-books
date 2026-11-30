@@ -45,21 +45,21 @@ The choice to keep this short seated experience to one interaction is deliberate
 | Like | Pinch **Like**. | Changes to **Liked**, updates the count once and gives feedback. A later fresh pinch removes that local demo like. Looking at or opening a thought never likes it. |
 | Reply | Pinch **Reply**, choose a sentence, review and **Post reply**. Existing replies open from their count. | The card identifies the recipient. Editing a posted reply updates that persona’s existing response at this spot. |
 | Leave a mark | Pinch **Leave a mark**, point at the painting and pinch a spot. Choose a mark phrase, review, then **Share with demo friends**. | Placement is armed explicitly. The pin stays at the chosen detail while choosing. Cancel creates nothing. Final Share creates exactly one mark. |
-| Hide / restore | Pinch **×** or unmarked paint while browsing. Pinch **•••** or empty paint to restore. | Either hand restores the exact comment, filter or draft. |
-| Play the world video | Pinch **▶ Play world video** in the painting toolbar or beside the four friends on the reader’s rail. | The film fills the painting and credits the world model. Both an early return and the end of the film restore the same view, friend, comment and in-progress reply. |
+| Hide / restore | Pinch **×**, **Hide controls**, or unmarked paint while browsing. Pinch unmarked paint to restore. A painting that opens fresh shows **•••** in the sky instead. | Either hand restores the exact comment, filter or draft. For three seconds after hiding, a hint says to pinch the painting; then nothing is drawn over it. |
+| Play the world video | Pinch **▶ Play world video** in the painting toolbar or beside the four friends on the reader’s rail. | The film fills the painting and credits the world model. Both an early return and the end of the film restore the same view, friend, comment and in-progress reply. The narration waits while the film plays. |
 | Return / finish | Choose **Back to book** on Maya’s reply or the open-book icon in the tools. At the book, choose **Menu → Finish**. | Return preserves marks. Finish saves progress and returns to the browser. **Keep reading** dismisses the confirmation. |
 
 The book’s small **•••** opens **Centre view**, **Finish** and **Resume**. During the lift it also offers **Back to book**. The print highlights on hover and **Open painting** appears when it is ready. The three-dot control has a 120 mm target at 1.4 m. The other painting tools have 106 mm targets.
 
-**Back to tools** puts away Friends and parks an unfinished reply with its comment. **Close** on a comment dismisses the card and keeps the current filter. Pointing at the open-book icon reveals **Back to book**. At the book, the open page lies nearer than the panel's footer: there **Resume** sits beside the menu's heading, above the pages.
+**Back to tools** puts away Friends and parks an unfinished reply with its comment. Leaving the painting while a reply is parked (Back to book, Next painting, Finish or closing the book) asks **Leave this draft?** first; **Keep editing** keeps the reply. **Close** on a comment dismisses the card and keeps the current filter. Pointing at the open-book icon reveals **Back to book**. At the book, the open page lies nearer than the panel's footer: there **Resume** sits beside the menu's heading, above the pages.
 
 ## 4. What “hideable” means
 
-**LH-1.** Hide clears the tools, open card, learning rings, portraits, labels, connectors and ribbon from rendering and hit testing. One small **•••** stays visible. It and the background gesture both restore the controls.
+**LH-1.** Hide clears the tools, open card, learning rings, portraits, labels, connectors and ribbon from rendering and hit testing. For three seconds a hint says to pinch the painting to bring them back; after that the painting is clear. Pinching unmarked paint restores the controls. A painting that opens fresh, before any Hide, puts its tools away behind a small **•••** in the sky.
 
 LH-2: Hiding changes presentation only. It preserves the camera, selected friend, Explore/Friends mode, active task, draft, selected placement and current media hold state. It neither posts nor discards a draft. Restore returns the same task; the pinch that restores it cannot also activate that task.
 
-**LH-3.** The reader controls when the tools appear. The three dots stay in place while a hand rests out of tracking. During an absence the scene is held. If the story is still waiting for a hand a second and a half after the reader comes back, the line “Bring either hand into view” shows even with the tools hidden. It takes no pinch.
+**LH-3.** The reader controls when the tools appear. Hidden tools stay hidden while a hand rests out of tracking, and unmarked paint stays the way back. During an absence the scene is held. If the story is still waiting for a hand a second and a half after the reader comes back, the line “Bring either hand into view” shows even with the tools hidden. It takes no pinch.
 
 LH-4: Hide applies to the painting view. The optional clip keeps its Return/menu controls and disclosure visible. Errors requiring action and the entry/resume lesson also keep their necessary controls. Do not offer Hide there.
 

@@ -45,3 +45,39 @@ it("opens single comments, filters multiple spots and keeps the draft with its a
   ui.chooseFriend("maya", marks);
   expect([ui.task, ui.reply]).toEqual(["thought", null]);
 });
+
+it("asks before leaving the painting while a reply is parked, keeps it on Keep editing and drops it only on discard", () => {
+  const ui = new OverlayState();
+  const marks = new DemoSocialStore(null).list("hess");
+  const maya = marks.find((m) => m.id === "hess-maya")!;
+  ui.openComment(maya);
+  ui.task = "reply";
+  ui.reply = 1;
+  // Back to tools: the reply is parked with its comment and the painting is quiet again.
+  ui.browse(null);
+  ui.clearTask();
+  expect([ui.task, ui.drafting]).toEqual(["explore", false]);
+  // A task inside the painting does not ask: the reply stays parked.
+  let inside = 0;
+  ui.leave(() => inside++);
+  expect([inside, ui.menu]).toEqual([1, null]);
+  // Leaving the painting asks.
+  let left = 0;
+  ui.leavePainting(() => left++);
+  expect([left, ui.menu]).toEqual([0, "discard"]);
+  ui.confirm(false);
+  expect([left, ui.menu]).toEqual([0, null]);
+  ui.openComment(maya);
+  expect([ui.task, ui.reply]).toEqual(["reply", 1]);
+  ui.browse(null);
+  ui.clearTask();
+  ui.leavePainting(() => left++);
+  ui.confirm(true);
+  expect(left).toBe(1);
+  ui.openComment(maya);
+  expect([ui.task, ui.reply]).toEqual(["thought", null]);
+  // With nothing parked, nothing to ask.
+  ui.clearTask();
+  ui.leavePainting(() => left++);
+  expect([left, ui.menu]).toEqual([2, null]);
+});

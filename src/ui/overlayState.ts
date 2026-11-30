@@ -29,6 +29,8 @@ export class OverlayState {
   private replyDrafts = new Map<string, number | null>();
   private viewer: Actor = "you";
   private pending?: () => void;
+  /** The pending way out leaves the painting, and with it every parked reply. */
+  private pendingLeavesPainting = false;
   private suspendedMenu: Menu | null = null;
 
   get drafting(): boolean {
@@ -36,6 +38,11 @@ export class OverlayState {
   }
   get held(): boolean {
     return this.task !== "explore" || this.menu !== null;
+  }
+  /** A reply begun and put away with its comment, with a sentence chosen. */
+  get parkedReply(): boolean {
+    for (const sentence of this.replyDrafts.values()) if (sentence !== null) return true;
+    return false;
   }
   get inGallery(): boolean {
     return ["friends", "thought", "thread", "reply"].includes(this.task);
@@ -79,21 +86,33 @@ export class OverlayState {
     this.browse(filter);
     this.viewer = viewer;
   }
+  /** Leave the current draft, asking first if there is one. */
   leave(run: () => void): void {
-    if (!this.drafting) {
+    this.ask(run, this.drafting, false);
+  }
+  /** Leave the painting. The replies parked in it go too, so a parked reply also asks first. */
+  leavePainting(run: () => void): void {
+    this.ask(run, this.drafting || this.parkedReply, true);
+  }
+  private ask(run: () => void, losing: boolean, painting: boolean): void {
+    if (!losing) {
       run();
       return;
     }
     this.pending = run;
+    this.pendingLeavesPainting = painting;
     this.suspendedMenu = this.menu;
     this.menu = "discard";
   }
   confirm(discard: boolean): void {
     const next = this.pending;
+    const painting = this.pendingLeavesPainting;
     this.pending = undefined;
+    this.pendingLeavesPainting = false;
     this.menu = this.suspendedMenu;
     if (discard) {
       if (this.task === "reply") this.endReply();
+      if (painting) this.replyDrafts.clear();
       this.clearTask();
       next?.();
     }

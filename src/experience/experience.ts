@@ -122,8 +122,11 @@ const RECENT_READERS = 6;
 /** How strongly a sheet that can be pinched glows at its rim, at the top of its swell. */
 const PULSE_STRENGTH = 0.55;
 
-/** Why the narration is being held. It carries on only when no reason is left. */
-type Hold = "absent" | "recovery" | "landing" | "ui";
+/**
+ * Why the narration is being held. It carries on only when no reason is left. The film holds the
+ * voices alone: the clip and the walk-in that plays it carry on under it.
+ */
+type Hold = "absent" | "recovery" | "landing" | "ui" | "film";
 
 export class Experience {
   readonly machine: StateMachine<StateId>;
@@ -240,6 +243,10 @@ export class Experience {
 
   private session: XRSession | null = null;
   private readonly holds = new Set<Hold>();
+  /** Whether anything but the film holds the story: the film, and the scene under it, wait only for these. */
+  private get sceneHeld(): boolean {
+    return this.holds.size > (this.holds.has("film") ? 1 : 0);
+  }
   private heldNarration = false;
   /** An absence ended while another hold kept the voice paused: resume at a line start. */
   private lineStartPending = false;
@@ -509,7 +516,8 @@ export class Experience {
       onTurn: () => experience?.turnPage(),
       onPlate: () => experience?.liftPlate(),
       onRetry: () => experience?.retryPlate(),
-      onClose: () => experience?.closePlate(),
+      // Pinching the book shut leaves the painting like Back to book: a parked reply asks first.
+      onClose: () => experience?.controls.state.leavePainting(() => experience?.closePlate()),
     }, options.screenVerb);
     stage.stage.add(book.root);
 
@@ -543,11 +551,13 @@ export class Experience {
     // begin the watching have told it already; this only keeps the two in step.
     if (cycles.ready || !this.inXR) this.release("recovery");
     this.controls.update(dt);
+    // The voices wait while the film plays. Let them go only once the controls have taken any hold of their own.
+    if (!this.inClip) this.release("film");
     this.holdClip();
     if (!watched) return;
     const step = Math.min(dt, LONGEST_FRAME);
     this.narration.update(step);
-    if (this.machine.isTransitioning || this.machine.state === "between" || !this.holds.size) this.machine.update(step);
+    if (this.machine.isTransitioning || this.machine.state === "between" || !this.sceneHeld) this.machine.update(step);
     this.fulfilNavigation();
     this.controls.update(0);
     this.book.update(step);
@@ -589,7 +599,7 @@ export class Experience {
     this.plaque.setFloor(ribbonBelow ? ribbon.dropDeg - ribbon.heightDeg / 2 : standTop.dropDeg, standTop.distanceM);
     this.notes.update(step);
     this.marks.update(step);
-    this.ribbon.update(this.holds.size ? 0 : step);
+    this.ribbon.update(this.sceneHeld ? 0 : step);
     this.plaque.update(step);
     // A plate's own clip never speaks over the page's narration.
     this.voice?.update(this.narration.isPlaying);
@@ -682,6 +692,8 @@ export class Experience {
       relief.setClip(null);
       return;
     }
+    // At once, before the controls let go of a comment's hold for the film: the story must not slip out between.
+    this.hold("film");
     this.plaque.showCaption(true);
     // On a desktop the view is tipped towards the book: bring it up to the picture.
     this.look?.easeTo(0, 0);
@@ -699,7 +711,7 @@ export class Experience {
    * play on by itself with nobody there.
    */
   private holdClip(): void {
-    this.clip?.setHeld(!this.watched || this.holds.size > 0);
+    this.clip?.setHeld(!this.watched || this.sceneHeld);
   }
 
   /** Each frame of the walk-in: the canvas grows with the clip, and when the clip is over the plate comes back. */
