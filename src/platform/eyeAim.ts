@@ -104,10 +104,12 @@ export class EyeAim {
     }
   }
 
-  press(timeStamp: number): void {
-    if (!this.steady || this.down) return;
+  /** Whether the pinch went down on what the eyes rest on. */
+  press(timeStamp: number): boolean {
+    if (!this.steady || this.down) return false;
     this.down = true;
     this.pointer.down({ button: 0, timeStamp });
+    return true;
   }
 
   release(timeStamp: number): void {

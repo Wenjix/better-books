@@ -85,6 +85,8 @@ export function installHandInput(world: World, onAimChange: (eyes: boolean) => v
   let activeEye: XRInputSource | undefined;
   let lastEyePoseAt = -Infinity;
   let hadEyePose = false;
+  /** The hand, and its source, whose pinch put the eye pointer down. Only that hand lets it up. */
+  let eyeHand: { side: Side; source: object } | null = null;
   let lastFrame: XRFrame | null = null;
   let samples: Record<Side, Sample> = { left: null, right: null };
   for (const side of sides) {
@@ -108,6 +110,7 @@ export function installHandInput(world: World, onAimChange: (eyes: boolean) => v
           // A pinch begun with the old aim cannot act on a different target after handoff.
           cycles.reset();
           eyes?.clear(timeStamp);
+          eyeHand = null;
           if (!!source !== !!activeEye) onAimChange(!!source);
           activeEye = source;
           hadEyePose = !!pose;
@@ -121,14 +124,22 @@ export function installHandInput(world: World, onAimChange: (eyes: boolean) => v
         if (pose) {
           eyes ??= new EyeAim(world);
           eyes.move(pose, delta, timeStamp);
-          if (sides.every(hand => !samples[hand]?.pressed)) eyes.release(timeStamp);
+          // The pinch that chose lets go, or its hand is lost or changes. A hand that only rests with
+          // thumb on finger has chosen nothing, so it never keeps the eye pointer down for the other.
+          const owner = eyeHand && samples[eyeHand.side];
+          if (eyeHand && !(owner?.pressed && owner.source === eyeHand.source)) {
+            eyes.release(timeStamp);
+            eyeHand = null;
+          }
         }
       }
       dispatching = side;
       try {
         const handRay = connected && !!samples[side] && !activeEye;
         update(handRay, delta, time, handRay ? edges : undefined);
-        if (hadEyePose && connected && cycles.canPress(side) && edges?.selectStart) eyes?.press(timeStamp);
+        const sample = samples[side];
+        if (hadEyePose && connected && sample && cycles.canPress(side) && edges?.selectStart && eyes?.press(timeStamp))
+          eyeHand = { side, source: sample.source };
       } finally {
         dispatching = null;
       }

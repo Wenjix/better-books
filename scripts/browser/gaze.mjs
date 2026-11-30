@@ -127,6 +127,22 @@ export async function gazeVisit(page, origin) {
   await select("Leo Martin", "right");
   await select("Upper right", "left");
   assert.equal(await page.evaluate(() => window.__eyes.e.controls.state.selected), "leo-ridge");
+  // A hand resting with thumb on finger holds nothing back: the other hand chooses by eye twice in a row.
+  // The resting hand closes while the eyes are on empty sky, so its own pinch chooses nothing.
+  await page.evaluate(() => {
+    const { state, world } = window.__eyes;
+    state.point.copy(world.camera.getWorldPosition(state.point.clone())).y += 20;
+  });
+  await page.waitForFunction(() => !window.__eyes.world.scene.getObjectByName("Eye aim").visible);
+  await pinch("right", true);
+  // The friend whose comments are showing.
+  const persona = () => page.evaluate(() => window.__eyes.e.controls.state.filter);
+  await select("Maya Chen", "left");
+  assert.equal(await persona(), "maya");
+  await select("Leo Martin", "left");
+  assert.equal(await persona(), "leo", "a resting pinch kept the eye pointer down");
+  await page.evaluate(() => window.__eyes.device.hands.right.updatePinchValue(0));
+  await page.waitForTimeout(180);
   await select("Maya Chen", "right");
   await aim("Like 2");
   // Point the right hand away from the heart. Only the eyes should choose its target.
