@@ -1,5 +1,6 @@
 import "./dev/simulatorCompat.js";
 import { SessionMode, VisibilityState, World } from "@iwsdk/core";
+import { inject as countVisits } from "@vercel/analytics";
 import { Color } from "three";
 import { DESKTOP } from "./config.js";
 import { readDebugOptions } from "./dev/debugOptions.js";
@@ -32,6 +33,10 @@ const debug = readDebugOptions(location.search);
 // and kept for the in-headset panel.
 problems.watch(window);
 setFaults(debug.fail);
+
+// Page views, counted by Vercel Web Analytics: no cookies and nothing kept in the browser. Only a
+// production build reports, to this site's own /_vercel/insights; a dev run and its tests send nothing.
+if (import.meta.env.PROD) countVisits({ mode: "production" });
 
 // Every tunable can be set from the URL by its own name: tuning needs no rebuild.
 const fromUrl = applyUrlTunables(location.search);

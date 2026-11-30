@@ -26,6 +26,7 @@
     "@iwsdk/core": "0.2.2",
     "@pmndrs/pointer-events": "6.6.29",
     "@sparkjsdev/spark": "github:sparkjsdev/spark#v2.0.0-preview",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.9.0",
     "three": "npm:super-three@0.181.0"
   },

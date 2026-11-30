@@ -39,7 +39,7 @@ The kit's demo splats, logo image, demo panel, example sphere and README media w
 
 | Service | Used for | Terms |
 | --- | --- | --- |
-| Vercel (hosting, functions) and Vercel Blob (storage) | Serving the build, and keeping readers' marks. Reached only through this site's own `/api` paths; the browser never calls a third party. | https://vercel.com/legal/terms |
+| Vercel (hosting, functions), Vercel Blob (storage) and Vercel Web Analytics | Serving the build, keeping readers' marks, and counting page views without cookies. Reached only through this site's own `/api` and `/_vercel/insights` paths; the browser never calls a third party. | https://vercel.com/legal/terms |
 | Reactor (hosted world models) | Making the walk-in clip, while the build was made. It is never called while the book is read. | https://www.reactor.inc/legal/terms |
 | ElevenLabs (speech and sound-effect generation), through its CLI `@elevenlabs/cli` | Making the narration and the sound effects, while the build was made. It is never called while the book is read, and the CLI is not a dependency of the build: it is installed on the machine that runs `npm run narration` and `npm run sfx`. | https://elevenlabs.io/terms-of-use |
 
@@ -105,6 +105,7 @@ Installed for the app itself, including everything they pull in. Code from these
 | @preact/signals-core | 1.13.0 | MIT | https://github.com/preactjs/signals |
 | @sparkjsdev/spark | 0.1.9 | MIT | https://github.com/sparkjsdev/spark/tree/v2.0.0-preview |
 | @types/emscripten | 1.41.5 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
+| @vercel/analytics | 2.0.1 | MIT | https://github.com/vercel/analytics |
 | @vercel/blob | 2.9.0 | Apache-2.0 | https://github.com/vercel/storage |
 | @vercel/cli-config | 0.3.1 | Apache-2.0 | https://github.com/vercel/vercel |
 | @vercel/cli-exec | 1.0.1 | Apache-2.0 | https://github.com/vercel/vercel |
