@@ -10,44 +10,53 @@ export function hasTrackedPose(pose: XRPose | null | undefined): pose is XRPose 
 /** 'gaze' can also mean a head cursor. Require evidence of eye tracking and an independent ray. */
 export class TrackedEyes {
   source?: XRInputSource;
-  private independent = false;
+  /** Sources seen to point away from where the head points: eye rays, not head cursors. */
+  private readonly independent = new WeakSet<XRInputSource>();
 
   sample(session: XRSession, frame: XRFrame, space: XRReferenceSpace): XRPose | null {
     const grants = session.enabledFeatures;
     const granted = grants?.includes("gaze-tracking") || grants?.includes("eye-tracking");
     const eye = (s: XRInputSource) => s.targetRayMode === "gaze" && s.handedness === "none" &&
       (granted || (!grants && s.profiles.some(profile => /eye/i.test(profile))));
-    let source: XRInputSource | undefined;
+    const candidates: XRInputSource[] = [];
     const { trackedSources } = session as XRSession & { trackedSources?: XRInputSourceArray };
     for (const sources of [session.inputSources, trackedSources]) {
-      if (!sources) continue;
-      for (const candidate of sources) {
-        if (!eye(candidate)) continue;
-        source = candidate;
-        break;
+      for (const candidate of sources ?? []) if (eye(candidate) && !candidates.includes(candidate)) candidates.push(candidate);
+    }
+    // The ray already followed comes first while it is still offered. A head cursor listed ahead of
+    // the eye ray must not hide it: every candidate is tried until one proves to be the eyes.
+    const current = this.source && candidates.includes(this.source) ? this.source : undefined;
+    const ordered = current ? [current, ...candidates.filter(c => c !== current)] : candidates;
+    let head: Float32Array | undefined;
+    for (const candidate of ordered) {
+      let pose: XRPose | null | undefined;
+      try {
+        pose = frame.getPose(candidate.targetRaySpace, space);
+      } catch {
+        // A source can be withdrawn before the frame's input-source list catches up.
+        pose = null;
       }
-      if (source) break;
-    }
-    if (source !== this.source) {
-      this.source = source;
-      this.independent = false;
-    }
-    if (!source) return null;
-    try {
-      const pose = frame.getPose(source.targetRaySpace, space);
-      if (!hasTrackedPose(pose)) return null;
-      if (!this.independent) {
-        const head = frame.getViewerPose(space)?.transform.matrix;
+      const known = this.independent.has(candidate);
+      if (!hasTrackedPose(pose)) {
+        // A blink: the eye ray already followed keeps its place, with no aim this frame.
+        if (known) {
+          this.source = candidate;
+          return null;
+        }
+        continue;
+      }
+      if (!known) {
+        head ??= frame.getViewerPose(space)?.transform.matrix;
         const gaze = pose.transform.matrix;
         // Allow the eyes to return to dead centre after divergence has been observed.
-        if (!head || Math.hypot(gaze[8] - head[8], gaze[9] - head[9], gaze[10] - head[10]) < 0.0001) return null;
-        this.independent = true;
+        if (!head || Math.hypot(gaze[8] - head[8], gaze[9] - head[9], gaze[10] - head[10]) < 0.0001) continue;
+        this.independent.add(candidate);
       }
+      this.source = candidate;
       return pose;
-    } catch {
-      // A source can be withdrawn before the frame's input-source list catches up.
-      return null;
     }
+    this.source = current ?? candidates[0];
+    return null;
   }
 }
 

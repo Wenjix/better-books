@@ -28,3 +28,27 @@ it("accepts an independently tracked eye ray and falls back on denial, a head cu
   session.trackedSources = [{ ...source }];
   expect(sample()).toBeNull();
 });
+
+it("finds the eye ray behind a head cursor listed first, and keeps it through a blink", () => {
+  const tracker = new TrackedEyes();
+  const head = new Matrix4(), eyes = new Matrix4().makeRotationY(0.1);
+  const cursor = { targetRayMode: "gaze", handedness: "none", profiles: ["generic-eye-tracker"], targetRaySpace: { head: true } };
+  const eye = { targetRayMode: "gaze", handedness: "none", profiles: ["generic-eye-tracker"], targetRaySpace: { head: false } };
+  const session = { enabledFeatures: ["hand-tracking", "gaze-tracking"], inputSources: [], trackedSources: [cursor, eye] };
+  let blinking = false;
+  const frame = {
+    getPose: (space: { head: boolean }) => space.head ? { transform: { matrix: head.toArray() } } : blinking ? null : { transform: { matrix: eyes.toArray() } },
+    getViewerPose: () => ({ transform: { matrix: head.toArray() } }),
+  };
+  const sample = () => tracker.sample(session as unknown as XRSession, frame as unknown as XRFrame, {} as XRReferenceSpace);
+  expect(sample()?.transform.matrix).toEqual(eyes.toArray());
+  expect(tracker.source).toBe(eye);
+  // A blink: no pose this frame, but the eye ray is still the one being followed.
+  blinking = true;
+  expect(sample()).toBeNull();
+  expect(tracker.source).toBe(eye);
+  blinking = false;
+  // Back at dead centre, already known to be the eyes.
+  eyes.identity();
+  expect(sample()?.transform.matrix).toEqual(eyes.toArray());
+});

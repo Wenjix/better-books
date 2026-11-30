@@ -143,6 +143,20 @@ export async function gazeVisit(page, origin) {
   assert.equal(await persona(), "leo", "a resting pinch kept the eye pointer down");
   await page.evaluate(() => window.__eyes.device.hands.right.updatePinchValue(0));
   await page.waitForTimeout(180);
+  // The hand that chose is lost to tracking with its pinch still closed: the eye pointer goes up with it.
+  await aim("Maya Chen");
+  await pinch("left", true);
+  assert.equal(await persona(), "maya");
+  await page.evaluate(() => { window.__eyes.device.hands.left.connected = false; });
+  await page.waitForFunction(() => !window.__eyes.world.input.gamepads.left);
+  await select("Leo Martin", "right");
+  assert.equal(await persona(), "leo", "a lost hand kept the eye pointer down");
+  await page.evaluate(() => {
+    const { device } = window.__eyes;
+    device.hands.left.updatePinchValue(0);
+    device.hands.left.connected = true;
+  });
+  await page.waitForFunction(() => !!window.__eyes.world.input.gamepads.left);
   await select("Maya Chen", "right");
   await aim("Like 2");
   // Point the right hand away from the heart. Only the eyes should choose its target.
