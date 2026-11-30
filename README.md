@@ -1,10 +1,20 @@
-# The Borodino Plate
+# Genii Ex Libris
 
-An illustrated edition of *War and Peace* where the plate opens. A seated, hands-only WebXR scene for Meta Quest, about 3½ minutes long. It also runs in a desktop browser with a mouse.
+An illustrated edition of *War and Peace* for a seated reader on Meta Quest. Reading unlocks a room you can keep. Inside the Borodino painting, you can discover a friend’s comment and watch a world model continue the scene. The WebXR reader also works with a desktop mouse.
 
-A pinch turns the page and starts the reading. Pinch the illustration on the right page or the **Open painting** button above it. The small hand icon opens **Menu**, which offers Learn, Read & explore, the next available painting and the return to the book. **Leave a mark** lets you choose a painted detail and review a phrase before sharing it. Wind, distant guns and interface sounds play through one mixer. Hess uses a user-supplied painting image and an Atlas depth map. The voice and sounds were generated with ElevenLabs. The second plate still uses placeholder artwork and depth.
+Choose **Enter VR** in a headset. The right leaf tells you whether to look or point. Pinch when its corner lifts to keep the English Quay ballroom and start the Borodino narration. Pinch the illustration or **Open painting** above it. Inside, pinch empty paint or **•••** to reveal **Friends** and **Film**. Maya’s portrait opens her note. The triangle beside the portraits plays the ten-second film and returns you to that note. [Three-minute demo and capture notes](docs/three-minute-demo.md)
 
-For the local social experience, select **Like & hide demo** on the landing page. Find fictional friends, leave a mark as You, then use **Menu → Demo preview → Preview as Maya** to like it and post a sentence. **Return to You** shows the saved response. The demo keeps activity and reading progress on this device. The [headset check](docs/headset-check.md) covers the complete one-handed route.
+**Continue** restores your place, including visits saved through the former demo link. **Reading rooms** holds your ballroom for future books in this browser.
+
+1. Open the Borodino illustration. Pinch empty paint or **•••**, then choose **Friends**.
+2. Pinch **Maya** to open her comment. Pinch **Leo** and choose **Upper right** to see how two comments can belong to different details.
+3. Choose **Back to tools → Leave a mark**. Pinch a detail, choose a phrase and **Share with demo friends**.
+4. On the mark you just shared, choose **Preview as Maya**. Like it, choose a reply and post it. **Return to You** shows Maya’s words at the same spot.
+5. Choose **Back to book** on Maya’s reply, then **Menu → Finish**. On the landing page, **Start again** restarts the book. **Reset demo activity** lets the presenter restore the fictional examples between audiences.
+
+To see Borodino move, pinch **▶ Play world video**. From the bare painting, pinch empty paint or **•••** to reveal it. With Friends open, the same triangle sits just to the right of the four portraits. The ten-second film plays across the painting. Let it finish or pinch **← Return to painting** to pick up the same comment or reply draft.
+
+Activity and reading progress stay on this device. [Portrait comment design](docs/portrait-comments.md) · [Meta’s hands design principles](docs/references/meta-hands-principles.md) · [Headset check](docs/headset-check.md)
 
 ## Run it
 
@@ -19,11 +29,11 @@ npm run dev          # https://localhost:8081
 
 | Mode | How | Input |
 | --- | --- | --- |
-| Plain desktop | Open the page with `?mode=desktop` and press **Enter**. (Without it, on `localhost`, the simulator counts as a headset and **Enter** starts a session.) | Drag to look, click to pinch. |
-| Headset simulator | Open the page on `localhost` and press **Enter**. | Starts with both hands. Aim either hand and click **Pinch** in its panel. The hand/gamepad icon beside Play switches input modes. |
-| Real headset | Open the `Network` URL from the dev server in the headset's browser and press **Enter**. Not yet tried on a device; expect a certificate warning for the local HTTPS address. | Point and pinch, or a controller trigger. |
+| Plain desktop | Open the page with `?mode=desktop` and press **Enter**. | Drag to look, click to pinch. |
+| Headset simulator | Open the page on `localhost` and press **Enter VR**. | Starts with both hands. Aim either hand and click **Pinch** in its panel. The hand/gamepad icon beside Play switches input modes. |
+| Real headset | Open the published HTTPS site in the headset browser and choose **Enter VR**. Physical headset validation is pending. | With supported, permitted eye tracking, look at a target and pinch with either hand. Otherwise point and pinch. Controllers can select with the trigger. |
 
-The page opens on a plain first page: the title, one line, one **Enter** button. Where a headset is on offer the button starts a session; on a desktop it starts the mouse mode. A browser that cannot draw the book gets one plain sentence in place of the button. When a session ends the first page returns.
+The landing page shows **Enter VR** for a headset and **Enter** in screen mode. **Starting VR…** appears while the headset session opens. A browser that cannot draw the book shows a recovery message and **Retry**. When a session ends the landing page returns.
 
 The simulator is injected by the dev server only. To see exactly what a visitor without a headset gets:
 
@@ -55,7 +65,6 @@ Add these to the URL. None of them is on by default.
 | `?plate=test` | Load `content/plates/test` instead of the plate `book.json` names. Any plate folder works; no code changes. |
 | `?state=inside` | Start in a state (`book`, `page`, `plate`, `inside`, `walkin`), skipping the animations. `walkin` goes straight to the open plate's walk-in clip. |
 | `?loop=1` | With `?state=walkin`: keep the clip going round until the page is reloaded, to judge it. |
-| `?walkin=1` | Offer the walk-in for this visit, whatever `FEATURE_WALKIN` in `src/features.ts` says. See "The walk-in" below. |
 | `?open=0.5` | Start inside with the relief this far open, 0 to 1. |
 | `?debug=1` | The panels. On a desktop: a slider for every tunable, a **depth only** switch, cut or stretch at depth edges, head-offset sliders to see parallax without a headset, and a statistics line. In the headset: a panel up and to the left with frame rate (and the rate the headset is aiming for), draw calls, triangles, texture count, where the experience is, and the last three things that went wrong. |
 | `?stats=1` | The frame rate alone, in the headset and on a desktop. |
@@ -95,7 +104,7 @@ Nothing in the build can strand a reader. Every load has a deadline, and a load 
 | Audio | never waited on | Silence, with the lit line on a timer. | `?fail=audio` |
 | A recorded sound (the bed, a gun, a sound of the interface) | 15 s each, never waited on | The synthesised sound it replaces is used. | `?fail=sounds` (none is asked for) |
 | The marks service | 2 s | The snapshot and the marks on this device. | `?fail=marks` |
-| A plate's walk-in clip | 20 s, never waited on | No plaque: the plate is as it always was. A clip that will not play, or stalls, ends the walk-in and the plate comes back. | `?walkin=1&fail=walkin` (none is asked for) |
+| A plate's walk-in clip | 20 s in the background | The toolbar offers **Retry world video** if loading fails. A stalled playback returns to the painting. | `?fail=walkin` |
 
 Each step down is written to the console as one line of information beginning `[step down]`, and kept for the in-headset panel. Anything the page fails to catch is counted there too (`uncaught`), so a run can be shown to have had none (`src/platform/problems.ts`). The fault flags make the failure inside the build, not by breaking a request, so nothing else clutters the console.
 
@@ -254,8 +263,7 @@ It crops any black bars, drops the sound and the tags, keeps the first `--second
 
 1. Paste the `"walkin"` entry it prints into the plate's `meta.json`, and add three lines to it by hand: `label` (what the plaque says, 6 words at most), `caption` (shown while the clip plays, 14 at most; it must say the clip is a model's work) and `credit` (what made it, for the credits page).
 2. Run `npm run check:content`. It holds the entry to its rules and the file to the one the entry was made from, and refuses a clip over 8 MB.
-3. Open `?state=walkin&loop=1` and watch it a few times. `?walkin=1` offers it as a reader would meet it, plaque and all.
-4. Set `FEATURE_WALKIN` to `true` in `src/features.ts` only if the figures hold and it still looks like the painting. If it drifts, keep fewer seconds, or leave it out: the book is complete without it.
+3. Open `?state=walkin&loop=1` to review the result over several loops. If the figures drift, trim the clip. To rehearse the reader’s route, open the book from the home page and choose **▶ Play world video** inside the painting.
 
 The command does not judge the clip. The model, the service and their terms go in `THIRD_PARTY.md`.
 
@@ -296,19 +304,19 @@ Notes, marks, the ribbon, the sealed count and the positions the guns sound from
 
 **What can be pinched says so.** The plate on its page and the flat canvas before it opens both swell slowly with warm light at the rim (`setPulse` in `src/relief/relief.ts`); the rings send out a second ring; the book glows while a plate is open. All of it is slow (`src/platform/pulse.ts`): quick blinking is tiring in a headset.
 
-**Hide overlays** keeps the current task, draft, selected detail and media hold. The artwork and **Show overlays** remain visible. The restored panel accepts its next action after release. Menu, notes, mark drafts and conversations share the controls in `src/ui/readerControls.ts`.
+The **×** hides the painting controls and keeps the current task, draft, selected detail and media hold. A fresh pinch on empty paint or the small **•••** restores them. The restored panel accepts its next action after release. Menu, notes, mark drafts and conversations share the controls in `src/ui/readerControls.ts`.
 
 **The panel is redrawn without a long frame.** Each tile's picture is drawn and sent to the GPU once, and kept (`src/ui/sheet.ts`): a panel the reader has seen before goes up again with nothing drawn or sent. A tile that was already there does not blink when the panel changes; a new one comes up from nothing in a seventh of a second, and one whose words change where it stands (Like to Liked) only dips.
 
-**Either hand, whatever the other is doing.** A choice belongs to the hand that pinched: while that hand holds its pinch no other pinch counts, and one begun meanwhile is spent. A hand that only rests with thumb on finger has chosen nothing, so it never holds the other hand back (`src/platform/handInput.ts`). While a mark is being placed each hand's ray has its own ring on the painting. At the book, **Resume** sits beside the menu's heading, above the open pages; in the painting it takes the menu icon's place. A reader who comes back with neither hand in view sees "Bring either hand into view" while the story waits.
+**Either hand, whatever the other is doing.** A choice belongs to the hand that pinched: while that hand holds its pinch no other pinch counts, and one begun meanwhile is spent. A hand that only rests with thumb on finger has chosen nothing, so it never holds the other hand back (`src/platform/handInput.ts`). While a mark is being placed each tracked hand has its own cursor on the painted point. At the book, **Resume** sits beside the menu's heading, above the open pages. A reader who comes back with neither hand in view sees "Bring either hand into view" while the story waits.
 
-**World preview · 10 seconds** appears in Menu and on the plaque when a plate has a loaded clip and the preview is enabled. The relief smooths and the clip dissolves over it. A caption attributes the continuation to a world model. The canvas grows around its centre while the clip plays. **Menu** pauses playback and **Return to painting** restores the relief, scale and ground. The same transition runs on completion or failure. `FEATURE_WALKIN` stays false pending the owner’s headset decision.
+The painting tools and the reader’s Friends rail show **▶ Play world video** whenever the painting has a film. Both show its loading state and offer a retry if loading fails. A caption credits the world model as the first frame dissolves over the relief. **Menu** pauses playback. Returning restores the painting at its original scale and the conversation that was open.
 
 **No hard edge.** The open canvas fades into the dark over `edgeFeatherDeg` (5°) at its sides and top. At its foot it dissolves instead into a dim ground that carries the colours of the picture's foot on towards the seat and falls away to nothing (`src/relief/ground.ts`), so the wrapped canvas no longer ends in a black arc. The ground is one small unlit mesh with a colour at each vertex: no texture, no blending, nothing a pointer can hit. Its colours are read once from the foot of the picture and smoothed; the relief's shader blends its foot into the same colours, so the two are one colour where they meet. `groundGlow` (0.4) is how bright the ground is against the paint; 0 takes it away, and the foot then fades into the dark like the other edges. If the picture's colours cannot be read there is no ground.
 
 ## Marks
 
-Choose **Leave a mark**, point at a painted detail, then pinch and release. The cursor marks that image coordinate while you select one of six phrases and review the result. **Choose another spot** changes its location. **Share** commits it. Demo readers can also add a preset observation. A separate confirmation protects the draft if you leave before sharing.
+Choose **Leave a mark**, point at a painted detail, then pinch and release. The cursor marks that spot while you choose **Look here** or **This stayed with me** and review the result. **Choose another spot** changes its location. **Share with demo friends** saves it. A confirmation protects the draft if you leave before sharing.
 
 A mark is `{ id, plate, u, v, kind, emblem, colour, createdAt, likes }`. `u` and `v` are picture coordinates, as for notes (`v` from the top), so a mark stays on its detail whatever the opening or the tunables do. It is drawn as its glyph in the reader's colour with the reader's emblem beside it. A reader may leave three marks in a plate; after that a pinch shows one quiet line. The scene draws at most 40: the reader's own, then the rest by likes and recency. A mark that would land within 2° of another is moved out to 2°. Pointing at a mark shows its label, and for the reader's own it adds "yours": the small emblem beside every mark is the sign of the reader who left it, not a count. No number is shown beside a mark; likes, when they are on, appear only in that label.
 
@@ -380,12 +388,10 @@ Built, tested and switched off. `FEATURE_LIKES=1` in the environment switches th
 
 ## Rules this build keeps
 
-- **Point-and-pinch only.** Every interaction is a ray on a visible target plus a pinch. Use `PinchTarget` (`src/platform/pinch.ts`) for all of them; it also handles the mouse and controller cases. Do not listen for `click` directly: the pointer library drops any press longer than 300 ms.
+- **Aim and pinch.** Every XR selection uses a visible target and a fresh pinch or trigger press. Tracked eyes aim when the browser supplies an independent eye ray. The hand ray takes over when eye tracking is unavailable. Use `PinchTarget` in `src/platform/pinch.ts` for the same target across XR, mouse and touch.
 - **One state machine** (`src/experience/machine.ts`) owns the states, the timed transitions between them, and which targets can be pinched. Nothing can be pinched during a transition.
 - **Seated and fixed.** No locomotion, no grabbing. `SeatSystem` recentres the viewer on the seat when a session starts.
-- **Nothing from third-party servers at runtime.** Hand models, fonts and content are served from this build. The only requests after load go to this site's own marks service.
-- **No free input and nothing personal.** Readers never type or speak. The device keeps a random id, a bookplate and marks; the service keeps only salted hashes of the id and the address.
-- Public marks and counts come from anonymous readers. The local Like & hide demo uses labelled fictional profiles and its own storage.
+- **Local content and social activity.** Hand models, fonts and content are served from this build. The fictional friends, likes, preset replies and reading progress use browser storage. The anonymous marks service described above belongs to the earlier reader.
 - **From the seat, depth changes nothing.** Every vertex of the relief moves only along the line from the seated eye through its place on the flat canvas, so depth shows through head movement and stereo alone (`src/relief/math.ts`). The relief is one mesh and one draw call, driven by two uniforms.
 - **Never wait on sound.** If the browser blocks audio, or the clip is missing, the page still reads along in silence.
 - **Plate assets load in the page state, never before,** so the opening is not held up by them.
@@ -530,7 +536,7 @@ Nothing was copied from an earlier project. The starting point was a public star
 - **Hess depth:** `public/content/plates/hess/depth.png` was estimated by World Labs Atlas `images2PosedRGBD` from the user-supplied screenshot on 2026-11-15. The full map is model-generated, then normalized to 16-bit linear depth between its 2nd and 98th percentiles. `depth-source.json` records the operation and statistics.
 - **Hess image:** `public/content/plates/hess/plate.jpg` is Atlas's normalized image: a resize and center crop of the supplied screenshot to 1280 × 720, with the same framing as its depth. The screenshot's earlier edit history is undocumented.
 - **Other assets:** The other plate pictures and depth maps are stand-ins drawn by arithmetic in `scripts/make-placeholders.mjs`; the six glyphs and twelve emblems are line drawings made in code. The page text is Tolstoy in a public-domain translation, abridged.
-- **The walk-in clip:** `public/content/plates/hess/walkin.mp4` is the first ten seconds of a clip made by a world model, LingBot-World 2.0 as hosted by Reactor, from the Hess plate's own picture on 2026-11-16. Its first frame is that picture; everything after it is the model's invention, figures included, and is not Hess. The build says so while it plays. It is not shown to readers unless `FEATURE_WALKIN` is on.
+- **The walk-in clip.** `public/content/plates/hess/walkin.mp4` contains the first ten seconds of the continuation generated from Hess’s painting with LingBot-World 2.0 on Reactor on 2026-11-16. The first frame is Hess’s picture. The model generated the subsequent motion and figures. A caption credits the model during playback. Open the painting tools and pinch **▶ Play world video** to watch.
 - **Narration:** `public/content/page.mp3` is a synthetic voice, not a person: a stock voice of ElevenLabs reading the page's text, generated on 2026-11-16. `public/content/page.timing.json` is made from the character times the service returned with it. The voice and model are named in `docs/licences/elevenlabs.md` and on the credits page.
 - **Sound effects:** every file in `public/content/audio/` (the ambient bed, four guns, and the page, plate and interface sounds) was generated with ElevenLabs from the written descriptions in `audio/sfx.json` on 2026-11-16. None is a recording. The synthesised stand-ins in `src/sound/synth.ts`, used only when a file is missing, are oscillators and filtered noise.
 - **This list must be brought up to date when the real assets arrive.** If a depth map is made by a model from a scan, or any region of a painting is filled in or extended by one, say so here: which file, which regions, and which tool. The credits page prints each plate's `credit` line, which should say the same.

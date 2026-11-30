@@ -36,4 +36,12 @@ export const fixtures = [
     text: "I want to look at this again after reading.",
     liked: ["maya", "leo"],
   },
+  {
+    id: "leo-ridge",
+    actor: "leo",
+    u: 0.67,
+    v: 0.4,
+    text: "This caught my eye first.",
+    liked: [],
+  },
 ] as const;

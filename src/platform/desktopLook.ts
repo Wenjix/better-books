@@ -1,6 +1,6 @@
 import { createSystem } from "@iwsdk/core";
 import { MathUtils, Vector3 } from "three";
-import { DESKTOP, SEAT } from "../config.js";
+import { DESKTOP, PINCH, SEAT } from "../config.js";
 
 /**
  * Plain desktop mode: no headset, no simulator.
@@ -53,14 +53,14 @@ export class DesktopLookSystem extends createSystem({}, {}) {
       if (!drag || drag.pointerId !== e.pointerId) return;
       if (!drag.looking) {
         const travel = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
-        if (travel <= DESKTOP.dragSlopPx) return;
+        if (travel <= PINCH.screenSlopPx) return;
         drag.looking = true;
         this.aim = null;
         canvas.style.cursor = "grabbing";
       }
       // One screen-height of drag turns the view by one vertical field of view.
       const radiansPerPixel =
-        MathUtils.degToRad(DESKTOP.fov) / Math.max(1, canvas.clientHeight);
+        MathUtils.degToRad(this.camera.getEffectiveFOV()) / Math.max(1, canvas.clientHeight);
       const limit = MathUtils.degToRad(DESKTOP.pitchLimitDeg);
       this.yaw += (e.clientX - drag.lastX) * radiansPerPixel;
       this.pitch = MathUtils.clamp(
@@ -115,6 +115,13 @@ export class DesktopLookSystem extends createSystem({}, {}) {
       camera.zoom = 1;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
+    }
+
+    // Preserve the horizontal framing of a 4:3 book view on narrower screens.
+    const zoom = Math.min(1, this.camera.aspect / (4 / 3));
+    if (this.camera.zoom !== zoom) {
+      this.camera.zoom = zoom;
+      this.camera.updateProjectionMatrix();
     }
 
     if (this.aim) {

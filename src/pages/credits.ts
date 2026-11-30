@@ -6,7 +6,6 @@
  * paintings a reader can reach and no test fixtures.
  */
 
-import { FEATURE_WALKIN } from "../features.js";
 import { audioCredits } from "./audioCredits.js";
 import { walkinCredit } from "./walkinCredit.js";
 
@@ -16,6 +15,7 @@ interface Book {
   translator?: string;
   textCredit?: string;
   plate?: string;
+  roomPassage?: { chapter: string; source: string };
 }
 
 interface PlateMeta {
@@ -57,6 +57,15 @@ async function build(): Promise<HTMLElement[]> {
   out.push(element("p", [book.author, book.title].filter(Boolean).join(", ") + "."));
   if (book.translator) out.push(element("p", `${book.translator}.`));
   if (book.textCredit) out.push(element("p", book.textCredit));
+  if (book.roomPassage) {
+    const p = element("p", "The opening passage comes from ");
+    const link = document.createElement("a");
+    link.href = book.roomPassage.source;
+    link.textContent = book.roomPassage.chapter;
+    p.append(link, ".");
+    out.push(p, element("h2", "The reading room"), element("p",
+      "The English Quay ballroom is an imagined setting for Natásha’s first ball in Petersburg. The panorama and the two room studies were made with OpenAI image generation."));
+  }
 
   // The paintings a reader can reach: the book's plate, then wherever its ribbons lead.
   const plates: { id: string; meta: PlateMeta; notes: Note[] }[] = [];
@@ -72,14 +81,13 @@ async function build(): Promise<HTMLElement[]> {
   }
 
   out.push(element("h2", "The paintings"));
-  for (const { meta } of plates) {
+  for (const { id, meta } of plates) {
     out.push(element("p", `${meta.artist ?? "Unknown painter"}, ${meta.title ?? "untitled"}${meta.year ? `, ${meta.year}` : ""}.`));
     const source = meta.placeholder
       ? "The picture shown is a stand-in drawn for this build; the painting itself is not in it yet."
       : (meta.credit ?? "");
     if (source) out.push(element("p", source, "soft"));
-    // Its walk-in clip, if readers are offered one: what made it, in the content's own words.
-    const clip = walkinCredit(meta, FEATURE_WALKIN);
+    const clip = walkinCredit(meta, id === book.plate);
     if (clip) out.push(element("p", clip, "soft"));
   }
 

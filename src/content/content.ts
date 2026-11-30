@@ -22,6 +22,8 @@ export interface BookContent {
   translator: string;
   /** Printed at the foot of the title page; it teaches the one gesture. */
   turnHint: string;
+  /** An earlier passage whose completed leaf earns a reusable reading room. */
+  roomPassage?: { room: string; chapter: string; title: string; setting: string; text: string; source: string };
   page: {
     heading: string;
     paragraphs: string[];
@@ -139,6 +141,12 @@ export async function loadBook(): Promise<BookContent> {
     audio: "string",
     timing: "string",
   });
+  const { roomPassage } = book as BookContent;
+  if (roomPassage !== undefined) {
+    requireFields(roomPassage, `${file} "roomPassage"`, {
+      room: "string", chapter: "string", title: "string", setting: "string", text: "string", source: "string",
+    });
+  }
   return book as BookContent;
 }
 

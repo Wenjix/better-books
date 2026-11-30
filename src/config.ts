@@ -69,8 +69,6 @@ export const DESKTOP = {
   insidePitchDeg: -5,
   /** How far the mouse can pitch the view up or down, degrees. */
   pitchLimitDeg: 60,
-  /** Pointer travel, in CSS pixels, before a press becomes a look-drag. */
-  dragSlopPx: 5,
 };
 
 /** Point-and-pinch. */

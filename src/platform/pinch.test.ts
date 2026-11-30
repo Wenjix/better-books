@@ -27,7 +27,29 @@ it("removes covered hit meshes and invalidates an outstanding screen press when 
   dispatch("pointerup", 30);
   expect(actions).toBe(0);
   dispatch("pointerdown");
+  dispatch("pointermove", 30);
+  dispatch("pointermove", 1);
+  dispatch("pointerup");
+  expect(actions).toBe(0);
+  dispatch("pointerdown");
   dispatch("pointerup");
   expect(actions).toBe(1);
   pinch.dispose();
+});
+
+it("keeps aim feedback on the current hand across a scope change and a late leave from the other hand", () => {
+  const obj = new Group();
+  const feedback: boolean[] = [];
+  const target = new PinchTarget(obj, { onPinch() {}, onHover: hot => feedback.push(hot) });
+  const event = (type: string, pointerId: number) => obj.dispatchEvent({ type, pointerId } as never);
+  event("pointerenter", 1);
+  setPinchScope(() => false);
+  setPinchScope(() => true);
+  event("pointerenter", 2);
+  event("pointerleave", 1);
+  event("pointerenter", 2);
+  expect(feedback).toEqual([true, false, true]);
+  event("pointerleave", 2);
+  expect(feedback).toEqual([true, false, true, false]);
+  target.dispose();
 });

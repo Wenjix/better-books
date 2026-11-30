@@ -2,7 +2,7 @@
 
 **Chosen design:** Like & hide, selected by the owner on 17 November 2026. The [experience specification](like-and-hide-spec.md) is authoritative for behaviour, hand controls and acceptance. The [visual study’s first variant](../output/borodino-social-gallery-v2.html) supplies the art direction. Voting and the reaction wheel are outside this build.
 
-The runtime is implemented on `implement/like-and-hide`. The remaining acceptance work is the controller-free headset run in [headset-check.md](headset-check.md).
+PR #11 merged the implementation described below. The current home page unifies the reading room, portrait comments and world video in one visit. The original plan records the rollout stages. The physical Quest trial remains open. [Three-minute route](three-minute-demo.md) · [Headset check](headset-check.md)
 
 ## Verified starting point
 
@@ -47,7 +47,7 @@ Each unit delivers a usable slice and records its relevant automated/emulator ev
 **Deliver:** Explore/Friends/Leave a mark/Menu dock, visible Hide/Show, persistent notes, and forward navigation alternatives.
 
 - Expand the overlay policy to own exactly one task panel plus its suspended state. Compute both visibility and allowed targets from scene state, active input scope, hidden state, presence and transition state.
-- Hidden mode removes all painting overlays from rendering and input except Show overlays. Preserve task/draft/media state. Fresh entry shows controls rather than restoring an unexplained blank UI.
+- **Hide controls** clears the painting controls and keeps unmarked paint selectable to restore them. Preserve the task and draft. A fresh painting opens with **•••** in the sky.
 - Add visible Close/Cancel; remove note/picker task expiry. Disable bare-painting mark creation until Leave a mark explicitly arms it.
 - Put Learn, Read & explore, Back to book, Next painting when available, and Session under Menu. Learn uses real note titles; reading uses the existing passage. Paginate instead of requiring hand scrolling.
 - Make menu pause/resume suspend the existing task. Draft abandonment is explicit. The return/finish path must remain available during transitions. While present, let an already-started bounded transition settle under a menu/media hold before fulfilling a queued navigation request; do not freeze the transition that the request is waiting on. Presence loss still holds it. Finish saves the last stable checkpoint without waiting for that transition.
@@ -55,7 +55,7 @@ Each unit delivers a usable slice and records its relevant automated/emulator ev
 
 **Primary files:** `src/experience/overlays.ts`, experience, `src/notes/notes.ts`, `src/notes/placement.ts`, `src/marks/layer.ts`, `src/marks/pickerList.ts`; proposed `src/ui/paintingDock.ts` and `src/ui/overlayState.ts`.
 
-**Prove:** Hide → tracking loss → Show restores the task; hidden objects do not receive rays; Close does not place a mark; all six mark phrases fit without reducing readable type; low-hand rays reach Menu/Show/Close without hitting the book.
+**Prove:** Hide → tracking loss → Show restores the task; hidden objects do not receive rays; Close does not place a mark; the full reader’s six mark phrases and the demo’s two choices fit at readable type; low-hand rays reach Menu/Show/Close without hitting the book.
 
 ### 3. Local social data and the complete response loop
 
@@ -65,7 +65,7 @@ Each unit delivers a usable slice and records its relevant automated/emulator ev
 - Select demo mode before constructing any anonymous client or issuing margin-count, list or retry requests. Proposed entry: `?social=demo`. Use a separate demo progress/storage namespace; preserve public-mode behaviour and real device identity.
 - Add the thought card, forward friend/mark chooser, single-level thread and sentence composer. Keep only one panel active; any long list gets explicit Next/Previous.
 - Place new marks using the existing painting projection/anchor math. Phrase selection previews; final Share commits once. Preserve the three-own-marks limit and make every posted mark findable.
-- Add labelled Preview as Maya / Return to You under Demo preview. Responses only result from explicit actions. Returning/reloading defaults persona to You and restores committed local activity.
+- Place Preview as Maya on a shared personal mark and Return to You beside the active preview. Responses only result from explicit actions. Returning/reloading defaults persona to You and restores committed local activity.
 - Provide storage-failure messaging and a separately confirmed Reset demo activity action. Start again resets reading progress only.
 - Copy the selected generated portrait asset into runtime assets with its provenance/credit record. Fall back to readable initials if it fails. No Facebook logo or login dependency.
 
@@ -80,7 +80,7 @@ Keep the data-provider boundary narrow: normal anonymous service behaviour and t
 **Deliver:** optional Reactor entry with hand-usable early return and pause, independent of the social journey.
 
 - Replace the action label that implies physical walking with **World preview · 10 seconds** and a seated explanation. Preserve the world-model disclosure.
-- Route persistent Return to painting through the existing `stepBack()` transition. Menu pause holds the clip; Resume continues it.
+- Keep **Return to painting** in the sky during playback and route it through the existing `stepBack()` transition. The film pauses when the viewer is away and resumes on their return.
 - Make normal completion, early return, loss of presence, playback failure and a return requested during entry converge on one safe transition path.
 - Keep the existing ground/growth ordering and stable parent-plate progress restore.
 

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f4ed">
+  <title>The reader’s hand · Better Books</title>
+  <link rel="stylesheet" href="surfaces/reader.css">
+  <link rel="stylesheet" href="review.css">
+  <script defer src="surfaces/annotation-layout.js"></script>
+  <script defer src="surfaces/reader.js"></script>
+  <script defer src="review.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="wordmark"><span class="book-sign" aria-hidden="true"><i></i><i></i><i></i></span>Better Books</div>
+    <nav aria-label="Review sections"><a href="#field-notes">Field notes</a><a href="#headset">Headset trial <span aria-hidden="true">↘</span></a></nav>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>The reader’s <i>hand</i></h1>
+      <p class="dek">Open the Borodino plate, see what caught a friend’s eye, and leave a comment where it belongs on the painting.</p>
+    </div>
+    <nav class="study-nav" aria-label="Jump to a moment in the walkthrough">
+      <button data-study="book" aria-pressed="true"><span class="tab-icon book-icon" aria-hidden="true"></span>Tipped-in plate</button>
+      <button data-study="rail" aria-pressed="false"><span class="tab-icon rail-icon" aria-hidden="true"></span>Friends</button>
+      <button data-study="pin" aria-pressed="false"><span class="tab-icon write-icon" aria-hidden="true">✎</span>Your comment</button>
+      <button id="compare" type="button" aria-haspopup="dialog">Overview <span aria-hidden="true">↗</span></button>
+    </nav>
+    <section class="bench" aria-label="Interactive design study">
+      <figure class="view">
+        <div id="scene" class="scene" data-study="book" data-mode="folio">
+          <div id="work"></div>
+          <div id="controls"></div>
+        </div>
+        <figcaption class="view-foot"><span><strong>Seated preview.</strong> Click or tap to simulate a pinch.</span><button id="reset" type="button"><span aria-hidden="true">↺</span> Restart visit</button></figcaption>
+      </figure>
+      <aside class="brief" aria-labelledby="task-title">
+        <h2 id="task-title"></h2><p id="idea"></p>
+        <h3 class="mini">Try it</h3>
+        <ol id="steps" class="steps" aria-live="polite"></ol>
+        <figure class="depth"><figcaption class="mini">Distance from the seat</figcaption><canvas id="diagram" aria-hidden="true"></canvas><p id="distance"></p></figure>
+      </aside>
+    </section>
+
+    <section id="field-notes" class="section" aria-labelledby="notes-heading">
+      <h2 id="notes-heading" class="section-title">Field notes</h2>
+      <div class="notes-grid">
+        <div id="reference-pair" class="reference-pair"></div>
+        <div class="note-copy"><h3 id="transfer-title"></h3><p id="transfer"></p><h3>What to watch</h3><p id="risk"></p></div>
+      </div>
+    </section>
+    <section id="headset" class="section" aria-labelledby="trial-heading">
+      <h2 id="trial-heading" class="section-title">Headset trial</h2>
+      <div class="trial-grid">
+        <div><h3>Find a person and a place</h3><p>Start at the illustrated page. Ask the reader what caught Maya’s eye, then ask about the face in the upper right. Watch whether they start with the rail or the painting, and whether they can bring everyone back into view.</p></div>
+        <div><h3>Test one hand at a time</h3><p>Try each task with the left hand, then the right, elbows supported. Count misses and accidental actions. During a draft, lower the hand out of view and return with it pinched. The draft should wait for a fresh selection.</p></div>
+        <div><h3>Decide what to keep</h3><p>Use the project target of 19 first-attempt hits in 20 selections per hand, with zero accidental actions. Record reach, readability and recovery separately. A finished desktop task only verifies its sequence.</p></div>
+      </div>
+      <details id="sdk"><summary>Native prototype &amp; SDK notes <span aria-hidden="true">+</span></summary>
+        <div class="details-grid">
+          <div><h3>Try it on Quest</h3><p>Open the illustrated page and pinch an empty spot on the painting. The two-person icon opens Friends. Pinch a portrait to read its comment. Share a mark to try Preview as Maya. The book icon returns to the page, where Finish study ends the visit. <a href="native/build/outputs/apk/debug/BetterBooksHandStudies-debug.apk" download>Download the debug APK</a>.</p><p><a href="README.md">Setup and asset credits</a> · <a href="native/">Android project</a></p></div>
+          <div><h3>A card at the portrait</h3><p>The artwork, rail and open comment each have a spatial panel. The card sits just in front of the canvas and turns toward the seat. Its pinch targets share the card’s angle. Passthrough supplies the reader’s room.</p><p><a href="https://developers.meta.com/vr/documentation/spatial-sdk/spatial-sdk-2dpanel-registration/">Panel registration ↗</a> · <a href="https://developers.meta.com/vr/documentation/spatial-sdk/spatial-sdk-passthrough/">Passthrough ↗</a></p></div>
+          <div><h3>Pinch, aim and release</h3><p><code>VRFeature</code> enables Interaction SDK. A seated reader can select every action with a hand ray. Direct touch is optional on the close book. The host scopes changes to the currently displayed panels. Held selections and tracking recovery need a physical trial.</p><p><a href="https://developers.meta.com/vr/documentation/spatial-sdk/spatial-sdk-isdk-overview/">Interaction SDK ↗</a> · <a href="https://developers.meta.com/vr/design/hands-ui-best-practices/">Hands UI guidance ↗</a></p></div>
+        </div>
+      </details>
+    </section>
+    <footer class="colophon"><span>Better Books</span><span>The Battle of Borodino · Peter von Hess, 1843</span></footer>
+  </main>
+  <dialog id="comparison" aria-labelledby="compare-title">
+    <div class="compare-heading"><h2 id="compare-title">From page to comment</h2><button class="text-button" id="close-comparison" type="button" autofocus>Close</button></div>
+    <div class="compare-grid" id="compare-grid"></div>
+  </dialog>
+</body>
+</html>
