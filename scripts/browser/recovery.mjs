@@ -159,11 +159,16 @@ export async function recovery(page, origin = "https://localhost:8081") {
   });
   await inside();
   // A note left open at Finish is closed when the reader continues: the ribbon and the other rings are not left put away.
-  await pick("Menu");
+  // The demo's painting dock has Back to book where the regular reader has Menu: open that same Painting menu directly.
+  const paintingMenu = () => page.evaluate(() => {
+    const c = window.__plate.experience.controls;
+    c.change(() => c.menu("more"));
+  });
+  await paintingMenu();
   await pick("Learn");
   await pick("The painting");
   assert.equal(await page.evaluate(() => window.__plate.experience.notes.openNote?.id), "the-painting");
-  await pick("Menu");
+  await paintingMenu();
   await pick("Session");
   await pick("Finish");
   await pick("Finish");

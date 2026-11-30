@@ -581,7 +581,7 @@ try {
   }
   const pair = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
-    console.log("Hands", await hands(await pair.newPage()));
+    console.log("Hands", await hands(await pair.newPage(), origin));
   } finally {
     await pair.close();
   }
