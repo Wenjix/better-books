@@ -35,6 +35,20 @@ describe("ProgressStore", () => {
     expect(new ProgressStore(storage).load()).toBeNull();
   });
 
+  it("keeps the place where the earlier build's demo reads it, so a rollback picks up the same visit", () => {
+    const storage = fakeStorage();
+    storage.setItem("borodino-plate-progress", "real-reader");
+    const store = new ProgressStore(storage);
+    store.save(INSIDE);
+    expect(JSON.parse(storage.getItem("borodino-social-demo-progress")!)).toEqual(INSIDE);
+    // Start again: the earlier build must not offer the old place either.
+    store.clear();
+    expect(storage.getItem("borodino-social-demo-progress")).toBeNull();
+    expect(new ProgressStore(storage).load()).toBeNull();
+    // The earlier public reader's place is never written.
+    expect(storage.getItem("borodino-plate-progress")).toBe("real-reader");
+  });
+
   it.each(["borodino-plate-progress", "borodino-social-demo-progress"])("continues a reader from %s at the featured painting", key => {
     const storage = fakeStorage();
     storage.setItem(key, JSON.stringify(INSIDE));

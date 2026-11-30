@@ -9,6 +9,11 @@
 
 const KEY = "better-books-reading-progress";
 const PREVIOUS_KEYS = ["borodino-social-demo-progress", "borodino-plate-progress"];
+/**
+ * Where the earlier build's demo kept its place. Saves are mirrored there, so a rollback picks up this
+ * visit and not an older one. The earlier public reader's place is only ever read, never written.
+ */
+const ROLLBACK_KEY = "borodino-social-demo-progress";
 const PLATE_ID = /^[A-Za-z0-9_-]+$/;
 const STATES = ["page", "plate", "inside"] as const;
 
@@ -86,7 +91,12 @@ export class ProgressStore {
       if (!latest) return null;
       // The former ribbon could leave the reader in a secondary plate. Resume at the book's own painting.
       const place = { ...latest, plate: latest.book, opened: latest.opened.filter(id => id === latest.book) };
-      this.save(place);
+      // Adopted, not moved: the former entry stays as it was until this visit saves a place of its own.
+      try {
+        this.storage?.setItem(KEY, JSON.stringify(place));
+      } catch {
+        // Full or refused: the place is still good for this visit.
+      }
       return place;
     } catch {
       return null;
@@ -95,7 +105,9 @@ export class ProgressStore {
 
   save(progress: Progress): void {
     try {
-      this.storage?.setItem(KEY, JSON.stringify(progress));
+      const saved = JSON.stringify(progress);
+      this.storage?.setItem(KEY, saved);
+      this.storage?.setItem(ROLLBACK_KEY, saved);
     } catch {
       // Refused or full: this visit cannot be continued later.
     }
@@ -105,6 +117,8 @@ export class ProgressStore {
     try {
       // An explicit empty bookmark keeps Start again from restoring an older visit.
       this.storage?.setItem(KEY, "null");
+      // The earlier build has no empty bookmark: for it, nothing saved is nothing to continue.
+      this.storage?.removeItem(ROLLBACK_KEY);
     } catch {
       // Nothing to do.
     }
