@@ -174,6 +174,8 @@ export default defineConfig({
     injectIWER({
       device: "metaQuest3",
       activation: "localhost",
+      // Do not replace native WebXR when a Quest or PICO headset/emulator opens localhost over adb reverse.
+      userAgentException: /OculusBrowser|\bQuest\b|PicoBrowser|PicoWebApp|PicoXR|\bPICO\b/i,
       verbose: true,
     }),
     {

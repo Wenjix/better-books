@@ -1,6 +1,6 @@
 # Genii Ex Libris
 
-An illustrated edition of *War and Peace* for a seated reader on Meta Quest. Reading unlocks a room you can keep. Inside the Borodino painting, you can discover a friend’s comment and watch a world model continue the scene. The WebXR reader also works with a desktop mouse.
+An illustrated edition of *War and Peace* for a seated reader on Meta Quest and PICO headsets. Reading unlocks a room you can keep. Inside the Borodino painting, you can discover a friend’s comment and watch a world model continue the scene. The WebXR reader also works with a desktop mouse.
 
 Choose **Enter VR** in a headset. The right leaf tells you whether to look or point. Pinch when its corner lifts to keep the English Quay ballroom and start the Borodino narration. Pinch the illustration or **Open painting** above it. Inside, pinch empty paint or **•••** to reveal **Friends** and **Film**. Maya’s portrait opens her note. The triangle beside the portraits plays the ten-second film and returns you to that note. [Three-minute demo and capture notes](docs/three-minute-demo.md)
 
@@ -14,7 +14,7 @@ Choose **Enter VR** in a headset. The right leaf tells you whether to look or po
 
 To see Borodino move, pinch **▶ Play world video**. From the bare painting, pinch empty paint or **•••** to reveal it. With Friends open, the same triangle sits just to the right of the four portraits. The ten-second film plays across the painting. Let it finish or pinch **← Return to painting** to pick up the same comment or reply draft.
 
-Activity and reading progress stay on this device. [Portrait comment design](docs/portrait-comments.md) · [Meta’s hands design principles](docs/references/meta-hands-principles.md) · [Headset check](docs/headset-check.md)
+Activity and reading progress stay on this device. [Portrait comment design](docs/portrait-comments.md) · [Meta’s hands design principles](docs/references/meta-hands-principles.md) · [Headset check](docs/headset-check.md) · [PICO headset & CLI workflow](docs/pico-headset.md)
 
 ## Run it
 
@@ -31,7 +31,7 @@ npm run dev          # https://localhost:8081
 | --- | --- | --- |
 | Plain desktop | Open the page with `?mode=desktop` and press **Enter**. | Drag to look, click to pinch. |
 | Headset simulator | Open the page on `localhost` and press **Enter VR**. | Starts with both hands. Aim either hand and click **Pinch** in its panel. The hand/gamepad icon beside Play switches input modes. |
-| Real headset | Open the published HTTPS site in the headset browser and choose **Enter VR**. Physical headset validation is pending. | With supported, permitted eye tracking, look at a target and pinch with either hand. Otherwise point and pinch. Controllers can select with the trigger. |
+| Real headset | Open the published HTTPS site in Meta Quest Browser or PICO Browser (or run `npm run pico -- open` on an attached PICO headset) and choose **Enter VR**. | With supported, permitted eye tracking, look at a target and pinch with either hand. Otherwise point and pinch. Controllers can select with the trigger. |
 
 The landing page shows **Enter VR** for a headset and **Enter** in screen mode. **Starting VR…** appears while the headset session opens. A browser that cannot draw the book shows a recovery message and **Retry**. When a session ends the landing page returns.
 
@@ -54,6 +54,8 @@ npm run bundle:report         # what is in the first bundle, and where the large
 npm run release -- status     # what is tagged and whether production is locked (see docs/release.md)
 npm run snapshot -- <site>    # save a deployment's marks and counts as the build's fallback
 npm run marks:purge -- dev    # clear every mark in one circle (see Marks)
+npm run pico -- status        # check @picoxr/pico-cli, connected PICO headsets and emulator (see docs/pico-headset.md)
+npm run pico -- open          # forward localhost:8081 and launch in PICO Browser (add --webapp for PICO WebApp mode)
 ```
 
 ### Debug switches
@@ -469,10 +471,13 @@ src/
   platform/
     stage.ts               the two scene roots: pinchable content, and heavy backdrop
     pinch.ts               PinchTarget: the one interaction
+    handInput.ts           two-hand pinch arbitration, gamepad-less WebXR hand selection, eye-to-hand handoff
+    eyeAim.ts              independent eye-ray verification, smoothing and reticle
+    launch.ts              immersive-vr session negotiation with optional Quest and OpenXR/PICO eye features
     seat.ts                recentre on session start
     presence.ts            is the viewer there? (headset on, tab visible)
     drift.ts               has the reader moved off the seat, and may the world be put back under them now?
-    landing.ts             the first page: one button, Continue and Start again, the unsupported message
+    landing.ts             the first page, Quest/PICO headset detection, Continue and Start again, unsupported message
     problems.ts            what has gone wrong: step downs, and anything nobody caught
     pulse.ts               the slow swell and the spreading ring that say "this can be pinched"
     xrQuality.ts           the headset's framebuffer scale and foveation, from the tunables
@@ -498,6 +503,7 @@ index.html                 the first page and the 3D view
 credits.html, privacy.html the two plain pages linked from it
 docs/
   headset-check.md         the ten-minute script for the headset session
+  pico-headset.md          running and capturing on PICO headsets and PICO Emulator with @picoxr/pico-cli
   release.md               tagging the submission and locking production to it
 api/                       the three Vercel functions; each is one line that calls server/vercel.ts
 server/
@@ -510,16 +516,18 @@ server/
 public/content/            text, narration, plates, and plates.json: the plates that may hold marks
 public/marks-snapshot.json the fallback marks and counts (empty until a real snapshot is taken)
 public/input-profiles/     hand models (MIT)
+public/manifest.webmanifest, public/icon.svg  standalone WebApp manifest and icon for PICO OS WebApp mode
 scripts/
   check-content.mjs        npm run check:content
   depth.mjs                npm run depth: float EXR to 16-bit depth PNG
   make-placeholders.mjs    stand-in narration, plate images and depth maps
   marks-purge.mjs          npm run marks:purge
+  pico.mjs                 npm run pico: status, doctor, reverse, open, screenshot and logs via @picoxr/pico-cli
   release.mjs              npm run release: status, lock, unlock
   snapshot.mjs             npm run snapshot
   third-party.mjs          generates the tables in THIRD_PARTY.md
   walkin-prep.mjs          npm run walkin:prep: a world-model clip made ready for a plate's walk-in
-  lib/                     EXR reading, PNG writing, depth statistics, the bundle report, the release lock and the marks commands' rules, where a clip's first frame sits in a picture, with tests
+  lib/                     EXR reading, PNG writing, depth statistics, the bundle report, PICO CLI command planning, the release lock and the marks commands' rules, where a clip's first frame sits in a picture, with tests
 ```
 
 Content goes under the `stage` root if it can be pinched and under `backdrop` if it is heavy and only looked at. Only the stage is raycast.

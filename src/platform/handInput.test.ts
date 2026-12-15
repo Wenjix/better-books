@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { PressCycles, sampleSource } from "./handInput.js";
+import { PressCycles, SessionSelections, sampleSource } from "./handInput.js";
 
 it("requires release on acquisition, pose recovery and replacement; consumes both simultaneous presses", () => {
   const cycles = new PressCycles();
@@ -108,4 +108,61 @@ it("holds back a second hand's pinch while the first holds its own, and makes it
   sample(false, false);
   sample(false, true);
   expect(cycles.claim("right")).toBe(true);
+});
+
+it("samples gamepad-less WebXR hands via XRSession selectstart and selectend events", () => {
+  const wrist = {} as XRJointSpace;
+  const handWithoutGamepad = {
+    handedness: "right",
+    hand: new Map([["wrist", wrist]]),
+    targetRaySpace: {},
+    gamepad: undefined,
+  } as unknown as XRInputSource;
+  const handWithEmptyButtons = {
+    handedness: "left",
+    hand: new Map([["wrist", wrist]]),
+    targetRaySpace: {},
+    gamepad: { buttons: [] },
+  } as unknown as XRInputSource;
+  const pose = { transform: { matrix: Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) } };
+  const frame = { getPose: () => pose, getJointPose: () => pose } as unknown as XRFrame;
+
+  const sessionTarget = new EventTarget() as unknown as XRSession;
+  const selections = new SessionSelections();
+  selections.attach(sessionTarget);
+
+  const sources = [handWithoutGamepad, handWithEmptyButtons] as unknown as XRInputSourceArray;
+  expect(
+    sampleSource(frame, {} as XRReferenceSpace, sources, undefined, false, {
+      source: handWithoutGamepad,
+      selecting: selections.active,
+    }),
+  ).toEqual({ source: handWithoutGamepad, pressed: false });
+
+  sessionTarget.dispatchEvent(Object.assign(new Event("selectstart"), { inputSource: handWithoutGamepad }));
+  expect(
+    sampleSource(frame, {} as XRReferenceSpace, sources, undefined, false, {
+      source: handWithoutGamepad,
+      selecting: selections.active,
+    }),
+  ).toEqual({ source: handWithoutGamepad, pressed: true });
+
+  sessionTarget.dispatchEvent(Object.assign(new Event("selectend"), { inputSource: handWithoutGamepad }));
+  expect(
+    sampleSource(frame, {} as XRReferenceSpace, sources, undefined, false, {
+      source: handWithoutGamepad,
+      selecting: selections.active,
+    }),
+  ).toEqual({ source: handWithoutGamepad, pressed: false });
+
+  sessionTarget.dispatchEvent(Object.assign(new Event("selectstart"), { inputSource: handWithEmptyButtons }));
+  expect(
+    sampleSource(frame, {} as XRReferenceSpace, sources, undefined, false, {
+      source: handWithEmptyButtons,
+      selecting: selections.active,
+    }),
+  ).toEqual({ source: handWithEmptyButtons, pressed: true });
+
+  sessionTarget.dispatchEvent(Object.assign(new Event("inputsourceschange"), { removed: [handWithEmptyButtons] }));
+  expect(selections.active.has(handWithEmptyButtons)).toBe(false);
 });

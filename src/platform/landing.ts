@@ -94,6 +94,13 @@ export class Landing {
   }
 }
 
+/** User-Agent tokens identifying standalone XR headset browsers and WebApp runtimes (Meta Quest and PICO). */
+export const HEADSET_USER_AGENT = /OculusBrowser|\bQuest\b|PicoBrowser|PicoWebApp|PicoXR|\bPICO\b/i;
+
+export function isHeadsetUserAgent(userAgent: string): boolean {
+  return HEADSET_USER_AGENT.test(userAgent);
+}
+
 /** Whether this browser can start a headset session. */
 export async function headsetOnOffer(): Promise<boolean> {
   try {

@@ -60,19 +60,71 @@ export function sampleSource(
   current: XRInputSourceArray,
   pad: { inputSource: XRInputSource; getSelecting(): boolean } | undefined,
   aimingWithEyes = false,
+  fallback?: { source?: XRInputSource; selecting?: ReadonlySet<XRInputSource> },
 ): Sample {
-  const source = pad?.inputSource;
+  const source = pad?.inputSource ?? fallback?.source;
   if (!source || !Array.from(current).includes(source)) return null;
-  const selectButton = source.gamepad?.buttons[0];
-  if (typeof selectButton?.pressed !== "boolean" || !Number.isFinite(selectButton.value)) return null;
+  const buttons = source.gamepad?.buttons;
+  let pressed = false;
+  if (buttons && buttons.length > 0) {
+    const selectButton = buttons[0];
+    if (typeof selectButton?.pressed !== "boolean" || !Number.isFinite(selectButton.value)) return null;
+    pressed = pad ? pad.getSelecting() : selectButton.pressed || !!fallback?.selecting?.has(source);
+  } else if (fallback?.selecting) {
+    // Standard WebXR `generic-hand` sources (such as OpenXR/PICO runtimes without synthetic
+    // gamepad buttons) report pinch through XRSession selectstart/selectend events.
+    pressed = fallback.selecting.has(source);
+  } else {
+    return null;
+  }
   try {
     if ((!aimingWithEyes || !source.hand) && !hasTrackedPose(frame.getPose(source.targetRaySpace, space))) return null;
     const wrist = source.hand?.get("wrist");
     if (source.hand && (!wrist || !hasTrackedPose(frame.getJointPose?.(wrist, space)))) return null;
-    return { source, pressed: pad.getSelecting() };
+    return { source, pressed };
   } catch {
     // Removing a hand can invalidate its spaces before the source list updates.
     return null;
+  }
+}
+
+/** Tracks active primary-action (`selectstart`/`selectend`) state per XRInputSource on a session. */
+export class SessionSelections {
+  private session: XRSession | null = null;
+  readonly active = new Set<XRInputSource>();
+
+  private readonly onSelectStart = (event: XRInputSourceEvent): void => {
+    if (event.inputSource) this.active.add(event.inputSource);
+  };
+
+  private readonly onSelectEnd = (event: XRInputSourceEvent): void => {
+    if (event.inputSource) this.active.delete(event.inputSource);
+  };
+
+  private readonly onSourcesChange = (event: XRInputSourcesChangeEvent): void => {
+    for (const removed of event.removed ?? []) this.active.delete(removed);
+  };
+
+  private readonly onEnd = (): void => {
+    this.attach(null);
+  };
+
+  attach(session: XRSession | null): void {
+    if (session === this.session) return;
+    if (this.session) {
+      this.session.removeEventListener("selectstart", this.onSelectStart);
+      this.session.removeEventListener("selectend", this.onSelectEnd);
+      this.session.removeEventListener("inputsourceschange", this.onSourcesChange);
+      this.session.removeEventListener("end", this.onEnd);
+    }
+    this.active.clear();
+    this.session = session;
+    if (session) {
+      session.addEventListener("selectstart", this.onSelectStart);
+      session.addEventListener("selectend", this.onSelectEnd);
+      session.addEventListener("inputsourceschange", this.onSourcesChange);
+      session.addEventListener("end", this.onEnd);
+    }
   }
 }
 
@@ -81,6 +133,7 @@ export function sampleSource(
 export function installHandInput(world: World, onAimChange: (eyes: boolean) => void): void {
   const xr = world.renderer.xr;
   const tracker = new TrackedEyes();
+  const selections = new SessionSelections();
   let eyes: EyeAim | undefined;
   let activeEye: XRInputSource | undefined;
   let lastEyePoseAt = -Infinity;
@@ -89,6 +142,10 @@ export function installHandInput(world: World, onAimChange: (eyes: boolean) => v
   let eyeHand: { side: Side; source: object } | null = null;
   let lastFrame: XRFrame | null = null;
   let samples: Record<Side, Sample> = { left: null, right: null };
+  const lastSource: Record<Side, object | null> = { left: null, right: null };
+  const wasPressed: Record<Side, boolean> = { left: false, right: false };
+  const primarySources = (world.input as unknown as { primaryInputSources?: Partial<Record<Side, XRInputSource>> })
+    .primaryInputSources;
   for (const side of sides) {
     const pointer = world.input.multiPointers[side];
     const update = pointer.update.bind(pointer);
@@ -99,6 +156,7 @@ export function installHandInput(world: World, onAimChange: (eyes: boolean) => v
         lastFrame = frame;
         const space = xr.getReferenceSpace();
         const session = xr.getSession();
+        selections.attach(session);
         samples = { left: null, right: null };
         const visible = space && frame && session?.visibilityState === "visible" && !document.hidden;
         const pose = visible ? tracker.sample(session, frame, space) : null;
@@ -116,8 +174,14 @@ export function installHandInput(world: World, onAimChange: (eyes: boolean) => v
           hadEyePose = !!pose;
         }
         if (visible) {
+          const currentSources = Array.from(session.inputSources);
           for (const hand of sides) {
-            samples[hand] = sampleSource(frame, space, session.inputSources, world.input.gamepads[hand], !!pose);
+            const fallbackSource =
+              primarySources?.[hand] ?? currentSources.find((candidate) => candidate.handedness === hand);
+            samples[hand] = sampleSource(frame, space, session.inputSources, world.input.gamepads[hand], !!pose, {
+              source: fallbackSource,
+              selecting: selections.active,
+            });
           }
         }
         cycles.sample(samples);
@@ -135,10 +199,32 @@ export function installHandInput(world: World, onAimChange: (eyes: boolean) => v
       }
       dispatching = side;
       try {
-        const handRay = connected && !!samples[side] && !activeEye;
-        update(handRay, delta, time, handRay ? edges : undefined);
         const sample = samples[side];
-        if (hadEyePose && connected && sample && cycles.canPress(side) && edges?.selectStart && eyes?.press(timeStamp))
+        const sameSource = !!sample && sample.source === lastSource[side];
+        const prevPressed = sameSource ? wasPressed[side] : false;
+        lastSource[side] = sample?.source ?? null;
+        wasPressed[side] = sample?.pressed ?? false;
+        const hasButtons = !!((sample?.source as XRInputSource | undefined)?.gamepad?.buttons?.length);
+        const effectiveEdges =
+          connected && hasButtons
+            ? edges
+            : {
+                selectStart: sameSource && !prevPressed && !!sample?.pressed,
+                selectEnd: sameSource && prevPressed && !sample?.pressed,
+                squeezeStart: false,
+                squeezeEnd: false,
+              };
+        const isConnected = !!sample && (connected || !hasButtons);
+        const handRay = isConnected && !activeEye;
+        update(handRay, delta, time, handRay ? effectiveEdges : undefined);
+        if (
+          hadEyePose &&
+          isConnected &&
+          sample &&
+          cycles.canPress(side) &&
+          effectiveEdges?.selectStart &&
+          eyes?.press(timeStamp)
+        )
           eyeHand = { side, source: sample.source };
       } finally {
         dispatching = null;

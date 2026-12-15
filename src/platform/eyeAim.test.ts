@@ -52,3 +52,17 @@ it("finds the eye ray behind a head cursor listed first, and keeps it through a 
   eyes.identity();
   expect(sample()?.transform.matrix).toEqual(eyes.toArray());
 });
+
+it("accepts OpenXR/PICO eye-gaze-interaction permission tokens", () => {
+  const tracker = new TrackedEyes();
+  const head = new Matrix4();
+  const gaze = new Matrix4().makeRotationY(-0.08);
+  const source = { targetRayMode: "gaze", handedness: "none", profiles: ["generic-eye-tracker"], targetRaySpace: {} };
+  const session = { enabledFeatures: ["hand-tracking", "eye-gaze-interaction"], inputSources: [source] };
+  const frame = {
+    getPose: () => ({ transform: { matrix: gaze.toArray() } }),
+    getViewerPose: () => ({ transform: { matrix: head.toArray() } }),
+  };
+  const pose = tracker.sample(session as unknown as XRSession, frame as unknown as XRFrame, {} as XRReferenceSpace);
+  expect(pose?.transform.matrix).toEqual(gaze.toArray());
+});

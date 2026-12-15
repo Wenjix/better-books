@@ -4,7 +4,7 @@ A reader can keep a place they found in a book. Let the audience see the page tu
 
 ## Quick try on Quest 3
 
-Open the demo in Quest Browser while seated. Choose **Enter VR** or **Enter**. Point at the right page, pinch when it lifts, then release. The page turn unlocks the English Quay ballroom. [Genii Ex Libris](https://better-books-jade.vercel.app/)
+Open the demo in Quest Browser or PICO Browser while seated (on an attached PICO headset, `npm run pico -- open https://better-books-jade.vercel.app/` opens it directly; see [PICO headset and CLI workflow](pico-headset.md)). Choose **Enter VR** or **Enter**. Point at the right page, pinch when it lifts, then release. The page turn unlocks the English Quay ballroom. [Genii Ex Libris](https://better-books-jade.vercel.app/)
 
 Choose **Open painting → Painting tools (•••) → Friends → Maya → Film** to see the comment and the ten-second film.
 

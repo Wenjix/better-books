@@ -15,7 +15,7 @@ import { followFrameRate } from "./platform/frameRate.js";
 import { enterSession } from "./platform/launch.js";
 import { installHandInput } from "./platform/handInput.js";
 import { useLocalInputVisuals } from "./platform/inputVisuals.js";
-import { Landing, UNSUPPORTED, canDraw, headsetOnOffer } from "./platform/landing.js";
+import { Landing, UNSUPPORTED, canDraw, headsetOnOffer, isHeadsetUserAgent } from "./platform/landing.js";
 import { problems } from "./platform/problems.js";
 import { SeatSystem } from "./platform/seat.js";
 import { createStage } from "./platform/stage.js";
@@ -99,7 +99,7 @@ async function boot(): Promise<void> {
   });
 
   let experience: Experience;
-  const useHeadset = ((await headset) || /OculusBrowser|Quest/i.test(navigator.userAgent)) && !debug.desktop;
+  const useHeadset = ((await headset) || isHeadsetUserAgent(navigator.userAgent)) && !debug.desktop;
   const screenVerb = useHeadset ? undefined : matchMedia("(pointer: coarse)").matches ? "Tap" : "Click";
   document.getElementById("entry-gesture")!.textContent = screenVerb
     ? screenVerb + " the right page to turn it."

@@ -15,7 +15,10 @@ export class TrackedEyes {
 
   sample(session: XRSession, frame: XRFrame, space: XRReferenceSpace): XRPose | null {
     const grants = session.enabledFeatures;
-    const granted = grants?.includes("gaze-tracking") || grants?.includes("eye-tracking");
+    const granted =
+      grants?.includes("gaze-tracking") ||
+      grants?.includes("eye-tracking") ||
+      grants?.includes("eye-gaze-interaction");
     const eye = (s: XRInputSource) => s.targetRayMode === "gaze" && s.handedness === "none" &&
       (granted || (!grants && s.profiles.some(profile => /eye/i.test(profile))));
     const candidates: XRInputSource[] = [];
